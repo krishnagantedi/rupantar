@@ -1,0 +1,65 @@
+import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+
+type Caption = { text: string; startMs: number; endMs: number };
+
+export interface ClipsPlugin {
+  pickVideo(): Promise<{ uri: string; durationMs: number; name: string }>;
+  check(o: { uri: string }): Promise<{ ok: boolean; durationMs?: number }>;
+  make(o: {
+    uri: string;
+    startMs: number;
+    endMs: number;
+    title?: string;
+    captions?: Caption[];
+    chunks?: string[];
+    audioBase64?: string;
+  }): Promise<{ path: string; durationMs: number; savedToGallery: boolean }>;
+  cancel(): Promise<void>;
+  share(o: { path: string; text?: string }): Promise<void>;
+  addListener(event: "progress", fn: (p: { percent: number }) => void): Promise<PluginListenerHandle>;
+}
+
+export const Clips = registerPlugin<ClipsPlugin>("Clips");
+
+/* The original video for each project, remembered on this phone */
+const key = (projectId: string) => `rupantar.video.${projectId}`;
+export function savedVideo(projectId: string): string | null {
+  try {
+    return localStorage.getItem(key(projectId));
+  } catch {
+    return null;
+  }
+}
+export function rememberVideo(projectId: string, uri: string) {
+  try {
+    localStorage.setItem(key(projectId), uri);
+  } catch {
+    /* storage can be unavailable; the video is asked for again next time */
+  }
+}
+export function forgetVideo(projectId: string) {
+  try {
+    localStorage.removeItem(key(projectId));
+  } catch {
+    /* nothing to forget */
+  }
+}
+
+/** Splits transcript lines into short caption chunks timed across each line */
+export function captionsFor(segments: { start: number; end: number; text: string }[], clipStartSec: number): Caption[] {
+  const out: Caption[] = [];
+  for (const seg of segments) {
+    const words = seg.text.split(/\s+/).filter(Boolean);
+    const chunks: string[] = [];
+    for (let i = 0; i < words.length; i += 4) chunks.push(words.slice(i, i + 4).join(" "));
+    const total = chunks.reduce((n, c) => n + c.length, 0) || 1;
+    let t = (seg.start - clipStartSec) * 1000;
+    const span = Math.max(0, (seg.end - seg.start) * 1000);
+    for (const c of chunks) {
+      const d = (span * c.length) / total;
+      out.push({ text: c, startMs: Math.max(0, Math.round(t)), endMs: Math.max(0, Math.round(t + d)) });
+      t += d;
+    }
+  }
+  return out;
+}

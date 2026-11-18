@@ -1,0 +1,176 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+import { IconCheck, IconPlay, IconUpload, IconWave } from "@/components/icons";
+import type { Segment } from "@/lib/data";
+import type { ShortScript } from "@/lib/mock";
+import { isApp } from "@/lib/native";
+
+type Stage =
+  | { kind: "idle" }
+  | { kind: "choose" }
+  | { kind: "working"; label: string; percent: number }
+  | { kind: "done"; path: string; savedToGallery: boolean; ai: boolean }
+  | { kind: "error"; message: string };
+
+type Voice = "male" | "female";
+const noop = () => () => {};
+
+/** Make clip (cut from the creator's video) or AI video (AI voice over the clip), made on the phone */
+export function ClipMaker({ projectId, index, short, segments, durationMin }: {
+  projectId: string;
+  index: number;
+  short: ShortScript;
+  segments?: Segment[];
+  durationMin: number;
+}) {
+  const [stage, setStage] = useState<Stage>({ kind: "idle" });
+  // false while rendering on the server, true on the phone app once it loads
+  const app = useSyncExternalStore(noop, isApp, () => false);
+
+  if (!app) {
+    return (
+      <p className="mt-3 flex items-center gap-1.5 rounded-[14px] bg-white/70 px-3 py-2 text-[12px] text-ink-soft">
+        <IconPlay size={14} /> Make this into a video clip in the Rupantar Android app.
+      </p>
+    );
+  }
+  if (!segments || !short.fromLine || !short.toLine) return null;
+
+  const first = segments[short.fromLine - 1];
+  const last = segments[short.toLine - 1];
+  if (!first || !last) return null;
+
+  async function originalVideo(): Promise<string | null> {
+    const { Clips, savedVideo, rememberVideo, forgetVideo } = await import("@/lib/native/clips");
+    const saved = savedVideo(projectId);
+    if (saved) {
+      const { ok } = await Clips.check({ uri: saved });
+      if (ok) return saved;
+      forgetVideo(projectId);
+    }
+    try {
+      const picked = await Clips.pickVideo();
+      const minutes = picked.durationMs / 60000;
+      if (durationMin && Math.abs(minutes - durationMin) > Math.max(1, durationMin * 0.1)) {
+        setStage({ kind: "error", message: `That video is ${Math.round(minutes)} min; this project's is ${durationMin} min. Pick the same video you uploaded.` });
+        return null;
+      }
+      rememberVideo(projectId, picked.uri);
+      return picked.uri;
+    } catch {
+      setStage({ kind: "idle" });
+      return null;
+    }
+  }
+
+  async function run(ai: Voice | null) {
+    const { Clips, captionsFor } = await import("@/lib/native/clips");
+    const uri = await originalVideo();
+    if (!uri) return;
+
+    let audioBase64: string | undefined;
+    let chunks: string[] | undefined;
+    if (ai) {
+      setStage({ kind: "working", label: "Recording the AI voice", percent: 0 });
+      const res = await fetch(`/api/projects/${projectId}/voice/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ index, voice: ai }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStage({ kind: "error", message: body.error ?? "The AI voice didn't work. Try again." });
+        return;
+      }
+      audioBase64 = body.audio;
+      chunks = body.chunks;
+    }
+
+    setStage({ kind: "working", label: ai ? "Making the AI video" : "Cutting your clip", percent: 0 });
+    const listener = await Clips.addListener("progress", ({ percent }) =>
+      setStage((s) => (s.kind === "working" ? { ...s, percent } : s)),
+    );
+    try {
+      const startMs = Math.round(first.start * 1000);
+      const endMs = Math.round((last.end || last.start + 10) * 1000);
+      const result = await Clips.make({
+        uri,
+        startMs,
+        endMs,
+        title: short.hook,
+        ...(ai ? { audioBase64, chunks } : { captions: captionsFor(segments!.slice(short.fromLine! - 1, short.toLine!), first.start) }),
+      });
+      setStage({ kind: "done", path: result.path, savedToGallery: result.savedToGallery, ai: !!ai });
+    } catch (e) {
+      setStage({ kind: "error", message: (e as Error).message || "The clip couldn't be made." });
+    } finally {
+      listener.remove();
+    }
+  }
+
+  async function share(path: string) {
+    const { Clips } = await import("@/lib/native/clips");
+    await Clips.share({ path, text: short.caption }).catch(() => {});
+  }
+
+  return (
+    <div className="mt-3 rounded-[18px] bg-white/70 p-3">
+      {stage.kind === "idle" && (
+        <div className="flex gap-2">
+          <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => run(null)}>
+            <IconPlay size={16} /> Make clip
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => setStage({ kind: "choose" })}>
+            <IconWave size={16} /> AI video
+          </button>
+        </div>
+      )}
+
+      {stage.kind === "choose" && (
+        <div>
+          <p className="text-[13px] font-bold">AI video</p>
+          <p className="mt-0.5 text-[12px] text-ink-soft">An AI voice reads this script over your clip, with captions.</p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => run("male")}>Male voice</button>
+            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => run("female")}>Female voice</button>
+          </div>
+          <button type="button" disabled className="btn btn-ghost btn-sm mt-2 w-full opacity-60">AI presenter (Pro) · coming soon</button>
+          <button type="button" className="btn btn-sm mt-1 w-full text-ink-soft" onClick={() => setStage({ kind: "idle" })}>Cancel</button>
+        </div>
+      )}
+
+      {stage.kind === "working" && (
+        <div role="status">
+          <p className="text-[13px] font-semibold">{stage.label}… {stage.percent > 0 ? `${stage.percent}%` : ""}</p>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink/10">
+            <div className="h-full rounded-full bg-teal transition-[width]" style={{ width: `${Math.max(4, stage.percent)}%` }} />
+          </div>
+          <p className="mt-2 text-[11.5px] text-ink-faint">Keep the app open. This runs on your phone.</p>
+        </div>
+      )}
+
+      {stage.kind === "done" && (
+        <div>
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-teal-deep">
+            <IconCheck size={16} /> {stage.ai ? "AI video ready" : "Clip ready"}
+            {stage.savedToGallery ? ", saved to Gallery › Movies › Rupantar" : ""}
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => share(stage.path)}>
+              <IconUpload size={16} /> Share
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "idle" })}>Make another</button>
+          </div>
+        </div>
+      )}
+
+      {stage.kind === "error" && (
+        <div>
+          <p role="alert" className="text-[13px] font-semibold text-[#b4462f]">{stage.message}</p>
+          <button type="button" className="btn btn-ghost btn-sm mt-2" onClick={() => setStage({ kind: "idle" })}>Try again</button>
+        </div>
+      )}
+    </div>
+  );
+}

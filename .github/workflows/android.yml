@@ -30,7 +30,11 @@ jobs:
         working-directory: android
         env:
           VERSION_CODE: ${{ github.run_number }}
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        shell: bash
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon 2>&1 | tee ../build.log
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk rupantar-test.apk
       - name: Publish to Releases
         uses: softprops/action-gh-release@v2
@@ -40,3 +44,13 @@ jobs:
           body: "Test build ${{ github.run_number }} from ${{ github.sha }}. Install rupantar-test.apk on your phone."
           files: rupantar-test.apk
           make_latest: true
+      - name: Publish the build log when it fails
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-build-log
+          name: Android build log (failed)
+          body: "Build ${{ github.run_number }} from ${{ github.sha }} failed. See build.log."
+          files: build.log
+          prerelease: true
+          make_latest: false

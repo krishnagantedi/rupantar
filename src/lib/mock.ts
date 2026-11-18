@@ -29,7 +29,7 @@ export const SAMPLE_PROJECT: Project = {
   tone: "teal",
 };
 
-export type ShortScript = { hook: string; body: string; cta: string; caption: string; from: string; seconds: number };
+export type ShortScript = { hook: string; body: string; cta: string; caption: string; from: string; seconds: number; fromLine?: number; toLine?: number };
 export type TranscriptLine = { at: string } & Record<WritingStyle, string>;
 export type Pack = {
   shorts: ShortScript[];

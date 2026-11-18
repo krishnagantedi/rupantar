@@ -17,6 +17,7 @@ import {
   IconWave,
 } from "@/components/icons";
 import { ProjectMenu, shareText } from "@/components/ProjectMenu";
+import { ClipMaker } from "./ClipMaker";
 import { IconWell, ScreenHeader, Thumb } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import type { Segment } from "@/lib/data";
@@ -183,7 +184,8 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
         {tab === "shorts" && (
           <ul className="flex flex-col gap-3">
             {pack.shorts.map((s, i) => (
-              <ShortRow key={i} s={s} index={i} total={pack.shorts.length} open={open === i} onToggle={() => setOpen(open === i ? null : i)} sc={sc} onCopied={() => notify("Copied")} onRewrite={() => rewrite("short", i)} />
+              <ShortRow key={i} s={s} index={i} total={pack.shorts.length} open={open === i} onToggle={() => setOpen(open === i ? null : i)} sc={sc} onCopied={() => notify("Copied")} onRewrite={() => rewrite("short", i)}
+                clip={sample ? undefined : <ClipMaker projectId={project.id} index={i} short={s} segments={segments} durationMin={project.durationMin} />} />
             ))}
             {sample && <li className="px-1 text-[12px] text-ink-faint">Sample week. Sign in and bring a video to make your own.</li>}
           </ul>
@@ -357,7 +359,9 @@ function ShortRow({
   sc,
   onCopied,
   onRewrite,
+  clip,
 }: {
+  clip?: React.ReactNode;
   s: ShortScript;
   index: number;
   total: number;
@@ -390,6 +394,7 @@ function ShortRow({
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-ink-faint"><IconWave size={14} /> Written only from your video, {s.from}</p>
           <Actions text={`${s.hook}\n${s.body}\n${s.cta}`} onCopied={onCopied} onRewrite={onRewrite} />
+          {clip}
         </div>
       )}
     </li>
