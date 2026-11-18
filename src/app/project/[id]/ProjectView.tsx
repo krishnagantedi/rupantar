@@ -154,6 +154,15 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
         ))}
       </dl>
 
+      {!sample && (
+        <div className="glass mt-4 flex items-center gap-3 p-3">
+          <p className="flex-1 pl-1 text-[12px] text-ink-soft">Not happy with this week? Write the whole set again.</p>
+          <button type="button" onClick={writeAgain} disabled={again} className="btn btn-ghost btn-sm shrink-0">
+            <IconRedo size={16} /> {again ? "Starting…" : "Write again"}
+          </button>
+        </div>
+      )}
+
       <div role="tablist" aria-label="Content" className="-mx-5 mt-5 flex gap-2 overflow-x-auto px-5 pb-1">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className="chip">
@@ -168,16 +177,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
             {pack.shorts.map((s, i) => (
               <ShortRow key={i} s={s} index={i} total={pack.shorts.length} open={open === i} onToggle={() => setOpen(open === i ? null : i)} sc={sc} onCopied={() => notify("Copied")} onRewrite={() => rewrite("short", i)} />
             ))}
-            {sample ? (
-              <li className="px-1 text-[12px] text-ink-faint">Sample week. Sign in and bring a video to make your own.</li>
-            ) : (
-              <li className="glass flex items-center gap-3 p-4">
-                <p className="flex-1 text-[12px] text-ink-soft">Not happy with this week? Write the whole set again from your transcript.</p>
-                <button type="button" onClick={writeAgain} disabled={again} className="btn btn-ghost btn-sm shrink-0">
-                  <IconRedo size={16} /> {again ? "Starting…" : "Write again"}
-                </button>
-              </li>
-            )}
+            {sample && <li className="px-1 text-[12px] text-ink-faint">Sample week. Sign in and bring a video to make your own.</li>}
           </ul>
         )}
 
