@@ -217,11 +217,12 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
       </div>
 
       {/* Sticky action bar, like "Start Workout" */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-[#f6efe6] via-[#f6efe6]/90 to-transparent" aria-hidden="true" />
       <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[calc(100%-2.5rem)] max-w-[420px] gap-2">
-        <button type="button" onClick={() => download(`${project.id}-week.txt`, allText)} aria-label="Export as .txt" className="btn btn-ghost !px-4">
+        <button type="button" onClick={() => download(`${project.id}-week.txt`, allText)} aria-label="Export as .txt" className="btn !px-4 border border-white bg-white text-ink">
           <IconDownload size={19} /> .txt
         </button>
-        <button type="button" onClick={exportSrt} aria-label="Download captions as .srt" className="btn btn-ghost !px-4">
+        <button type="button" onClick={exportSrt} aria-label="Download captions as .srt" className="btn !px-4 border border-white bg-white text-ink">
           <IconDownload size={19} /> .srt
         </button>
         <button type="button" onClick={() => { copy(allText); notify("Everything copied"); }} className="btn btn-teal flex-1">

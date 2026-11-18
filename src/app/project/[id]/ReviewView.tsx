@@ -80,8 +80,9 @@ export function ReviewView({ project, language, style, segments }: { project: Pr
         </div>
       )}
 
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-[#f6efe6] via-[#f6efe6]/90 to-transparent" aria-hidden="true" />
       <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[calc(100%-2.5rem)] max-w-[420px] gap-2">
-        <button type="button" onClick={save} disabled={!dirty || saving} className="btn btn-ghost !px-5">
+        <button type="button" onClick={save} disabled={!dirty || saving} className="btn !px-5 border border-white bg-white text-ink shadow-[0_10px_24px_-14px_rgba(29,43,40,0.5)] disabled:!opacity-100 disabled:text-ink-faint">
           {saved && !dirty ? <IconCheck size={18} /> : null}
           {saving ? "Saving…" : saved && !dirty ? "Saved" : "Save changes"}
         </button>

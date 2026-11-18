@@ -79,7 +79,8 @@ export async function jobStatus(jobId: string) {
 
 type Output = {
   transcript?: string;
-  timestamps?: { chunks?: string[]; start_time_seconds?: number[]; end_time_seconds?: number[] } | null;
+  // Sarvam's batch output names the timed text "words" (each entry is a phrase); older docs say "chunks"
+  timestamps?: { words?: string[]; chunks?: string[]; start_time_seconds?: number[]; end_time_seconds?: number[] } | null;
 };
 
 export type Segment = { at: string; start: number; end: number; text: string };
@@ -104,8 +105,9 @@ export async function downloadSegments(jobId: string, outputFile: string): Promi
   const out = (await (await fetch(url, { cache: "no-store" })).json()) as Output;
 
   const t = out.timestamps;
-  if (t?.chunks?.length) {
-    return t.chunks.map((text, i) => {
+  const pieces = t?.words?.length ? t.words : t?.chunks;
+  if (t && pieces?.length) {
+    return pieces.map((text, i) => {
       const start = t.start_time_seconds?.[i] ?? 0;
       return { at: clock(start), start, end: t.end_time_seconds?.[i] ?? start, text: text.trim() };
     }).filter((s) => s.text);
