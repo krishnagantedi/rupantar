@@ -109,7 +109,7 @@ public class ClipsPlugin extends Plugin {
         JSObject ret = uri == null ? null : describe(Uri.parse(uri));
         JSObject out = new JSObject();
         out.put("ok", ret != null);
-        if (ret != null) out.put("durationMs", ret.getLong("durationMs"));
+        if (ret != null) out.put("durationMs", ret.optLong("durationMs"));
         call.resolve(out);
     }
 
