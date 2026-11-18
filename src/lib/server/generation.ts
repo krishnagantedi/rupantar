@@ -173,7 +173,8 @@ function overlap(a: string, b: string) {
 // Small English words the model sometimes spells in Telugu letters. Put back in English letters.
 const TE_ENGLISH: [RegExp, string][] = [
   ["ఆర్", "or"], ["టు", "to"], ["అండ్", "and"], ["బట్", "but"], ["సేమ్", "same"], ["పర్", "per"],
-  ["బిల్డ్", "build"], ["ఆల్రెడీ", "already"], ["బెటర్", "better"], ["సో", "so"],
+  ["బిల్డ్", "build"], ["ఆల్రెడీ", "already"], ["బెటర్", "better"], ["సో", "so"], ["ఆల్మోస్ట్", "almost"],
+  ["ఫిగర్", "figure"], ["ప్లస్", "plus"], ["సింపుల్", "simple"], ["పెర్", "per"], ["కంటెంట్", "content"], ["ఛార్జ్", "charge"],
 ].map(([te, en]) => [new RegExp(`(^|[\\s,(])${te}(?=$|[\\s,.!?)])`, "g"), `$1${en}`]);
 function englishLetters(language: LangId, style: WritingStyle, text: string) {
   if (language !== "te" || style !== "mixed") return text;
@@ -195,7 +196,7 @@ function cleanHashtags(sets: string[]) {
       (set.match(/#[\p{L}\p{N}_]+/gu) ?? [])
         .filter((tag) => {
           const w = tag.slice(1).toLowerCase();
-          if (EMPTY_TAGS.has(w) || /^\d+daysc?h?allenge$/.test(w) || /mediaof|channel|official/.test(w)) return false;
+          if (EMPTY_TAGS.has(w) || /^\d+days?challenge$/.test(w) || /mediaof|channel|official/.test(w)) return false;
           return true;
         })
         .join(" "),
