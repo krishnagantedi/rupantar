@@ -1,10 +1,11 @@
+import { del, get } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { startJob, uploadUrl } from "@/lib/server/sarvam";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 
-// Fallback when the phone can't upload straight to the transcription service:
-// the file was put in Supabase Storage (up to 50 MB) and the server passes it on.
-export const maxDuration = 120;
+// The phone uploads to private Blob storage (browsers can't upload to the transcription
+// service directly). This passes the file on, starts transcription, then deletes our copy.
+export const maxDuration = 300;
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -20,23 +21,30 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const admin = createAdmin();
   const path = `${user.id}/${id}/${project.input_file}`;
   try {
-    const { data: blob, error } = await admin.storage.from("uploads").download(path);
-    if (error || !blob) throw error ?? new Error("missing upload");
+    const file = await get(path, { access: "private", useCache: false });
+    if (!file || file.statusCode !== 200 || !file.stream) throw new Error("upload not found in storage");
     const url = await uploadUrl(project.sarvam_job_id, project.input_file);
+    // Stream it on with an exact length, so large videos don't have to fit in memory
     const put = await fetch(url, {
       method: "PUT",
-      body: Buffer.from(await blob.arrayBuffer()),
-      headers: { "x-ms-blob-type": "BlockBlob", "Content-Type": blob.type || "application/octet-stream" },
+      body: file.stream,
+      headers: {
+        "Content-Type": file.blob.contentType || "application/octet-stream",
+        "Content-Length": String(file.blob.size),
+        "x-ms-blob-type": "BlockBlob",
+      },
+      // @ts-expect-error Node's fetch needs this to send a streamed body
+      duplex: "half",
     });
-    if (!put.ok) throw new Error(`relay upload failed: ${put.status}`);
+    if (!put.ok) throw new Error(`relay upload failed: ${put.status} ${(await put.text()).slice(0, 200)}`);
     await startJob(project.sarvam_job_id);
     await admin.from("projects").update({ status: "transcribing" }).eq("id", id).eq("status", "uploading");
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error(e);
-    await admin.from("projects").update({ status: "failed", error: "Upload didn't reach the transcription service" }).eq("id", id);
+    await admin.from("projects").update({ status: "failed", error: "The upload didn't reach the transcription service" }).eq("id", id);
     return NextResponse.json({ error: "The upload didn't go through. Try again." }, { status: 502 });
   } finally {
-    await admin.storage.from("uploads").remove([path]);
+    await del(path).catch(() => undefined);
   }
 }

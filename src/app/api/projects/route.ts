@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { checkCanAddVideo } from "@/lib/server/limits";
-import { callbackToken, createJob, uploadUrl } from "@/lib/server/sarvam";
+import { callbackToken, createJob } from "@/lib/server/sarvam";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 
 const EXT = /\.(mp3|m4a|wav|mp4|aac|ogg|opus|webm|flac)$/i;
 
-// Creates a project for an uploaded file and returns a one-time upload link for the audio.
+// Creates a project and a transcription job, and returns where the phone should upload the file.
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -44,9 +44,8 @@ export async function POST(request: Request) {
       callbackUrl: `${origin}/api/sarvam/callback/?project=${project.id}`,
       callbackToken: callbackToken(project.id),
     });
-    const url = await uploadUrl(jobId, inputFile);
     await admin.from("projects").update({ sarvam_job_id: jobId }).eq("id", project.id);
-    return NextResponse.json({ projectId: project.id, uploadUrl: url });
+    return NextResponse.json({ projectId: project.id, uploadPath: `${user.id}/${project.id}/${inputFile}` });
   } catch (e) {
     console.error(e);
     await admin.from("projects").update({ status: "failed", error: "Transcription service unavailable" }).eq("id", project.id);

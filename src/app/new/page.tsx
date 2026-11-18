@@ -6,10 +6,10 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import { IconGlobe, IconLink, IconUpload } from "@/components/icons";
 import { ScreenHeader } from "@/components/ui";
 import { languageOf, usePrefs } from "@/lib/prefs";
-import { createClient } from "@/lib/supabase/client";
+import { upload } from "@vercel/blob/client";
 
 const STYLE_LABEL = { mixed: "as you speak", native: "in its own script", roman: "in Roman letters" };
-const STORAGE_LIMIT = 50 * 1024 * 1024; // Supabase free plan, used only by the fallback route
+const MAX_BYTES = 1536 * 1024 * 1024; // 1.5 GB, matches /api/blob-upload
 
 type Stage = "idle" | "preparing" | "uploading" | "starting";
 
@@ -33,20 +33,6 @@ function readDuration(file: File): Promise<number | null> {
       done(null);
     };
     el.src = url;
-  });
-}
-
-/* Uploads straight to the transcription service, reporting progress. Resolves false on a network/CORS failure. */
-function putWithProgress(url: string, file: File, onProgress: (p: number) => void): Promise<boolean> {
-  return new Promise((resolve) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    xhr.setRequestHeader("x-ms-blob-type", "BlockBlob");
-    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300);
-    xhr.onerror = () => resolve(false);
-    xhr.send(file);
   });
 }
 
@@ -79,6 +65,10 @@ export default function NewVideo() {
       setError("Choose an audio or video file to upload.");
       return;
     }
+    if (file.size > MAX_BYTES) {
+      setError("This file is over 1.5 GB. Export a smaller version, or upload just the audio (mp3 or m4a).");
+      return;
+    }
     setError(null);
     setLimitHit(false);
     setStage("preparing");
@@ -96,36 +86,27 @@ export default function NewVideo() {
       setStage("idle");
       return;
     }
-    const { projectId, uploadUrl } = body as { projectId: string; uploadUrl: string };
+    const { projectId, uploadPath } = body as { projectId: string; uploadPath: string };
 
     setStage("uploading");
     setProgress(0);
-    const direct = await putWithProgress(uploadUrl, file, setProgress);
-
-    setStage("starting");
-    let ok: Response;
-    if (direct) {
-      ok = await fetch(`/api/projects/${projectId}/start/`, { method: "POST" });
-    } else if (file.size <= STORAGE_LIMIT) {
-      // Fallback: upload to our storage, then the server passes it on
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const ext = file.name.split(".").pop()!.toLowerCase();
-      const { error: upErr } = await supabase.storage.from("uploads").upload(`${user!.id}/${projectId}/input.${ext}`, file, { upsert: true });
-      if (upErr) {
-        setError("The upload didn't go through. Check your connection and try again.");
-        setStage("idle");
-        return;
-      }
-      ok = await fetch(`/api/projects/${projectId}/relay/`, { method: "POST" });
-    } else {
-      setError("The upload was interrupted. Check your connection and try again, or upload just the audio (mp3 or m4a), which is much smaller.");
+    try {
+      await upload(uploadPath, file, {
+        access: "private",
+        handleUploadUrl: "/api/blob-upload/",
+        clientPayload: projectId,
+        contentType: file.type || "application/octet-stream",
+        multipart: file.size > 50 * 1024 * 1024,
+        onUploadProgress: (e) => setProgress(e.percentage / 100),
+      });
+    } catch {
+      setError("The upload was interrupted. Check your connection and try again.");
       setStage("idle");
       return;
     }
 
+    setStage("starting");
+    const ok = await fetch(`/api/projects/${projectId}/relay/`, { method: "POST" });
     if (!ok.ok) {
       const b = await ok.json().catch(() => ({}));
       setError(b.error ?? "Couldn't start transcription. Try again.");
@@ -237,7 +218,7 @@ export default function NewVideo() {
             <p className="text-[13px] font-bold">
               {stage === "preparing" && "Getting ready…"}
               {stage === "uploading" && `Uploading… ${Math.round(progress * 100)}%`}
-              {stage === "starting" && "Starting transcription…"}
+              {stage === "starting" && "Sending to transcription…"}
             </p>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-teal-tint" aria-hidden="true">
               <div className="h-full rounded-full bg-teal transition-[width]" style={{ width: `${stage === "uploading" ? progress * 100 : stage === "starting" ? 100 : 6}%` }} />
