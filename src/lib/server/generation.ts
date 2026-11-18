@@ -15,26 +15,62 @@ const Written = z
   .min(3)
   .refine((v) => !/^[.\s…]*$/.test(v) && !/<[^>]{2,40}>/.test(v), "placeholder text");
 
-const ShortsSchema = z.object({
-  shorts: z
-    .array(
-      z.object({
-        hook: Written,
-        body: Written,
-        cta: z.string().default(""),
-        caption: z.string().default(""),
-        from_line: z.coerce.number().int().min(1),
-        to_line: z.coerce.number().int().min(1),
-      }),
-    )
-    .min(1),
+// One Short. Line numbers are optional here: a missing or garbled one is repaired from the text.
+const ShortItem = z.object({
+  hook: Written,
+  body: Written,
+  cta: z.string().default(""),
+  caption: z.string().default(""),
+  from_line: z.unknown().optional(),
+  to_line: z.unknown().optional(),
 });
+type ShortItem = z.infer<typeof ShortItem>;
+
+// Keeps every valid Short and drops broken ones, as long as at least 6 survive
+const ShortsSchema = z
+  .object({ shorts: z.array(z.unknown()).min(1) })
+  .transform((v, ctx) => {
+    const ok = v.shorts.map((x) => ShortItem.safeParse(x)).filter((r) => r.success).map((r) => r.data as ShortItem);
+    if (ok.length < 6) ctx.addIssue({ code: "custom", message: `only ${ok.length} usable scripts` });
+    return { shorts: ok };
+  });
+
+function lineNumber(v: unknown): number | null {
+  const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[^0-9]/g, ""));
+  return Number.isFinite(n) && n >= 1 ? Math.round(n) : null;
+}
+
+/* Finds the 3-line stretch of the transcript that shares the most words with a script */
+function bestSpan(segments: Segment[], text: string): [number, number] {
+  const words = new Set(text.toLowerCase().split(/[\s,.!?।]+/).filter((w) => w.length > 2));
+  let best = 1;
+  let bestScore = -1;
+  for (let i = 0; i < segments.length; i++) {
+    const window = segments.slice(i, i + 3).map((x) => x.text).join(" ").toLowerCase().split(/[\s,.!?।]+/);
+    const score = window.filter((w) => words.has(w)).length;
+    if (score > bestScore) {
+      bestScore = score;
+      best = i + 1;
+    }
+  }
+  return [best, Math.min(best + 2, segments.length)];
+}
+
+// Keeps the good items in a list and drops empty or placeholder ones
+const goodItems = (min: number) =>
+  z
+    .array(z.unknown())
+    .transform((items, ctx) => {
+      const ok = items.map((x) => Written.safeParse(x)).filter((r) => r.success).map((r) => r.data as string);
+      if (ok.length < min) ctx.addIssue({ code: "custom", message: `needs at least ${min} items` });
+      return ok;
+    });
 
 const PostsSchema = z.object({
-  linkedin: z.array(Written).min(1),
-  x: z.array(Written).min(1),
-  thread: z.array(Written).min(2),
-  hashtags: z.array(Written).min(1),
+  linkedin: goodItems(1),
+  x: goodItems(1),
+  thread: goodItems(3),
+  hashtags: goodItems(3),
 });
 
 export type WeekOutput = {
@@ -167,8 +203,13 @@ export async function generateWeek(projectId: string) {
     };
     const output: WeekOutput = {
       shorts: shortsRes.shorts.slice(0, 10).map((s) => {
-        let a = clampLine(Math.min(s.from_line, s.to_line));
-        let b = clampLine(Math.max(s.from_line, s.to_line));
+        let from = lineNumber(s.from_line);
+        let to = lineNumber(s.to_line);
+        if (from === null && to === null) [from, to] = bestSpan(segments, `${s.hook} ${s.body}`);
+        from ??= to!;
+        to ??= from;
+        let a = clampLine(Math.min(from, to));
+        let b = clampLine(Math.max(from, to));
         // A complete thought needs context: widen spans shorter than 3 lines
         while (b - a < 2 && (a > 1 || b < segments.length)) {
           if (b < segments.length) b++;
