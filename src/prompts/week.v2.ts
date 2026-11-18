@@ -6,7 +6,10 @@
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { voiceRules } from "./week.v1";
 
-export const PROMPT_VERSION = "week.v2.1";
+export const PROMPT_VERSION = "week.v2.2";
+// v2.2: Shorts came back in English and copied the example hooks verbatim; a thread invented a number.
+// Hook guide now describes patterns without copyable examples, the language rule is repeated at the end
+// of every request, and the server checks script and numbers (see generation.ts).
 // v2.1: the empty JSON templates ("" placeholders) were echoed back by Sarvam 105B, so the
 // format is now shown with descriptive placeholders the model has to replace.
 export { voiceRules };
@@ -19,13 +22,17 @@ Rules you never break:
 - Never write labels like "Hook:", "Point 1:", "CTA:" inside the text.
 - Reply with one JSON object only, matching the format given. No text before or after it.`;
 
-const HOOK_GUIDE = `A hook is the first 3 seconds and must create a reason to keep watching. Use one of these patterns:
-- a surprising number up front ("₹7.5 lakhs a month from one $9 app?")
-- a bold or contrarian claim ("Coding is not your problem. Clarity is.")
-- a direct question to the viewer ("Why would anyone pay $9 every month for this?")
-- a mistake or warning ("Most people build the app first. That's the mistake.")
-- an outcome tease ("Two weeks. One app. Here's the exact plan.")
-Write the hook in the creator's language and style. Keep it under 14 words.`;
+const HOOK_GUIDE = `A hook is the first 3 seconds and must give the viewer a reason to keep watching. Pick the pattern that suits each moment:
+- lead with the most surprising number from that part of the transcript
+- state the creator's boldest or most contrarian opinion from that part, as a short claim
+- ask the viewer a direct question that the script then answers
+- name a common mistake or a warning
+- tease the outcome or result the script delivers
+Write every hook fresh from this video's content, under 14 words. Never reuse wording from these instructions.`;
+
+function finalRule(language: LangId, style: WritingStyle) {
+  return `\n\nLANGUAGE (most important): ${voiceRules(language, style)} This applies to every hook, body, cta, caption and post. Numbers, amounts and names must be exactly as they appear in the transcript.`;
+}
 
 export function shortsPrompt(language: LangId, style: WritingStyle, numberedTranscript: string, count = 10) {
   return {
@@ -44,13 +51,13 @@ ${HOOK_GUIDE}
 
 For each script:
 - "hook": newly written, following the guide above.
-- "body": 3 to 5 short spoken sentences, 60 to 110 words in total, that deliver the idea with its specific numbers or steps from the transcript, ending on a payoff line.
+- "body": 4 to 6 short spoken sentences, 70 to 110 words in total, that deliver the idea with its specific numbers or steps from the transcript, ending on a payoff line.
 - "cta": one closing line that fits THIS script (for example: ask a question to comment on, "save this for later", "part 2 tomorrow", "full video on my channel"). Vary it; no two scripts may share a CTA.
 - "caption": on-screen text, under 7 words, different from the hook.
 - "from_line" and "to_line": first and last line numbers used; to_line is at least from_line + 2.
 
 Reply with this JSON shape, replacing every <...> with your writing, and include all ${count} scripts:
-{"shorts":[{"hook":"<new hook>","body":"<3 to 5 spoken sentences>","cta":"<closing line>","caption":"<on-screen text>","from_line":<first line number>,"to_line":<last line number>}]}`,
+{"shorts":[{"hook":"<new hook>","body":"<4 to 6 spoken sentences>","cta":"<closing line>","caption":"<on-screen text>","from_line":<first line number>,"to_line":<last line number>}]}${finalRule(language, style)}`,
   };
 }
 
@@ -70,7 +77,7 @@ Write social posts from the video's best ideas. Each piece opens with a strong f
 - "hashtags": 10 different sets of 4 to 6 hashtags each, as single strings like "#A #B #C #D". Mix the creator's language, the topic, and broad reach tags.
 
 Reply with this JSON shape, replacing every <...> with your writing. Every string must be a finished post, never empty:
-{"linkedin":["<LinkedIn post 1>","<LinkedIn post 2>","<LinkedIn post 3>"],"x":["<X post 1>","<X post 2>","<X post 3>"],"thread":["1/ <hook post>","2/ <point>","3/ <point>","4/ <point>","5/ <point>","6/ <wrap-up and follow>"],"hashtags":["<set 1>","<set 2>","<set 3>","<set 4>","<set 5>","<set 6>","<set 7>","<set 8>","<set 9>","<set 10>"]}`,
+{"linkedin":["<LinkedIn post 1>","<LinkedIn post 2>","<LinkedIn post 3>"],"x":["<X post 1>","<X post 2>","<X post 3>"],"thread":["1/ <hook post>","2/ <point>","3/ <point>","4/ <point>","5/ <point>","6/ <wrap-up and follow>"],"hashtags":["<set 1>","<set 2>","<set 3>","<set 4>","<set 5>","<set 6>","<set 7>","<set 8>","<set 9>","<set 10>"]}${finalRule(language, style)}`,
   };
 }
 
@@ -89,10 +96,10 @@ ${previous}
 
 ${HOOK_GUIDE}
 
-Body: 3 to 5 short spoken sentences, 60 to 110 words. CTA: one line that fits this script. Caption: under 7 words.
+Body: 4 to 6 short spoken sentences, 70 to 110 words. CTA: one line that fits this script. Caption: under 7 words.
 
 Reply with this JSON shape, replacing every <...>:
-{"hook":"<new hook>","body":"<3 to 5 spoken sentences>","cta":"<closing line>","caption":"<on-screen text>"}`,
+{"hook":"<new hook>","body":"<4 to 6 spoken sentences>","cta":"<closing line>","caption":"<on-screen text>"}${finalRule(language, style)}`,
   };
 }
 
@@ -110,6 +117,6 @@ ${previous}
 </previous_post>
 
 Reply with this JSON shape, replacing <...>:
-{"text":"<the rewritten post>"}`,
+{"text":"<the rewritten post>"}${finalRule(language, style)}`,
   };
 }

@@ -46,14 +46,55 @@ export type WeekOutput = {
 
 type Usage = { model: string; tokensIn: number; tokensOut: number; costUsd: number };
 
-/* Calls the model and validates its JSON, retrying once on a bad reply */
-async function ask<T>(prompt: { system: string; user: string }, schema: z.ZodType<T>, maxTokens: number, usage: Usage[]): Promise<T> {
+const SCRIPT: Partial<Record<LangId, RegExp>> = { te: /[\u0C00-\u0C7F]/, hi: /[\u0900-\u097F]/, ta: /[\u0B80-\u0BFF]/ };
+
+/* Texts written in the wrong script (e.g. English when Telugu was asked for) */
+function scriptProblems(language: LangId, style: WritingStyle, texts: string[]) {
+  const re = SCRIPT[language];
+  if (!re || style === "roman") return [];
+  const wrong = texts.filter((t) => t.trim().length > 12 && !re.test(t));
+  return wrong.length ? [`${wrong.length} piece(s) are not in the required script, for example: "${wrong[0].slice(0, 60)}"`] : [];
+}
+
+/* Numbers above 10 that do not appear in the transcript are treated as invented */
+function numberSet(text: string) {
+  return new Set((text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, "")));
+}
+function numberProblems(transcript: string, texts: string[]) {
+  const known = numberSet(transcript);
+  const bad = new Set<string>();
+  for (const t of texts) {
+    for (const n of numberSet(t.replace(/^\s*\d+\s*\//, ""))) {
+      if (Number(n) > 10 && !known.has(n)) bad.add(n);
+    }
+  }
+  return bad.size ? [`these numbers are not in the transcript: ${[...bad].join(", ")}`] : [];
+}
+
+/* Calls the model and validates its JSON. Retries once, telling the model what was wrong. */
+async function ask<T>(
+  prompt: { system: string; user: string },
+  schema: z.ZodType<T>,
+  maxTokens: number,
+  usage: Usage[],
+  check: (v: T) => string[] = () => [],
+): Promise<T> {
   let lastError: unknown;
+  let feedback = "";
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const res: LlmResult = await complete({ ...prompt, maxTokens });
+    const res: LlmResult = await complete({ ...prompt, user: prompt.user + feedback, maxTokens });
     usage.push(res);
     try {
-      return schema.parse(extractJson(res.text));
+      const value = schema.parse(extractJson(res.text));
+      const problems = check(value);
+      if (problems.length && attempt === 1) {
+        console.warn("model reply had problems, retrying:", problems.join("; "));
+        feedback = `\n\nYour previous reply had problems: ${problems.join("; ")}. Write it again and fix them.`;
+        lastError = new Error(problems.join("; "));
+        continue;
+      }
+      if (problems.length) console.warn("accepting reply with problems after retry:", problems.join("; "));
+      return value;
     } catch (e) {
       lastError = e;
       console.error(`model reply rejected (attempt ${attempt})`, (e as Error).message.slice(0, 300), res.text.slice(0, 400));
@@ -104,9 +145,16 @@ export async function generateWeek(projectId: string) {
 
   try {
     if (segments.length === 0) throw new Error("The transcript is empty.");
+    const transcriptText = plain(segments);
     const [shortsRes, postsRes] = await Promise.all([
-      ask(shortsPrompt(language, style, numbered(segments)), ShortsSchema, 12000, usage),
-      ask(postsPrompt(language, style, plain(segments)), PostsSchema, 9000, usage),
+      ask(shortsPrompt(language, style, numbered(segments)), ShortsSchema, 12000, usage, (v) => {
+        const texts = v.shorts.flatMap((x) => [x.hook, x.body]);
+        return [...scriptProblems(language, style, texts), ...numberProblems(transcriptText, [...texts, ...v.shorts.map((x) => x.caption)])];
+      }),
+      ask(postsPrompt(language, style, transcriptText), PostsSchema, 9000, usage, (v) => {
+        const texts = [...v.linkedin, ...v.x, ...v.thread];
+        return [...scriptProblems(language, style, texts), ...numberProblems(transcriptText, texts)];
+      }),
     ]);
 
     const clampLine = (n: number) => Math.min(Math.max(1, n), segments.length);
