@@ -1,3 +1,4 @@
+import { NativeBridge } from "@/components/NativeBridge";
 import type { Metadata, Viewport } from "next";
 import { PrefsProvider } from "@/lib/prefs";
 import "./globals.css";
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body>
         <PrefsProvider>
+          <NativeBridge />
           {/* The app is a phone-width column; on wide screens it sits centred on the wash */}
           <div className="mx-auto min-h-dvh w-full max-w-[460px] px-5">{children}</div>
         </PrefsProvider>

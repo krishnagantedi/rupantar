@@ -1,0 +1,42 @@
+# Builds the Android test app on every push that changes it, and publishes the APK
+# on the repo's Releases page under "Android test build" so it can be installed from a phone.
+name: Android test build
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", "capacitor.config.ts", "package.json", "package-lock.json", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Build APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk rupantar-test.apk
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-test
+          name: Android test build
+          body: "Test build ${{ github.run_number }} from ${{ github.sha }}. Install rupantar-test.apk on your phone."
+          files: rupantar-test.apk
+          make_latest: true

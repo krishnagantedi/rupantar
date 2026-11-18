@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { IconBack } from "@/components/icons";
 import { Mark } from "@/components/ui";
+import { isApp } from "@/lib/native";
 import { createClient } from "@/lib/supabase/client";
 
 export default function SignInPage() {
@@ -24,7 +25,24 @@ function SignIn() {
     setBusy(true);
     setError(null);
     const next = search.get("next");
-    const redirectTo = `${window.location.origin}/auth/callback${next ? `?next=${encodeURIComponent(next)}` : ""}`;
+    const query = next ? `?next=${encodeURIComponent(next)}` : "";
+    if (isApp()) {
+      // Google blocks sign-in inside app web views, so it opens in Chrome and comes back through /auth/native
+      const { data, error } = await createClient().auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: `${window.location.origin}/auth/native/${query}`, skipBrowserRedirect: true },
+      });
+      if (!error && data.url) {
+        const { Browser } = await import("@capacitor/browser");
+        await Browser.open({ url: data.url });
+        setBusy(false);
+        return;
+      }
+      setError("Google sign-in didn’t start. Check your connection and try again.");
+      setBusy(false);
+      return;
+    }
+    const redirectTo = `${window.location.origin}/auth/callback${query}`;
     const { error } = await createClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
     if (error) {
       setError("Google sign-in didn’t start. Check your connection and try again.");
