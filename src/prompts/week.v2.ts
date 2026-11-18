@@ -6,7 +6,9 @@
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { voiceRules } from "./week.v1";
 
-export const PROMPT_VERSION = "week.v2.2";
+export const PROMPT_VERSION = "week.v2.3";
+// v2.3: first passing run (about 7 of 9 usable). Fixes: 12 scripts asked so 10 survive checks, no repeated
+// points, English words kept in English letters, CTAs must ask the viewer to act, hashtag rules.
 // v2.2: Shorts came back in English and copied the example hooks verbatim; a thread invented a number.
 // Hook guide now describes patterns without copyable examples, the language rule is repeated at the end
 // of every request, and the server checks script and numbers (see generation.ts).
@@ -30,8 +32,13 @@ const HOOK_GUIDE = `A hook is the first 3 seconds and must give the viewer a rea
 - tease the outcome or result the script delivers
 Write every hook fresh from this video's content, under 14 words. Never reuse wording from these instructions.`;
 
+function englishRule(language: LangId, style: WritingStyle) {
+  if (language === "en" || style !== "mixed") return "";
+  return ` Every English word stays in English letters, including small ones: write "or", "to", "and", "but", "same", "per", "build", "lakh" in English letters, never spelled out in the local script.`;
+}
+
 function finalRule(language: LangId, style: WritingStyle) {
-  return `\n\nLANGUAGE (most important): ${voiceRules(language, style)} This applies to every hook, body, cta, caption and post. Numbers, amounts and names must be exactly as they appear in the transcript.`;
+  return `\n\nLANGUAGE (most important): ${voiceRules(language, style)}${englishRule(language, style)} This applies to every hook, body, cta, caption and post. Numbers, amounts and names must be exactly as they appear in the transcript.`;
 }
 
 export function shortsPrompt(language: LangId, style: WritingStyle, numberedTranscript: string, count = 10) {
@@ -45,16 +52,16 @@ ${numberedTranscript}
 
 Write ${count} Shorts/Reels scripts, 30 to 60 seconds each when spoken.
 
-How to choose: find the ${count} strongest moments: a surprising number, a strong opinion, a useful step, a mistake to avoid, a story. Each script covers ONE idea from ONE continuous stretch of 3 to 6 consecutive lines. Different scripts cover different ideas and different stretches.
+How to choose: find the ${count} strongest moments: a surprising number, a strong opinion, a useful step, a mistake to avoid, a story. Each script covers ONE idea from ONE continuous stretch of 3 to 6 consecutive lines. Different scripts cover different ideas and different stretches: no two scripts may make the same point or repeat the same key numbers, and their line ranges must not overlap.
 
 ${HOOK_GUIDE}
 
 For each script:
 - "hook": newly written, following the guide above.
 - "body": 4 to 6 short spoken sentences, 70 to 110 words in total, that deliver the idea with its specific numbers or steps from the transcript, ending on a payoff line.
-- "cta": one closing line that fits THIS script (for example: ask a question to comment on, "save this for later", "part 2 tomorrow", "full video on my channel"). Vary it; no two scripts may share a CTA.
+- "cta": one closing line that asks the viewer to DO something, tied to THIS script: answer a specific question in the comments, save it, share it with a named kind of person, follow for part 2, or watch the full video. Never a wish or a hope ("I hope this helps" is not a CTA). No two scripts may share a CTA.
 - "caption": on-screen text, under 7 words, different from the hook.
-- "from_line" and "to_line": first and last line numbers used; to_line is at least from_line + 2.
+- "from_line" and "to_line": first and last line numbers used: 3 to 5 lines, so to_line is from_line + 2 to from_line + 4.
 
 Reply with this JSON shape, replacing every <...> with your writing, and include all ${count} scripts:
 {"shorts":[{"hook":"<new hook>","body":"<4 to 6 spoken sentences>","cta":"<closing line>","caption":"<on-screen text>","from_line":<first line number>,"to_line":<last line number>}]}${finalRule(language, style)}`,
@@ -74,7 +81,7 @@ Write social posts from the video's best ideas. Each piece opens with a strong f
 - "linkedin": 3 LinkedIn posts, 80 to 140 words each, each built on a different idea. Short paragraphs separated by a blank line. End with a question to the reader.
 - "x": 3 posts for X, each under 260 characters, each a different idea, punchy.
 - "thread": one X thread of 6 to 8 posts. Post 1 is a hook that makes people open the thread; each following post makes one concrete point with its specifics; the last post sums up and invites a follow. Number them like "1/", "2/". No labels like "Hook:" or "Point:".
-- "hashtags": 10 different sets of 4 to 6 hashtags each, as single strings like "#A #B #C #D". Mix the creator's language, the topic, and broad reach tags.
+- "hashtags": 10 different sets of 4 to 6 hashtags each, as single strings like "#A #B #C #D". Each set fits one idea from the video: specific topic tags people actually search (for this kind of video: things like #saas #indiehacker #appbusiness), plus one regional tag such as #telugutech where it fits. Never use the creator's or channel's name, language names (#Telugu, #English, #Tenglish), or empty tags like #subscribe #follow #viral #shorts #challenge #tips #success.
 
 Reply with this JSON shape, replacing every <...> with your writing. Every string must be a finished post, never empty:
 {"linkedin":["<LinkedIn post 1>","<LinkedIn post 2>","<LinkedIn post 3>"],"x":["<X post 1>","<X post 2>","<X post 3>"],"thread":["1/ <hook post>","2/ <point>","3/ <point>","4/ <point>","5/ <point>","6/ <wrap-up and follow>"],"hashtags":["<set 1>","<set 2>","<set 3>","<set 4>","<set 5>","<set 6>","<set 7>","<set 8>","<set 9>","<set 10>"]}${finalRule(language, style)}`,

@@ -41,19 +41,20 @@ function lineNumber(v: unknown): number | null {
 }
 
 /* Finds the 3-line stretch of the transcript that shares the most words with a script */
-function bestSpan(segments: Segment[], text: string): [number, number] {
+function bestSpan(segments: Segment[], text: string, size = 3): [number, number] {
   const words = new Set(text.toLowerCase().split(/[\s,.!?।]+/).filter((w) => w.length > 2));
   let best = 1;
   let bestScore = -1;
   for (let i = 0; i < segments.length; i++) {
-    const window = segments.slice(i, i + 3).map((x) => x.text).join(" ").toLowerCase().split(/[\s,.!?।]+/);
+    if (i > 0 && i + size > segments.length) break;
+    const window = segments.slice(i, i + size).map((x) => x.text).join(" ").toLowerCase().split(/[\s,.!?।]+/);
     const score = window.filter((w) => words.has(w)).length;
     if (score > bestScore) {
       bestScore = score;
       best = i + 1;
     }
   }
-  return [best, Math.min(best + 2, segments.length)];
+  return [best, Math.min(best + size - 1, segments.length)];
 }
 
 // Keeps the good items in a list and drops empty or placeholder ones
@@ -156,6 +157,52 @@ function plain(segments: Segment[]) {
 }
 
 /* About 2.5 spoken words a second, kept to the 30 to 60 second Shorts range */
+/* ---------- clean-up after the model ---------- */
+
+const tokens = (t: string) => new Set(t.toLowerCase().split(/[\s,.!?।:;"'()]+/).filter((w) => w.length > 2 || /\d/.test(w)));
+
+/** Share of words two scripts have in common (0 to 1) */
+function overlap(a: string, b: string) {
+  const x = tokens(a);
+  const y = tokens(b);
+  let both = 0;
+  for (const w of x) if (y.has(w)) both++;
+  return both / Math.max(1, Math.min(x.size, y.size));
+}
+
+// Small English words the model sometimes spells in Telugu letters. Put back in English letters.
+const TE_ENGLISH: [RegExp, string][] = [
+  ["ఆర్", "or"], ["టు", "to"], ["అండ్", "and"], ["బట్", "but"], ["సేమ్", "same"], ["పర్", "per"],
+  ["బిల్డ్", "build"], ["ఆల్రెడీ", "already"], ["బెటర్", "better"], ["సో", "so"],
+].map(([te, en]) => [new RegExp(`(^|[\\s,(])${te}(?=$|[\\s,.!?)])`, "g"), `$1${en}`]);
+function englishLetters(language: LangId, style: WritingStyle, text: string) {
+  if (language !== "te" || style !== "mixed") return text;
+  let t = text;
+  for (const [re, en] of TE_ENGLISH) t = t.replace(re, en);
+  // "లాక్" after a number is lakh
+  return t.replace(/(\d[\d.,]*\s*)లాక్(?:ల|స్)?/g, "$1lakh").trim();
+}
+
+const EMPTY_TAGS = new Set([
+  "subscribe", "follow", "like", "share", "viral", "shorts", "short", "reels", "trending", "challenge", "tips",
+  "success", "fyp", "explore", "english", "telugu", "hindi", "tamil", "tenglish", "hinglish", "tanglish", "youtube",
+]);
+/** Removes filler tags (follow, viral, language names) and repeated sets */
+function cleanHashtags(sets: string[]) {
+  const seen = new Set<string>();
+  return sets
+    .map((set) =>
+      (set.match(/#[\p{L}\p{N}_]+/gu) ?? [])
+        .filter((tag) => {
+          const w = tag.slice(1).toLowerCase();
+          if (EMPTY_TAGS.has(w) || /^\d+daysc?h?allenge$/.test(w) || /mediaof|channel|official/.test(w)) return false;
+          return true;
+        })
+        .join(" "),
+    )
+    .filter((set) => set.split(" ").length >= 3 && !seen.has(set) && seen.add(set));
+}
+
 function speakingSeconds(text: string) {
   const words = text.trim().split(/\s+/).length;
   return Math.max(20, Math.min(60, Math.round(words / 2.5)));
@@ -183,7 +230,7 @@ export async function generateWeek(projectId: string) {
     if (segments.length === 0) throw new Error("The transcript is empty.");
     const transcriptText = plain(segments);
     const [shortsRes, postsRes] = await Promise.all([
-      ask(shortsPrompt(language, style, numbered(segments)), ShortsSchema, 12000, usage, (v) => {
+      ask(shortsPrompt(language, style, numbered(segments), 12), ShortsSchema, 15000, usage, (v) => {
         const texts = v.shorts.flatMap((x) => [x.hook, x.body]);
         return [...scriptProblems(language, style, texts), ...numberProblems(transcriptText, [...texts, ...v.shorts.map((x) => x.caption)])];
       }),
@@ -201,37 +248,65 @@ export async function generateWeek(projectId: string) {
       const ss = String(t % 60).padStart(2, "0");
       return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
     };
+    const fix = (t: string) => englishLetters(language, style, t.trim());
+
+    /* Places each script on the transcript: at most 4 lines, the best-matching stretch of what the model chose */
+    function placeShort(s: ShortItem): [number, number] {
+      let from = lineNumber(s.from_line);
+      let to = lineNumber(s.to_line);
+      if (from === null && to === null) [from, to] = bestSpan(segments, `${s.hook} ${s.body}`);
+      from ??= to!;
+      to ??= from;
+      let a = clampLine(Math.min(from, to));
+      let b = clampLine(Math.max(from, to));
+      if (b - a > 3) {
+        const [bestA] = bestSpan(segments.slice(a - 1, b), `${s.hook} ${s.body}`, 4);
+        a = a + bestA - 1;
+        b = Math.min(a + 3, b);
+      }
+      // A complete thought needs context: widen spans shorter than 3 lines
+      while (b - a < 2 && (a > 1 || b < segments.length)) {
+        if (b < segments.length) b++;
+        else a--;
+      }
+      return [a, b];
+    }
+
+    /* Keeps up to 10 scripts, skipping ones that repeat an earlier script's point or clip */
+    function pickShorts(all: ShortItem[]) {
+      const kept: { s: ShortItem; a: number; b: number }[] = [];
+      const spare: typeof kept = [];
+      for (const s of all) {
+        const [a, b] = placeShort(s);
+        const text = `${s.hook} ${s.body}`;
+        const repeat = kept.some((k) => overlap(text, `${k.s.hook} ${k.s.body}`) > 0.5);
+        const sameClip = kept.some((k) => Math.min(b, k.b) - Math.max(a, k.a) >= 1);
+        if (repeat) continue;
+        (sameClip ? spare : kept).push({ s, a, b });
+      }
+      // Overlapping clips are still better than fewer than 10 scripts
+      while (kept.length < 10 && spare.length) kept.push(spare.shift()!);
+      kept.sort((x, y) => x.a - y.a);
+      return kept.slice(0, 10).map(({ s, a, b }) => ({
+        hook: fix(s.hook),
+        body: fix(s.body),
+        cta: fix(s.cta),
+        caption: fix(s.caption),
+        from: `${segments[a - 1].at}–${clock(segments[b - 1].end || segments[b - 1].start)}`,
+        seconds: speakingSeconds(`${s.hook} ${s.body} ${s.cta}`),
+        fromLine: a,
+        toLine: b,
+      }));
+    }
+
     const output: WeekOutput = {
-      shorts: shortsRes.shorts.slice(0, 10).map((s) => {
-        let from = lineNumber(s.from_line);
-        let to = lineNumber(s.to_line);
-        if (from === null && to === null) [from, to] = bestSpan(segments, `${s.hook} ${s.body}`);
-        from ??= to!;
-        to ??= from;
-        let a = clampLine(Math.min(from, to));
-        let b = clampLine(Math.max(from, to));
-        // A complete thought needs context: widen spans shorter than 3 lines
-        while (b - a < 2 && (a > 1 || b < segments.length)) {
-          if (b < segments.length) b++;
-          else a--;
-        }
-        return {
-          hook: s.hook.trim(),
-          body: s.body.trim(),
-          cta: s.cta.trim(),
-          caption: s.caption.trim(),
-          from: `${segments[a - 1].at}–${clock(segments[b - 1].end || segments[b - 1].start)}`,
-          seconds: speakingSeconds(`${s.hook} ${s.body} ${s.cta}`),
-          fromLine: a,
-          toLine: b,
-        };
-      }),
+      shorts: pickShorts(shortsRes.shorts),
       posts: [
-        ...postsRes.linkedin.slice(0, 3).map((text) => ({ channel: "LinkedIn" as const, text: text.trim() })),
-        ...postsRes.x.slice(0, 3).map((text) => ({ channel: "X" as const, text: text.trim() })),
+        ...postsRes.linkedin.slice(0, 3).map((text) => ({ channel: "LinkedIn" as const, text: fix(text) })),
+        ...postsRes.x.slice(0, 3).map((text) => ({ channel: "X" as const, text: fix(text) })),
       ],
-      thread: postsRes.thread.slice(0, 8).map((t) => t.replace(/^(hook|point\s*\d+|cta)\s*:\s*/i, "").trim()),
-      hashtags: postsRes.hashtags.slice(0, 10).map((h) => h.trim()),
+      thread: postsRes.thread.slice(0, 8).map((t) => fix(t.replace(/^(hook|point\s*\d+|cta)\s*:\s*/i, ""))),
+      hashtags: cleanHashtags(postsRes.hashtags).slice(0, 10),
     };
 
     await admin.from("generations").insert({
