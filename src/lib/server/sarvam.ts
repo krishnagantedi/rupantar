@@ -19,7 +19,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`Sarvam ${path} failed: ${res.status} ${body.slice(0, 300)}`);
+    throw new Error(`Sarvam ${path} failed: ${res.status} ${body.slice(0, 1200)}`);
   }
   return res.json() as Promise<T>;
 }
@@ -112,4 +112,21 @@ export async function downloadSegments(jobId: string, outputFile: string): Promi
   }
   // No timestamps: fall back to one block of text
   return out.transcript ? [{ at: "00:00", start: 0, end: 0, text: out.transcript.trim() }] : [];
+}
+
+// Content types Sarvam accepts, chosen by file extension (a phone may label an mp4 as video/mp4)
+const AUDIO_TYPES: Record<string, string> = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  mp4: "audio/mp4",
+  wav: "audio/wav",
+  aac: "audio/aac",
+  ogg: "audio/ogg",
+  opus: "audio/ogg",
+  webm: "audio/webm",
+  flac: "audio/flac",
+};
+
+export function audioContentType(fileName: string) {
+  return AUDIO_TYPES[fileName.split(".").pop()!.toLowerCase()] ?? "application/octet-stream";
 }

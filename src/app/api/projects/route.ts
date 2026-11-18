@@ -26,7 +26,8 @@ export async function POST(request: Request) {
   const style = profile?.writing_style ?? "mixed";
   const title = (body?.title?.trim() || fileName.replace(EXT, "").replace(/[_-]+/g, " ")).slice(0, 120);
   const ext = fileName.match(EXT)![1].toLowerCase();
-  const inputFile = `input.${ext}`;
+  // Sarvam accepts audio types only; an .mp4 video is the same container as .m4a audio
+  const inputFile = `input.${ext === "mp4" ? "m4a" : ext}`;
 
   const admin = createAdmin();
   const { data: project, error } = await admin

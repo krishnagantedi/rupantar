@@ -1,6 +1,6 @@
 import { del, get } from "@vercel/blob";
 import { NextResponse } from "next/server";
-import { startJob, uploadUrl } from "@/lib/server/sarvam";
+import { audioContentType, startJob, uploadUrl } from "@/lib/server/sarvam";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 
 // The phone uploads to private Blob storage (browsers can't upload to the transcription
@@ -21,22 +21,32 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const admin = createAdmin();
   const path = `${user.id}/${id}/${project.input_file}`;
   try {
-    const file = await get(path, { access: "private", useCache: false });
-    if (!file || file.statusCode !== 200 || !file.stream) throw new Error("upload not found in storage");
     const url = await uploadUrl(project.sarvam_job_id, project.input_file);
-    // Stream it on with an exact length, so large videos don't have to fit in memory
-    const put = await fetch(url, {
-      method: "PUT",
-      body: file.stream,
-      headers: {
-        "Content-Type": file.blob.contentType || "application/octet-stream",
-        "Content-Length": String(file.blob.size),
-        "x-ms-blob-type": "BlockBlob",
-      },
-      // @ts-expect-error Node's fetch needs this to send a streamed body
-      duplex: "half",
-    });
-    if (!put.ok) throw new Error(`relay upload failed: ${put.status} ${(await put.text()).slice(0, 200)}`);
+    const contentType = audioContentType(project.input_file);
+    // Stream it on with an exact length, so large videos don't have to fit in memory.
+    // One retry with a fresh stream covers a dropped connection.
+    let lastError: unknown = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const file = await get(path, { access: "private", useCache: false });
+        if (!file || file.statusCode !== 200 || !file.stream) throw new Error("upload not found in storage");
+        const put = await fetch(url, {
+          method: "PUT",
+          body: file.stream,
+          headers: { "Content-Type": contentType, "Content-Length": String(file.blob.size), "x-ms-blob-type": "BlockBlob" },
+          redirect: "manual",
+          // @ts-expect-error Node's fetch needs this to send a streamed body
+          duplex: "half",
+        });
+        if (!put.ok) throw new Error(`relay upload failed: ${put.status} ${(await put.text()).slice(0, 300)}`);
+        lastError = null;
+        break;
+      } catch (e) {
+        lastError = e;
+        console.error(`relay attempt ${attempt} failed`, e);
+      }
+    }
+    if (lastError) throw lastError;
     await startJob(project.sarvam_job_id);
     await admin.from("projects").update({ status: "transcribing" }).eq("id", id).eq("status", "uploading");
     return NextResponse.json({ ok: true });
