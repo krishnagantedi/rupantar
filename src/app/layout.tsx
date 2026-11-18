@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   title: "Rupantar: one video in, a week of content out",
   description:
     "Turn one YouTube video or podcast into Shorts scripts, posts and captions in Telugu, Hindi, Tamil or English. Priced in rupees, pay with UPI.",
+  // Pre-launch test build: keep it out of search results
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
