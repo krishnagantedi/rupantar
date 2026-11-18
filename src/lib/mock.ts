@@ -2,7 +2,7 @@
 // Replaced by Supabase queries and generation jobs in modules 2-5.
 import type { LangId, WritingStyle } from "./prefs";
 
-export type ProjectStatus = "ready" | "transcribing" | "generating" | "needs-upload";
+export type ProjectStatus = "draft" | "uploading" | "transcribing" | "review" | "generating" | "ready" | "failed" | "needs-upload";
 
 export type Project = {
   id: string;
@@ -16,12 +16,18 @@ export type Project = {
   tone: "teal" | "coral" | "amber" | "plum";
 };
 
-export const PROJECTS: Project[] = [
-  { id: "sip-vs-fd", title: "SIP vs FD: which is better?", source: "youtube", durationMin: 28, status: "ready", when: "Today", shorts: 10, posts: 6, tone: "teal" },
-  { id: "first-salary", title: "How to plan your first salary", source: "upload", durationMin: 41, status: "generating", when: "Today", shorts: 0, posts: 0, tone: "coral" },
-  { id: "credit-card-traps", title: "Credit card traps nobody explains", source: "youtube", durationMin: 19, status: "ready", when: "Nov 12", shorts: 10, posts: 6, tone: "amber" },
-  { id: "podcast-ep-12", title: "Podcast ep. 12 with a CA", source: "youtube", durationMin: 64, status: "needs-upload", when: "Nov 10", shorts: 0, posts: 0, tone: "plum" },
-];
+/* Open to everyone, signed in or not, so creators can see what a finished week looks like */
+export const SAMPLE_PROJECT: Project = {
+  id: "sample",
+  title: "Sample: SIP vs FD, which is better?",
+  source: "youtube",
+  durationMin: 28,
+  status: "ready",
+  when: "Sample",
+  shorts: 10,
+  posts: 6,
+  tone: "teal",
+};
 
 export type ShortScript = { hook: string; body: string; cta: string; caption: string; from: string; seconds: number };
 export type TranscriptLine = { at: string } & Record<WritingStyle, string>;
@@ -144,13 +150,3 @@ export const PACKS: Record<LangId, Pack> = {
   },
 };
 
-/* Sample usage for charts on the Home and Usage screens */
-export const USAGE = {
-  videosUsed: 4,
-  videosLimit: 10,
-  rolledOver: 2,
-  minutesUsed: 112,
-  minutesLimit: 150,
-  piecesThisWeek: [3, 5, 2, 8, 4, 6, 1], // pieces published Mon-Sun
-  piecesByWeek: [12, 18, 15, 26, 22, 31, 28, 34], // last 8 weeks
-};

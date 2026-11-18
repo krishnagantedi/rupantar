@@ -16,8 +16,8 @@ import {
   IconWave,
 } from "@/components/icons";
 import { IconWell, ScreenHeader, Thumb } from "@/components/ui";
-import { PACKS, type Project, type ShortScript } from "@/lib/mock";
-import { type WritingStyle, languageOf, scriptClass, usePrefs } from "@/lib/prefs";
+import { PACKS, type Pack, type Project, type ShortScript } from "@/lib/mock";
+import { type LangId, type WritingStyle, languageOf, scriptClass, usePrefs } from "@/lib/prefs";
 
 type Tab = "shorts" | "posts" | "thread" | "hashtags" | "transcript";
 const TABS: { id: Tab; label: string }[] = [
@@ -37,16 +37,20 @@ async function copy(text: string) {
   }
 }
 
-export function ProjectView({ project }: { project: Project }) {
+type ViewProps = { project: Project; pack?: Pack; language?: LangId; sample?: boolean };
+
+export function ProjectView(props: ViewProps) {
+  const { project } = props;
   if (project.status === "needs-upload") return <NeedsUpload project={project} />;
-  if (project.status !== "ready") return <Working project={project} />;
-  return <Ready project={project} />;
+  if (project.status !== "ready" || (!props.sample && !props.pack)) return <Working project={project} />;
+  return <Ready {...props} />;
 }
 
-function Ready({ project }: { project: Project }) {
-  const { language, style: savedStyle } = usePrefs();
+function Ready({ project, pack: realPack, language: projectLanguage, sample }: ViewProps) {
+  const { language: prefLanguage, style: savedStyle } = usePrefs();
+  const language = projectLanguage ?? prefLanguage;
   const lang = languageOf(language);
-  const pack = PACKS[language];
+  const pack = realPack ?? PACKS[language];
   const sc = scriptClass(language);
   const [tab, setTab] = useState<Tab>("shorts");
   const [open, setOpen] = useState<number | null>(0);
@@ -123,7 +127,7 @@ function Ready({ project }: { project: Project }) {
             {pack.shorts.map((s, i) => (
               <ShortRow key={i} s={s} index={i} open={open === i} onToggle={() => setOpen(open === i ? null : i)} sc={sc} onCopied={() => notify("Copied")} />
             ))}
-            <li className="px-1 text-[12px] text-ink-faint">Showing 3 of 10 sample scripts.</li>
+            {sample && <li className="px-1 text-[12px] text-ink-faint">Sample week: showing 3 of 10 scripts. Sign in and bring a video to make your own.</li>}
           </ul>
         )}
 
@@ -278,10 +282,12 @@ function Actions({ text, onCopied }: { text: string; onCopied: () => void }) {
 }
 
 function Working({ project }: { project: Project }) {
+  const order = ["uploading", "transcribing", "generating"];
+  const at = Math.max(0, order.indexOf(project.status));
   const steps = [
-    { label: "Transcript ready", state: "done" },
-    { label: "Writing 10 Shorts scripts", state: "active" },
-    { label: "Posts, thread and hashtags", state: "todo" },
+    { label: "Video received", state: at > 0 ? "done" : "active" },
+    { label: "Transcribing", state: at > 1 ? "done" : at === 1 ? "active" : "todo" },
+    { label: "Writing your week", state: at === 2 ? "active" : "todo" },
   ];
   return (
     <main className="pb-10 pt-4">

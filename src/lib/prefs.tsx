@@ -1,17 +1,18 @@
 "use client";
 
-import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 
 export type LangId = "te" | "hi" | "ta" | "en";
 export type WritingStyle = "mixed" | "native" | "roman";
 
 export type Language = {
   id: LangId | "kn" | "ml" | "mr" | "bn";
-  name: string;        // English name, used in the interface
-  native: string;      // the language's own name, shown as a glyph
-  glyph: string;       // short mark for tiles
+  name: string; // English name, used in the interface
+  native: string; // the language's own name
+  glyph: string; // short mark for tiles
   available: boolean;
-  mixName?: string;    // what the code-mixed form is called
+  mixName?: string; // what the code-mixed form is called
 };
 
 export const LANGUAGES: Language[] = [
@@ -34,54 +35,81 @@ export function scriptClass(id: LangId) {
   return id === "en" ? "" : `script-${id}`;
 }
 
-type Prefs = { language: LangId; style: WritingStyle; onboarded: boolean };
-const DEFAULTS: Prefs = { language: "te", style: "mixed", onboarded: false };
-const KEY = "rupantar.prefs.v1";
+type Prefs = { language: LangId; style: WritingStyle; onboarded: boolean; name: string | null; email: string | null };
+const DEFAULTS: Prefs = { language: "te", style: "mixed", onboarded: false, name: null, email: null };
 
-type Ctx = Prefs & { ready: boolean; update: (p: Partial<Prefs>) => void };
+type Ctx = Prefs & {
+  ready: boolean;
+  signedIn: boolean;
+  update: (p: Partial<Pick<Prefs, "language" | "style" | "onboarded">>) => Promise<void>;
+};
 const PrefsContext = createContext<Ctx | null>(null);
 
-// A tiny store over localStorage. Module 2 saves these to the user's profile row instead.
-let cache: Prefs | null = null;
-const listeners = new Set<() => void>();
-
-function read(): Prefs {
-  if (cache) return cache;
-  let stored: Partial<Prefs> = {};
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) stored = JSON.parse(raw);
-  } catch {
-    /* storage can be unavailable; defaults are fine */
-  }
-  cache = { ...DEFAULTS, ...stored };
-  return cache;
-}
-
-function subscribe(cb: () => void) {
-  listeners.add(cb);
-  return () => {
-    listeners.delete(cb);
-  };
-}
-
-function write(p: Partial<Prefs>) {
-  cache = { ...read(), ...p };
-  try {
-    localStorage.setItem(KEY, JSON.stringify(cache));
-  } catch {
-    /* ignore */
-  }
-  listeners.forEach((l) => l());
-}
-
-const serverPrefs = () => DEFAULTS;
-
+// Language and writing style live on the creator's profile row in Supabase,
+// so they follow the creator across devices.
 export function PrefsProvider({ children }: { children: React.ReactNode }) {
-  const prefs = useSyncExternalStore(subscribe, read, serverPrefs);
-  const ready = useSyncExternalStore(subscribe, () => true, () => false);
-  const update = useCallback((p: Partial<Prefs>) => write(p), []);
-  return <PrefsContext.Provider value={{ ...prefs, ready, update }}>{children}</PrefsContext.Provider>;
+  const [prefs, setPrefs] = useState<Prefs>(DEFAULTS);
+  const [ready, setReady] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    let alive = true;
+
+    async function load() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!alive) return;
+      if (!user) {
+        setUserId(null);
+        setPrefs(DEFAULTS);
+        setReady(true);
+        return;
+      }
+      const { data } = await supabase
+        .from("profiles")
+        .select("display_name, content_language, writing_style, onboarded")
+        .eq("id", user.id)
+        .single();
+      if (!alive) return;
+      setUserId(user.id);
+      setPrefs({
+        language: (data?.content_language as LangId) ?? "te",
+        style: (data?.writing_style as WritingStyle) ?? "mixed",
+        onboarded: data?.onboarded ?? false,
+        name: data?.display_name ?? null,
+        email: user.email ?? null,
+      });
+      setReady(true);
+    }
+
+    load();
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") load();
+    });
+    return () => {
+      alive = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  const update = useCallback<Ctx["update"]>(
+    async (p) => {
+      setPrefs((prev) => ({ ...prev, ...p }));
+      if (!userId) return;
+      const row: Record<string, unknown> = {};
+      if (p.language) row.content_language = p.language;
+      if (p.style) row.writing_style = p.style;
+      if (p.onboarded !== undefined) row.onboarded = p.onboarded;
+      await createClient().from("profiles").update(row).eq("id", userId);
+    },
+    [userId],
+  );
+
+  return (
+    <PrefsContext.Provider value={{ ...prefs, ready, signedIn: !!userId, update }}>{children}</PrefsContext.Provider>
+  );
 }
 
 export function usePrefs() {

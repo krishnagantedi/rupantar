@@ -25,9 +25,13 @@ function LanguagePicker({ initialLang, initialStyle }: { initialLang: LangId; in
   const [lang, setLang] = useState<LangId>(initialLang);
   const [style, setStyle] = useState<WritingStyle>(initialStyle);
 
-  function finish(l: LangId, s: WritingStyle) {
-    prefs.update({ language: l, style: s, onboarded: true });
+  const [saving, setSaving] = useState(false);
+
+  async function finish(l: LangId, s: WritingStyle) {
+    setSaving(true);
+    await prefs.update({ language: l, style: s, onboarded: true });
     router.push("/home/");
+    router.refresh();
   }
 
   function next() {
@@ -135,8 +139,8 @@ function LanguagePicker({ initialLang, initialStyle }: { initialLang: LangId; in
             })}
           </div>
 
-          <button type="button" onClick={() => finish(lang, style)} className="btn btn-teal mt-8 w-full">
-            Start creating
+          <button type="button" onClick={() => finish(lang, style)} disabled={saving} className="btn btn-teal mt-8 w-full">
+            {saving ? "Saving…" : "Start creating"}
           </button>
         </>
       )}

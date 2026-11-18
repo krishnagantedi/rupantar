@@ -163,10 +163,15 @@ export function Thumb({ project, size = "md" }: { project: Project; size?: "md" 
   );
 }
 
+const WORKING = "bg-amber-tint text-[#8a5a0e]";
 const STATUS: Record<ProjectStatus, { label: string; cls: string }> = {
+  draft: { label: "Draft", cls: "bg-ink/5 text-ink-soft" },
+  uploading: { label: "Uploading", cls: WORKING },
+  transcribing: { label: "Transcribing", cls: WORKING },
+  review: { label: "Check transcript", cls: "bg-plum-tint text-[#6d4fa8]" },
+  generating: { label: "Writing", cls: WORKING },
   ready: { label: "Ready", cls: "bg-teal-tint text-teal-deep" },
-  transcribing: { label: "Transcribing", cls: "bg-amber-tint text-[#8a5a0e]" },
-  generating: { label: "Writing", cls: "bg-amber-tint text-[#8a5a0e]" },
+  failed: { label: "Failed", cls: "bg-coral-tint text-[#b5503b]" },
   "needs-upload": { label: "Needs audio", cls: "bg-coral-tint text-[#b5503b]" },
 };
 

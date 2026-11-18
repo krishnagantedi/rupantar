@@ -27,6 +27,7 @@ export default function NewVideo() {
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   function start(e: React.FormEvent) {
@@ -40,8 +41,8 @@ export default function NewVideo() {
       return;
     }
     setError(null);
-    // Module 3 creates the project and queues transcription. For now, open the sample project.
-    router.push("/project/sip-vs-fd/");
+    // Phase 2 creates the project, uploads the file and queues transcription.
+    setNotice(true);
   }
 
   return (
@@ -124,6 +125,14 @@ export default function NewVideo() {
             <li>Captions file</li>
           </ul>
         </div>
+
+        {notice && (
+          <div role="status" className="glass mt-5 p-4 text-[13px]">
+            <p className="font-bold">Transcription switches on in the next update</p>
+            <p className="mt-1 text-ink-soft">Your account and language are saved. Until then, you can see what a finished week looks like.</p>
+            <button type="button" onClick={() => router.push("/project/sample/")} className="btn btn-ghost btn-sm mt-3">See the sample week</button>
+          </div>
+        )}
 
         <button type="submit" className="btn btn-teal mt-6 w-full">Make my week of content</button>
         <p className="mt-3 text-center text-[12px] text-ink-faint">You&rsquo;ll check the transcript before anything is written.</p>

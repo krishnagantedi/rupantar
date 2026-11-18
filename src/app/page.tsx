@@ -8,14 +8,15 @@ import { LANGUAGES, usePrefs } from "@/lib/prefs";
 
 export default function Welcome() {
   const router = useRouter();
-  const { onboarded, ready } = usePrefs();
+  const { onboarded, ready, signedIn } = usePrefs();
+  const dest = !signedIn ? "/sign-in/" : onboarded ? "/home/" : "/language/";
 
   return (
     <main className="flex min-h-dvh flex-col pb-8 pt-4">
       <div className="flex items-center justify-between">
         <Mark size={30} />
-        <Link href="/home/" className="rounded-full px-3 py-2 text-[13px] font-semibold text-ink-soft">
-          Skip
+        <Link href="/project/sample/" className="rounded-full px-3 py-2 text-[13px] font-semibold text-ink-soft">
+          See a sample
         </Link>
       </div>
 
@@ -37,10 +38,10 @@ export default function Welcome() {
 
         <button
           type="button"
-          onClick={() => router.push(ready && onboarded ? "/home/" : "/language/")}
+          onClick={() => router.push(dest)}
           className="btn btn-teal relative z-10 mt-10 !pl-6 !pr-2"
         >
-          {ready && onboarded ? "Continue" : "Get started"}
+          {ready && signedIn ? "Continue" : "Get started"}
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/25">
             <IconArrow size={18} />
           </span>
