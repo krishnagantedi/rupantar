@@ -7,6 +7,7 @@ import { ScreenHeader, StatusPill } from "@/components/ui";
 import type { Segment } from "@/lib/data";
 import type { Project } from "@/lib/mock";
 import { type LangId, type WritingStyle, languageOf, scriptClass } from "@/lib/prefs";
+import { ProjectMenu } from "@/components/ProjectMenu";
 import { createClient } from "@/lib/supabase/client";
 
 const STYLE_LABEL: Record<WritingStyle, string> = { mixed: "as spoken", native: "own script", roman: "Roman letters" };
@@ -74,7 +75,7 @@ export function ReviewView({
 
   return (
     <main className="pb-36 pt-4">
-      <ScreenHeader title={project.title} />
+      <ScreenHeader title={project.title} action={<ProjectMenu projectId={project.id} title={project.title} />} />
 
       <div className="glass flex items-center gap-3 p-4">
         <StatusPill status="review" />

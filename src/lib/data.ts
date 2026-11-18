@@ -81,6 +81,7 @@ export async function getProject(id: string): Promise<ProjectDetail | null> {
       const segs = ((tr?.edited_segments ?? tr?.segments) as Segment[] | null) ?? [];
       // A real transcript exists in one writing style, so every style field shows the same text
       pack = { ...out, transcript: segs.map((x) => ({ at: x.at, native: x.text, roman: x.text, mixed: x.text })) };
+      segments = segs;
     }
   }
   return { project: toProject(row), language: row.content_language, style: row.writing_style, pack, segments, error: row.error };

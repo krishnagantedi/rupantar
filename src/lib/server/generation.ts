@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Segment } from "@/lib/data";
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { createAdmin } from "@/lib/supabase/server";
+import { REWRITES_PER_WRITE } from "./limits";
 import { PROMPT_VERSION, postsPrompt, rewritePostPrompt, rewriteShortPrompt, shortsPrompt } from "@/prompts/week.v2";
 import { complete, extractJson, type LlmResult } from "./llm";
 
@@ -333,6 +334,8 @@ export async function generateWeek(projectId: string) {
 }
 
 /** Rewrites one Short or one post in place on the latest generation. */
+export class RewriteLimit extends Error {}
+
 export async function rewriteItem(projectId: string, kind: "short" | "post", index: number) {
   const { admin, segments, language, style } = await loadProject(projectId);
   const { data: gen } = await admin
@@ -343,7 +346,10 @@ export async function rewriteItem(projectId: string, kind: "short" | "post", ind
     .limit(1)
     .single();
   if (!gen) throw new Error("Nothing to rewrite yet");
-  const output = gen.output as WeekOutput;
+  const output = gen.output as WeekOutput & { rewrites?: number };
+  if ((output.rewrites ?? 0) >= REWRITES_PER_WRITE) throw new RewriteLimit();
+  output.rewrites = (output.rewrites ?? 0) + 1;
+  const fix = (t: string) => englishLetters(language, style, t.trim());
   const usage: Usage[] = [];
 
   if (kind === "short") {
@@ -356,12 +362,12 @@ export async function rewriteItem(projectId: string, kind: "short" | "post", ind
       2500,
       usage,
     );
-    output.shorts[index] = { ...s, ...res, seconds: speakingSeconds(`${res.hook} ${res.body} ${res.cta}`) };
+    output.shorts[index] = { ...s, hook: fix(res.hook), body: fix(res.body), cta: fix(res.cta), caption: fix(res.caption), seconds: speakingSeconds(`${res.hook} ${res.body} ${res.cta}`) };
   } else {
     const p = output.posts[index];
     if (!p) throw new Error("No such post");
     const res = await ask(rewritePostPrompt(language, style, plain(segments), p.channel, p.text), z.object({ text: Written }), 2500, usage);
-    output.posts[index] = { ...p, text: res.text.trim() };
+    output.posts[index] = { ...p, text: fix(res.text) };
   }
 
   await admin

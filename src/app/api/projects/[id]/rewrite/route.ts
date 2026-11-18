@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { rewriteItem } from "@/lib/server/generation";
+import { RewriteLimit, rewriteItem } from "@/lib/server/generation";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 120;
@@ -18,6 +18,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const item = await rewriteItem(id, body.kind, body.index);
     return NextResponse.json({ item });
   } catch (e) {
+    if (e instanceof RewriteLimit) {
+      return NextResponse.json({ error: "That's the most rewrites for this week. Tap Write again for a fresh set." }, { status: 429 });
+    }
     console.error("rewrite failed", e);
     return NextResponse.json({ error: "Couldn't rewrite that one. Try again." }, { status: 502 });
   }

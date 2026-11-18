@@ -16,7 +16,10 @@ import {
   IconUpload,
   IconWave,
 } from "@/components/icons";
+import { ProjectMenu, shareText } from "@/components/ProjectMenu";
 import { IconWell, ScreenHeader, Thumb } from "@/components/ui";
+import { createClient } from "@/lib/supabase/client";
+import type { Segment } from "@/lib/data";
 import { PACKS, type Pack, type Project, type ShortScript } from "@/lib/mock";
 import { type LangId, type WritingStyle, languageOf, scriptClass, usePrefs } from "@/lib/prefs";
 
@@ -38,7 +41,7 @@ async function copy(text: string) {
   }
 }
 
-type ViewProps = { project: Project; pack?: Pack; language?: LangId; sample?: boolean; error?: string | null };
+type ViewProps = { project: Project; pack?: Pack; language?: LangId; sample?: boolean; error?: string | null; segments?: Segment[]; writesLeft?: number };
 
 export function ProjectView(props: ViewProps) {
   const { project } = props;
@@ -48,7 +51,7 @@ export function ProjectView(props: ViewProps) {
   return <Ready {...props} />;
 }
 
-function Ready({ project, pack: realPack, language: projectLanguage, sample }: ViewProps) {
+function Ready({ project, pack: realPack, language: projectLanguage, sample, segments, writesLeft }: ViewProps) {
   const { language: prefLanguage, style: savedStyle } = usePrefs();
   const language = projectLanguage ?? prefLanguage;
   const lang = languageOf(language);
@@ -85,7 +88,8 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
     setAgain(true);
     const res = await fetch(`/api/projects/${project.id}/generate/`, { method: "POST" });
     if (!res.ok) {
-      notify("Couldn't start. Try again.");
+      const body = await res.json().catch(() => ({}));
+      notify(body.error ?? "Couldn't start. Try again.");
       setAgain(false);
       return;
     }
@@ -132,7 +136,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
 
   return (
     <main className="pb-36 pt-4">
-      <ScreenHeader title={project.title} />
+      <ScreenHeader title={project.title} action={sample ? undefined : <ProjectMenu projectId={project.id} title={project.title} shareAll={allText} />} />
 
       <div className="relative">
         <Thumb project={project} size="lg" />
@@ -156,8 +160,12 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
 
       {!sample && (
         <div className="glass mt-4 flex items-center gap-3 p-3">
-          <p className="flex-1 pl-1 text-[12px] text-ink-soft">Not happy with this week? Write the whole set again.</p>
-          <button type="button" onClick={writeAgain} disabled={again} className="btn btn-ghost btn-sm shrink-0">
+          <p className="flex-1 pl-1 text-[12px] text-ink-soft">
+            {writesLeft === 0
+              ? "You've used every full rewrite for this video. Rewrite single pieces below."
+              : `Not happy with this week? Write the whole set again${writesLeft !== undefined ? ` (${writesLeft} left)` : ""}.`}
+          </p>
+          <button type="button" onClick={writeAgain} disabled={again || writesLeft === 0} className="btn btn-ghost btn-sm shrink-0">
             <IconRedo size={16} /> {again ? "Starting…" : "Write again"}
           </button>
         </div>
@@ -243,23 +251,23 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
                 ))}
               </div>
             )}
-            <p className="mt-3 px-1 text-[12px] text-ink-faint">Tap a line to fix a word. Rewrites use your corrected transcript.</p>
-            <ul className="glass mt-3 divide-y divide-hair px-4">
-              {pack.transcript.map((l) => (
-                <li key={l.at} className="grid grid-cols-[3rem_1fr] gap-2 py-3.5">
-                  <span className="pt-0.5 text-[12px] font-semibold tabular-nums text-teal">{l.at}</span>
-                  <p
-                    className={`-mx-1 rounded-[8px] px-1 text-[14px] focus:bg-white ${shownStyle === "roman" ? "" : sc}`}
-                    contentEditable
-                    suppressContentEditableWarning
-                    spellCheck={false}
-                    aria-label={`Transcript line at ${l.at}`}
-                  >
-                    {l[shownStyle]}
-                  </p>
-                </li>
-              ))}
-            </ul>
+            {sample || !segments ? (
+              <>
+                <p className="mt-3 px-1 text-[12px] text-ink-faint">Tap a line to fix a word.</p>
+                <ul className="glass mt-3 divide-y divide-hair px-4">
+                  {pack.transcript.map((l) => (
+                    <li key={l.at} className="grid grid-cols-[3rem_1fr] gap-2 py-3.5">
+                      <span className="pt-0.5 text-[12px] font-semibold tabular-nums text-teal">{l.at}</span>
+                      <p className={`-mx-1 rounded-[8px] px-1 text-[14px] focus:bg-white ${shownStyle === "roman" ? "" : sc}`} contentEditable suppressContentEditableWarning spellCheck={false} aria-label={`Transcript line at ${l.at}`}>
+                        {l[shownStyle]}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <TranscriptEditor projectId={project.id} segments={segments} sc={sc} notify={notify} />
+            )}
           </div>
         )}
       </div>
@@ -284,6 +292,59 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
         </div>
       )}
     </main>
+  );
+}
+
+/* Fixes to the transcript are saved and used by every later Rewrite and Write again */
+function TranscriptEditor({ projectId, segments, sc, notify }: { projectId: string; segments: Segment[]; sc: string; notify: (m: string) => void }) {
+  const [lines, setLines] = useState(() => segments.map((s) => s.text));
+  const [savedLines, setSavedLines] = useState(lines);
+  const [saving, setSaving] = useState(false);
+  const dirty = lines.some((l, i) => l !== savedLines[i]);
+
+  async function save() {
+    setSaving(true);
+    const edited = segments.map((s, i) => ({ ...s, text: lines[i].trim() || s.text }));
+    const { error } = await createClient().from("transcripts").update({ edited_segments: edited }).eq("project_id", projectId);
+    setSaving(false);
+    if (error) {
+      notify("Couldn't save. Check your connection.");
+      return;
+    }
+    setSavedLines(lines);
+    notify("Transcript saved");
+  }
+
+  return (
+    <>
+      <div className="mt-3 flex items-center gap-3 px-1">
+        <p className="flex-1 text-[12px] text-ink-faint">Tap a line to fix a misheard word. Rewrite and Write again use your fixes.</p>
+        <button type="button" onClick={save} disabled={!dirty || saving} className="btn btn-teal btn-sm shrink-0 disabled:opacity-40">
+          {saving ? "Saving…" : "Save"}
+        </button>
+      </div>
+      <ul className="glass mt-3 divide-y divide-hair px-4">
+        {segments.map((seg, i) => (
+          <li key={i} className="grid grid-cols-[3rem_1fr] gap-2 py-3.5">
+            <span className="pt-0.5 text-[12px] font-semibold tabular-nums text-teal">{seg.at}</span>
+            <p
+              className={`-mx-1 rounded-[8px] px-1 text-[14px] focus:bg-white ${sc}`}
+              contentEditable
+              suppressContentEditableWarning
+              spellCheck={false}
+              aria-label={`Transcript line at ${seg.at}`}
+              onInput={(e) => {
+                const text = e.currentTarget.textContent ?? "";
+                setLines((prev) => prev.map((l, j) => (j === i ? text : l)));
+              }}
+            >
+              {/* React never re-renders this text, so the cursor stays put while typing */}
+              {seg.text}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -339,7 +400,10 @@ function Actions({ text, onCopied, onRewrite }: { text: string; onCopied: () => 
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
-    <div className="mt-3 flex gap-2">
+    <div className="mt-3 flex flex-wrap gap-2">
+      <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { if ((await shareText(text)) === "copied") onCopied(); }}>
+        <IconUpload size={16} /> Share
+      </button>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => { copy(text); setDone(true); onCopied(); window.setTimeout(() => setDone(false), 1400); }}>
         {done ? <IconCheck size={16} /> : <IconCopy size={16} />} {done ? "Copied" : "Copy"}
       </button>
@@ -377,7 +441,7 @@ function Working({ project }: { project: Project }) {
   ];
   return (
     <main className="pb-10 pt-4">
-      <ScreenHeader title={project.title} />
+      <ScreenHeader title={project.title} action={<ProjectMenu projectId={project.id} title={project.title} />} />
       <div className="glass flex flex-col items-center p-6 text-center">
         <div className="relative flex h-28 w-28 items-center justify-center">
           <svg className="absolute inset-0 animate-spin [animation-duration:2.4s]" viewBox="0 0 112 112" aria-hidden="true">
@@ -411,7 +475,7 @@ function Working({ project }: { project: Project }) {
 function Failed({ project, error }: { project: Project; error: string | null }) {
   return (
     <main className="pb-10 pt-4">
-      <ScreenHeader title={project.title} />
+      <ScreenHeader title={project.title} action={<ProjectMenu projectId={project.id} title={project.title} />} />
       <div className="glass p-5">
         <IconWell tone="coral"><IconWave size={19} /></IconWell>
         <h2 className="mt-3 text-[16px] font-extrabold">This video couldn&rsquo;t be transcribed</h2>
@@ -425,7 +489,7 @@ function Failed({ project, error }: { project: Project; error: string | null }) 
 function NeedsUpload({ project }: { project: Project }) {
   return (
     <main className="pb-10 pt-4">
-      <ScreenHeader title={project.title} />
+      <ScreenHeader title={project.title} action={<ProjectMenu projectId={project.id} title={project.title} />} />
       <div className="glass p-5">
         <IconWell tone="coral"><IconUpload size={19} /></IconWell>
         <h2 className="mt-3 text-[16px] font-extrabold">This video has no captions we can read</h2>

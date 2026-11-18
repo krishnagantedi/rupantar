@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { getProject } from "@/lib/data";
 import { SAMPLE_PROJECT } from "@/lib/mock";
+import { writesLeft } from "@/lib/server/limits";
 import { finalizeTranscription } from "@/lib/server/transcription";
+import { createClient } from "@/lib/supabase/server";
 import { ProjectView } from "./ProjectView";
 import { ReviewView } from "./ReviewView";
 
@@ -27,5 +29,13 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   if (found.project.status === "review" && found.segments) {
     return <ReviewView project={found.project} language={found.language} style={found.style} segments={found.segments} error={found.error} />;
   }
-  return <ProjectView project={found.project} pack={found.pack ?? undefined} language={found.language} error={found.error} />;
+  let left: number | undefined;
+  if (found.project.status === "ready") {
+    const { data } = await (await createClient()).auth.getUser();
+    if (data.user) left = await writesLeft(data.user.id, id);
+  }
+  return (
+    <ProjectView project={found.project} pack={found.pack ?? undefined} language={found.language} error={found.error}
+      segments={found.segments ?? undefined} writesLeft={left} />
+  );
 }
