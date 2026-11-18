@@ -83,6 +83,7 @@ export function ReviewView({
         </p>
       </div>
 
+      {error && <p role="alert" className="mt-4 rounded-[16px] bg-coral-tint px-4 py-3 text-[13px] font-semibold text-[#b5503b]">{error}</p>}
       <h2 className="mt-6 text-[15px] font-extrabold">Check your transcript</h2>
       <p className="mt-1 text-[13px] text-ink-soft">Tap any line to fix a word or a name. Your scripts and posts are written from this text, so fixes here carry through.</p>
 
@@ -105,7 +106,6 @@ export function ReviewView({
         </ul>
       )}
 
-      {error && <p role="alert" className="mt-4 rounded-[16px] bg-coral-tint px-4 py-3 text-[13px] font-semibold text-[#b5503b]">{error}</p>}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-[#f6efe6] via-[#f6efe6]/90 to-transparent" aria-hidden="true" />
       <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[calc(100%-2.5rem)] max-w-[420px] gap-2">
         <button type="button" onClick={save} disabled={!dirty || saving} className="btn !px-5 border border-white bg-white text-ink shadow-[0_10px_24px_-14px_rgba(29,43,40,0.5)] disabled:!opacity-100 disabled:text-ink-faint">

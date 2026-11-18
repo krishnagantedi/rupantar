@@ -29,7 +29,7 @@ async function sarvam({ system, user, maxTokens }: Message): Promise<LlmResult> 
       body: JSON.stringify(body),
       cache: "no-store",
     });
-  let res = await send({ ...base, reasoning_effort: "medium", response_format: { type: "json_object" } });
+  let res = await send({ ...base, reasoning_effort: "low", response_format: { type: "json_object" } });
   if (res.status === 400) {
     // Some models reject the optional JSON mode or reasoning setting; the prompt asks for JSON anyway
     console.warn("Sarvam rejected optional params, retrying plainly:", (await res.text()).slice(0, 300));
@@ -37,14 +37,15 @@ async function sarvam({ system, user, maxTokens }: Message): Promise<LlmResult> 
   }
   if (!res.ok) throw new Error(`Sarvam chat failed: ${res.status} ${(await res.text()).slice(0, 800)}`);
   const data = (await res.json()) as {
-    choices: { message: { content?: string } }[];
+    choices: { message: { content?: string; reasoning_content?: string } }[];
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
   const tokensIn = data.usage?.prompt_tokens ?? 0;
   const tokensOut = data.usage?.completion_tokens ?? 0;
   // Sarvam 105B rate card: Rs 29.28 in / Rs 73.2 out per million tokens
   const costInr = (tokensIn * 29.28 + tokensOut * 73.2) / 1e6;
-  return { text: data.choices[0]?.message?.content ?? "", model, tokensIn, tokensOut, costUsd: costInr / INR_PER_USD };
+  const msg = data.choices[0]?.message;
+  return { text: msg?.content?.trim() ? msg.content : msg?.reasoning_content ?? "", model, tokensIn, tokensOut, costUsd: costInr / INR_PER_USD };
 }
 
 async function claude({ system, user, maxTokens }: Message): Promise<LlmResult> {

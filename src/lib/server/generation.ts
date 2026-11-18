@@ -8,12 +8,19 @@ import { complete, extractJson, type LlmResult } from "./llm";
 
 const MAX_TRANSCRIPT_CHARS = 60000; // keeps long videos inside the model's context
 
+// A real piece of writing: not empty, not "...", not a leftover <placeholder>
+const Written = z
+  .string()
+  .trim()
+  .min(3)
+  .refine((v) => !/^[.\s…]*$/.test(v) && !/<[^>]{2,40}>/.test(v), "placeholder text");
+
 const ShortsSchema = z.object({
   shorts: z
     .array(
       z.object({
-        hook: z.string().min(1),
-        body: z.string().min(1),
+        hook: Written,
+        body: Written,
         cta: z.string().default(""),
         caption: z.string().default(""),
         from_line: z.coerce.number().int().min(1),
@@ -24,10 +31,10 @@ const ShortsSchema = z.object({
 });
 
 const PostsSchema = z.object({
-  linkedin: z.array(z.string().min(1)).min(1),
-  x: z.array(z.string().min(1)).min(1),
-  thread: z.array(z.string().min(1)).min(2),
-  hashtags: z.array(z.string().min(1)).min(1),
+  linkedin: z.array(Written).min(1),
+  x: z.array(Written).min(1),
+  thread: z.array(Written).min(2),
+  hashtags: z.array(Written).min(1),
 });
 
 export type WeekOutput = {
@@ -49,7 +56,7 @@ async function ask<T>(prompt: { system: string; user: string }, schema: z.ZodTyp
       return schema.parse(extractJson(res.text));
     } catch (e) {
       lastError = e;
-      console.error(`model reply rejected (attempt ${attempt})`, (e as Error).message, res.text.slice(0, 300));
+      console.error(`model reply rejected (attempt ${attempt})`, (e as Error).message.slice(0, 300), res.text.slice(0, 400));
     }
   }
   throw lastError;
@@ -180,7 +187,7 @@ export async function rewriteItem(projectId: string, kind: "short" | "post", ind
     const lines = numbered(segments.slice(s.fromLine - 1, s.toLine));
     const res = await ask(
       rewriteShortPrompt(language, style, lines, `${s.hook}\n${s.body}\n${s.cta}`),
-      z.object({ hook: z.string().min(1), body: z.string().min(1), cta: z.string().default(""), caption: z.string().default("") }),
+      z.object({ hook: Written, body: Written, cta: z.string().default(""), caption: z.string().default("") }),
       2500,
       usage,
     );
@@ -188,7 +195,7 @@ export async function rewriteItem(projectId: string, kind: "short" | "post", ind
   } else {
     const p = output.posts[index];
     if (!p) throw new Error("No such post");
-    const res = await ask(rewritePostPrompt(language, style, plain(segments), p.channel, p.text), z.object({ text: z.string().min(1) }), 2500, usage);
+    const res = await ask(rewritePostPrompt(language, style, plain(segments), p.channel, p.text), z.object({ text: Written }), 2500, usage);
     output.posts[index] = { ...p, text: res.text.trim() };
   }
 

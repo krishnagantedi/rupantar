@@ -6,7 +6,9 @@
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { voiceRules } from "./week.v1";
 
-export const PROMPT_VERSION = "week.v2";
+export const PROMPT_VERSION = "week.v2.1";
+// v2.1: the empty JSON templates ("" placeholders) were echoed back by Sarvam 105B, so the
+// format is now shown with descriptive placeholders the model has to replace.
 export { voiceRules };
 
 const SHARED = `You are the head writer for India's best short-form creators. You turn long videos into scripts that stop the scroll.
@@ -47,8 +49,8 @@ For each script:
 - "caption": on-screen text, under 7 words, different from the hook.
 - "from_line" and "to_line": first and last line numbers used; to_line is at least from_line + 2.
 
-Format:
-{"shorts":[{"hook":"","body":"","cta":"","caption":"","from_line":1,"to_line":4}]}`,
+Reply with this JSON shape, replacing every <...> with your writing, and include all ${count} scripts:
+{"shorts":[{"hook":"<new hook>","body":"<3 to 5 spoken sentences>","cta":"<closing line>","caption":"<on-screen text>","from_line":<first line number>,"to_line":<last line number>}]}`,
   };
 }
 
@@ -67,8 +69,8 @@ Write social posts from the video's best ideas. Each piece opens with a strong f
 - "thread": one X thread of 6 to 8 posts. Post 1 is a hook that makes people open the thread; each following post makes one concrete point with its specifics; the last post sums up and invites a follow. Number them like "1/", "2/". No labels like "Hook:" or "Point:".
 - "hashtags": 10 different sets of 4 to 6 hashtags each, as single strings like "#A #B #C #D". Mix the creator's language, the topic, and broad reach tags.
 
-Format:
-{"linkedin":["","",""],"x":["","",""],"thread":["1/ ...","2/ ..."],"hashtags":["#a #b #c #d"]}`,
+Reply with this JSON shape, replacing every <...> with your writing. Every string must be a finished post, never empty:
+{"linkedin":["<LinkedIn post 1>","<LinkedIn post 2>","<LinkedIn post 3>"],"x":["<X post 1>","<X post 2>","<X post 3>"],"thread":["1/ <hook post>","2/ <point>","3/ <point>","4/ <point>","5/ <point>","6/ <wrap-up and follow>"],"hashtags":["<set 1>","<set 2>","<set 3>","<set 4>","<set 5>","<set 6>","<set 7>","<set 8>","<set 9>","<set 10>"]}`,
   };
 }
 
@@ -89,8 +91,8 @@ ${HOOK_GUIDE}
 
 Body: 3 to 5 short spoken sentences, 60 to 110 words. CTA: one line that fits this script. Caption: under 7 words.
 
-Format:
-{"hook":"","body":"","cta":"","caption":""}`,
+Reply with this JSON shape, replacing every <...>:
+{"hook":"<new hook>","body":"<3 to 5 spoken sentences>","cta":"<closing line>","caption":"<on-screen text>"}`,
   };
 }
 
@@ -107,7 +109,7 @@ ${transcript}
 ${previous}
 </previous_post>
 
-Format:
-{"text":""}`,
+Reply with this JSON shape, replacing <...>:
+{"text":"<the rewritten post>"}`,
   };
 }

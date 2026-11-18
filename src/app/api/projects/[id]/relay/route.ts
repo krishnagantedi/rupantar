@@ -23,17 +23,20 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   try {
     const url = await uploadUrl(project.sarvam_job_id, project.input_file);
     const contentType = audioContentType(project.input_file);
-    // Stream it on with an exact length, so large videos don't have to fit in memory.
+    // Files up to 600 MB are read fully first so the length is exact; larger ones are streamed.
     // One retry with a fresh stream covers a dropped connection.
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         const file = await get(path, { access: "private", useCache: false });
         if (!file || file.statusCode !== 200 || !file.stream) throw new Error("upload not found in storage");
+        const small = file.blob.size <= 600 * 1024 * 1024;
+        const body = small ? Buffer.from(await new Response(file.stream).arrayBuffer()) : file.stream;
+        const length = small ? (body as Buffer).length : file.blob.size;
         const put = await fetch(url, {
           method: "PUT",
-          body: file.stream,
-          headers: { "Content-Type": contentType, "Content-Length": String(file.blob.size), "x-ms-blob-type": "BlockBlob" },
+          body,
+          headers: { "Content-Type": contentType, "Content-Length": String(length), "x-ms-blob-type": "BlockBlob" },
           redirect: "manual",
           // @ts-expect-error Node's fetch needs this to send a streamed body
           duplex: "half",
