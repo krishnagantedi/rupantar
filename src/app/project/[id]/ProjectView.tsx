@@ -52,7 +52,34 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
   const { language: prefLanguage, style: savedStyle } = usePrefs();
   const language = projectLanguage ?? prefLanguage;
   const lang = languageOf(language);
-  const pack = realPack ?? PACKS[language];
+  const [pack, setPack] = useState<Pack>(realPack ?? PACKS[language]);
+  // Keep the sample in step with the viewer's chosen language
+  if (!realPack && pack !== PACKS[language] && sample) setPack(PACKS[language]);
+
+  async function rewrite(kind: "short" | "post", index: number) {
+    if (sample) {
+      notify("Sign in and bring a video to rewrite your own scripts");
+      return;
+    }
+    const res = await fetch(`/api/projects/${project.id}/rewrite/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, index }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      notify(body.error ?? "Couldn't rewrite that one");
+      return;
+    }
+    setPack((prev) => {
+      const next = { ...prev, shorts: [...prev.shorts], posts: [...prev.posts] };
+      if (kind === "short") next.shorts[index] = body.item;
+      else next.posts[index] = body.item;
+      return next;
+    });
+    notify("Rewritten");
+  }
+  const pieces = pack.shorts.length + pack.posts.length + 1 + pack.hashtags.length;
   const sc = scriptClass(language);
   const [tab, setTab] = useState<Tab>("shorts");
   const [open, setOpen] = useState<number | null>(0);
@@ -106,7 +133,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
         {[
           ["Duration", `${project.durationMin} min`],
           ["Language", lang.mixName && savedStyle === "mixed" ? lang.mixName : lang.name],
-          ["Pieces", "24"],
+          ["Pieces", String(pieces)],
         ].map(([k, v]) => (
           <div key={k}>
             <dt className="text-ink-faint">{k}</dt>
@@ -127,9 +154,9 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
         {tab === "shorts" && (
           <ul className="flex flex-col gap-3">
             {pack.shorts.map((s, i) => (
-              <ShortRow key={i} s={s} index={i} open={open === i} onToggle={() => setOpen(open === i ? null : i)} sc={sc} onCopied={() => notify("Copied")} />
+              <ShortRow key={i} s={s} index={i} total={pack.shorts.length} open={open === i} onToggle={() => setOpen(open === i ? null : i)} sc={sc} onCopied={() => notify("Copied")} onRewrite={() => rewrite("short", i)} />
             ))}
-            {sample && <li className="px-1 text-[12px] text-ink-faint">Sample week: showing 3 of 10 scripts. Sign in and bring a video to make your own.</li>}
+            {sample && <li className="px-1 text-[12px] text-ink-faint">Sample week. Sign in and bring a video to make your own.</li>}
           </ul>
         )}
 
@@ -142,7 +169,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
                   <span className="text-[14px] font-bold">{p.channel} post</span>
                 </div>
                 <p className={`mt-3 whitespace-pre-line text-[14px] ${sc}`}>{p.text}</p>
-                <Actions text={p.text} onCopied={() => notify("Copied")} />
+                <Actions text={p.text} onCopied={() => notify("Copied")} onRewrite={() => rewrite("post", i)} />
               </li>
             ))}
           </ul>
@@ -185,7 +212,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
 
         {tab === "transcript" && (
           <div>
-            {language !== "en" && (
+            {language !== "en" && sample && (
               <div className="glass flex gap-1 p-1 !rounded-full" role="group" aria-label="Transcript style">
                 {(Object.keys(STYLE_LABEL) as WritingStyle[]).map((m) => (
                   <button key={m} type="button" aria-pressed={shownStyle === m} onClick={() => setStyle(m)}
@@ -239,7 +266,25 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
   );
 }
 
-function ShortRow({ s, index, open, onToggle, sc, onCopied }: { s: ShortScript; index: number; open: boolean; onToggle: () => void; sc: string; onCopied: () => void }) {
+function ShortRow({
+  s,
+  index,
+  total,
+  open,
+  onToggle,
+  sc,
+  onCopied,
+  onRewrite,
+}: {
+  s: ShortScript;
+  index: number;
+  total: number;
+  open: boolean;
+  onToggle: () => void;
+  sc: string;
+  onCopied: () => void;
+  onRewrite: () => Promise<void>;
+}) {
   return (
     <li className="glass overflow-hidden">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 p-3 text-left">
@@ -249,7 +294,7 @@ function ShortRow({ s, index, open, onToggle, sc, onCopied }: { s: ShortScript; 
         </span>
         <span className="min-w-0 flex-1">
           <span className={`block text-[14px] font-bold leading-snug ${sc}`}>{s.hook}</span>
-          <span className="block text-[11.5px] text-ink-faint">Short {index + 1}, from {s.from}</span>
+          <span className="block text-[11.5px] text-ink-faint">Short {index + 1} of {total}, from {s.from}</span>
         </span>
         <span className={`text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}><IconChevron size={18} /></span>
       </button>
@@ -262,14 +307,14 @@ function ShortRow({ s, index, open, onToggle, sc, onCopied }: { s: ShortScript; 
             <p className={`text-[14px] font-bold ${sc}`}>{s.caption}</p>
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-ink-faint"><IconWave size={14} /> Written only from your video, {s.from}</p>
-          <Actions text={`${s.hook}\n${s.body}\n${s.cta}`} onCopied={onCopied} />
+          <Actions text={`${s.hook}\n${s.body}\n${s.cta}`} onCopied={onCopied} onRewrite={onRewrite} />
         </div>
       )}
     </li>
   );
 }
 
-function Actions({ text, onCopied }: { text: string; onCopied: () => void }) {
+function Actions({ text, onCopied, onRewrite }: { text: string; onCopied: () => void; onRewrite?: () => Promise<void> }) {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
@@ -277,9 +322,20 @@ function Actions({ text, onCopied }: { text: string; onCopied: () => void }) {
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => { copy(text); setDone(true); onCopied(); window.setTimeout(() => setDone(false), 1400); }}>
         {done ? <IconCheck size={16} /> : <IconCopy size={16} />} {done ? "Copied" : "Copy"}
       </button>
-      <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setBusy(true); window.setTimeout(() => setBusy(false), 1300); }}>
-        <IconRedo size={16} /> {busy ? "Rewriting…" : "Rewrite"}
-      </button>
+      {onRewrite && (
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await onRewrite();
+            setBusy(false);
+          }}
+        >
+          <IconRedo size={16} /> {busy ? "Rewriting…" : "Rewrite"}
+        </button>
+      )}
     </div>
   );
 }

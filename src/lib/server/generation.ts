@@ -1,0 +1,193 @@
+import "server-only";
+import { z } from "zod";
+import type { Segment } from "@/lib/data";
+import type { LangId, WritingStyle } from "@/lib/prefs";
+import { createAdmin } from "@/lib/supabase/server";
+import { PROMPT_VERSION, postsPrompt, rewritePostPrompt, rewriteShortPrompt, shortsPrompt } from "@/prompts/week.v1";
+import { complete, extractJson, type LlmResult } from "./llm";
+
+const MAX_TRANSCRIPT_CHARS = 60000; // keeps long videos inside the model's context
+
+const ShortsSchema = z.object({
+  shorts: z
+    .array(
+      z.object({
+        hook: z.string().min(1),
+        body: z.string().min(1),
+        cta: z.string().default(""),
+        caption: z.string().default(""),
+        from_line: z.coerce.number().int().min(1),
+        to_line: z.coerce.number().int().min(1),
+      }),
+    )
+    .min(1),
+});
+
+const PostsSchema = z.object({
+  linkedin: z.array(z.string().min(1)).min(1),
+  x: z.array(z.string().min(1)).min(1),
+  thread: z.array(z.string().min(1)).min(2),
+  hashtags: z.array(z.string().min(1)).min(1),
+});
+
+export type WeekOutput = {
+  shorts: { hook: string; body: string; cta: string; caption: string; from: string; seconds: number; fromLine: number; toLine: number }[];
+  posts: { channel: "LinkedIn" | "X"; text: string }[];
+  thread: string[];
+  hashtags: string[];
+};
+
+type Usage = { model: string; tokensIn: number; tokensOut: number; costUsd: number };
+
+/* Calls the model and validates its JSON, retrying once on a bad reply */
+async function ask<T>(prompt: { system: string; user: string }, schema: z.ZodType<T>, maxTokens: number, usage: Usage[]): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const res: LlmResult = await complete({ ...prompt, maxTokens });
+    usage.push(res);
+    try {
+      return schema.parse(extractJson(res.text));
+    } catch (e) {
+      lastError = e;
+      console.error(`model reply rejected (attempt ${attempt})`, (e as Error).message, res.text.slice(0, 300));
+    }
+  }
+  throw lastError;
+}
+
+function numbered(segments: Segment[]) {
+  const out: string[] = [];
+  let size = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const line = `${i + 1} [${segments[i].at}] ${segments[i].text}`;
+    size += line.length;
+    if (size > MAX_TRANSCRIPT_CHARS) break;
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
+function plain(segments: Segment[]) {
+  return segments.map((s) => s.text).join("\n").slice(0, MAX_TRANSCRIPT_CHARS);
+}
+
+/* About 2.5 spoken words a second, kept to the 30 to 60 second Shorts range */
+function speakingSeconds(text: string) {
+  const words = text.trim().split(/\s+/).length;
+  return Math.max(20, Math.min(60, Math.round(words / 2.5)));
+}
+
+async function loadProject(projectId: string) {
+  const admin = createAdmin();
+  const { data: project } = await admin
+    .from("projects")
+    .select("id, user_id, status, content_language, writing_style")
+    .eq("id", projectId)
+    .single();
+  const { data: tr } = await admin.from("transcripts").select("segments, edited_segments").eq("project_id", projectId).single();
+  const segments = ((tr?.edited_segments ?? tr?.segments) as Segment[] | null) ?? [];
+  return { admin, project: project!, segments, language: project!.content_language as LangId, style: project!.writing_style as WritingStyle };
+}
+
+/** Writes the whole week of content for a project in "generating" state, then marks it ready. */
+export async function generateWeek(projectId: string) {
+  const { admin, project, segments, language, style } = await loadProject(projectId);
+  if (project.status !== "generating") return;
+  const usage: Usage[] = [];
+
+  try {
+    if (segments.length === 0) throw new Error("The transcript is empty.");
+    const [shortsRes, postsRes] = await Promise.all([
+      ask(shortsPrompt(language, style, numbered(segments)), ShortsSchema, 9000, usage),
+      ask(postsPrompt(language, style, plain(segments)), PostsSchema, 7000, usage),
+    ]);
+
+    const clampLine = (n: number) => Math.min(Math.max(1, n), segments.length);
+    const output: WeekOutput = {
+      shorts: shortsRes.shorts.slice(0, 10).map((s) => {
+        const a = clampLine(Math.min(s.from_line, s.to_line));
+        const b = clampLine(Math.max(s.from_line, s.to_line));
+        return {
+          hook: s.hook.trim(),
+          body: s.body.trim(),
+          cta: s.cta.trim(),
+          caption: s.caption.trim(),
+          from: `${segments[a - 1].at}–${segments[b - 1].at}`,
+          seconds: speakingSeconds(`${s.hook} ${s.body} ${s.cta}`),
+          fromLine: a,
+          toLine: b,
+        };
+      }),
+      posts: [
+        ...postsRes.linkedin.slice(0, 3).map((text) => ({ channel: "LinkedIn" as const, text: text.trim() })),
+        ...postsRes.x.slice(0, 3).map((text) => ({ channel: "X" as const, text: text.trim() })),
+      ],
+      thread: postsRes.thread.slice(0, 8).map((t) => t.trim()),
+      hashtags: postsRes.hashtags.slice(0, 10).map((h) => h.trim()),
+    };
+
+    await admin.from("generations").insert({
+      project_id: projectId,
+      user_id: project.user_id,
+      model: usage[0]?.model ?? "unknown",
+      prompt_version: PROMPT_VERSION,
+      output,
+      tokens_in: usage.reduce((n, u) => n + u.tokensIn, 0),
+      tokens_out: usage.reduce((n, u) => n + u.tokensOut, 0),
+      cost_usd: Math.round(usage.reduce((n, u) => n + u.costUsd, 0) * 10000) / 10000,
+    });
+    await admin.from("projects").update({ status: "ready", error: null }).eq("id", projectId).eq("status", "generating");
+  } catch (e) {
+    console.error("generation failed", e);
+    // Back to the transcript screen, with a message, so the creator can try again
+    await admin
+      .from("projects")
+      .update({ status: "review", error: "Writing didn't finish. Tap Write my week to try again." })
+      .eq("id", projectId)
+      .eq("status", "generating");
+  }
+}
+
+/** Rewrites one Short or one post in place on the latest generation. */
+export async function rewriteItem(projectId: string, kind: "short" | "post", index: number) {
+  const { admin, segments, language, style } = await loadProject(projectId);
+  const { data: gen } = await admin
+    .from("generations")
+    .select("id, output, tokens_in, tokens_out, cost_usd")
+    .eq("project_id", projectId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .single();
+  if (!gen) throw new Error("Nothing to rewrite yet");
+  const output = gen.output as WeekOutput;
+  const usage: Usage[] = [];
+
+  if (kind === "short") {
+    const s = output.shorts[index];
+    if (!s) throw new Error("No such script");
+    const lines = numbered(segments.slice(s.fromLine - 1, s.toLine));
+    const res = await ask(
+      rewriteShortPrompt(language, style, lines, `${s.hook}\n${s.body}\n${s.cta}`),
+      z.object({ hook: z.string().min(1), body: z.string().min(1), cta: z.string().default(""), caption: z.string().default("") }),
+      2500,
+      usage,
+    );
+    output.shorts[index] = { ...s, ...res, seconds: speakingSeconds(`${res.hook} ${res.body} ${res.cta}`) };
+  } else {
+    const p = output.posts[index];
+    if (!p) throw new Error("No such post");
+    const res = await ask(rewritePostPrompt(language, style, plain(segments), p.channel, p.text), z.object({ text: z.string().min(1) }), 2500, usage);
+    output.posts[index] = { ...p, text: res.text.trim() };
+  }
+
+  await admin
+    .from("generations")
+    .update({
+      output,
+      tokens_in: (gen.tokens_in ?? 0) + usage.reduce((n, u) => n + u.tokensIn, 0),
+      tokens_out: (gen.tokens_out ?? 0) + usage.reduce((n, u) => n + u.tokensOut, 0),
+      cost_usd: Math.round((Number(gen.cost_usd ?? 0) + usage.reduce((n, u) => n + u.costUsd, 0)) * 10000) / 10000,
+    })
+    .eq("id", gen.id);
+  return kind === "short" ? output.shorts[index] : output.posts[index];
+}

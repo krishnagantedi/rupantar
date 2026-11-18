@@ -25,7 +25,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   }
 
   if (found.project.status === "review" && found.segments) {
-    return <ReviewView project={found.project} language={found.language} style={found.style} segments={found.segments} />;
+    return <ReviewView project={found.project} language={found.language} style={found.style} segments={found.segments} error={found.error} />;
   }
   return <ProjectView project={found.project} pack={found.pack ?? undefined} language={found.language} error={found.error} />;
 }

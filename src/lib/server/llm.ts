@@ -1,0 +1,79 @@
+import "server-only";
+
+/*
+  One interface for the writing model, so the provider can be swapped with an env var:
+    LLM_PROVIDER=sarvam (default)  uses SARVAM_API_KEY, model sarvam-105b
+    LLM_PROVIDER=claude            uses ANTHROPIC_API_KEY, model from CLAUDE_MODEL (default claude-haiku-5-5)
+*/
+
+export type LlmResult = { text: string; model: string; tokensIn: number; tokensOut: number; costUsd: number };
+type Message = { system: string; user: string; maxTokens: number };
+
+const INR_PER_USD = 88;
+
+async function sarvam({ system, user, maxTokens }: Message): Promise<LlmResult> {
+  const model = process.env.SARVAM_CHAT_MODEL || "sarvam-105b";
+  const base = {
+    model,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+    temperature: 0.7,
+    max_tokens: maxTokens,
+  };
+  const send = (body: object) =>
+    fetch("https://api.sarvam.ai/v1/chat/completions", {
+      method: "POST",
+      headers: { "api-subscription-key": process.env.SARVAM_API_KEY!, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+  let res = await send({ ...base, reasoning_effort: "low", response_format: { type: "json_object" } });
+  if (res.status === 400) {
+    // Some models reject the optional JSON mode or reasoning setting; the prompt asks for JSON anyway
+    console.warn("Sarvam rejected optional params, retrying plainly:", (await res.text()).slice(0, 300));
+    res = await send(base);
+  }
+  if (!res.ok) throw new Error(`Sarvam chat failed: ${res.status} ${(await res.text()).slice(0, 800)}`);
+  const data = (await res.json()) as {
+    choices: { message: { content?: string } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  };
+  const tokensIn = data.usage?.prompt_tokens ?? 0;
+  const tokensOut = data.usage?.completion_tokens ?? 0;
+  // Sarvam 105B rate card: Rs 29.28 in / Rs 73.2 out per million tokens
+  const costInr = (tokensIn * 29.28 + tokensOut * 73.2) / 1e6;
+  return { text: data.choices[0]?.message?.content ?? "", model, tokensIn, tokensOut, costUsd: costInr / INR_PER_USD };
+}
+
+async function claude({ system, user, maxTokens }: Message): Promise<LlmResult> {
+  const model = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+    body: JSON.stringify({ model, max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Claude failed: ${res.status} ${(await res.text()).slice(0, 800)}`);
+  const data = (await res.json()) as { content: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
+  const tokensIn = data.usage?.input_tokens ?? 0;
+  const tokensOut = data.usage?.output_tokens ?? 0;
+  // Rates per million tokens (USD); update when switching models
+  const rates: Record<string, [number, number]> = { "claude-haiku-5-5": [0.1, 0.5], "claude-sonnet-5-5": [2, 10] };
+  const [rin, rout] = rates[model] ?? [2, 10];
+  return { text: data.content.filter((c) => c.type === "text").map((c) => c.text).join(""), model, tokensIn, tokensOut, costUsd: (tokensIn * rin + tokensOut * rout) / 1e6 };
+}
+
+export function complete(msg: Message): Promise<LlmResult> {
+  return process.env.LLM_PROVIDER === "claude" ? claude(msg) : sarvam(msg);
+}
+
+/** Pulls the first JSON object out of a model reply (some models wrap it in prose or fences). */
+export function extractJson(text: string): unknown {
+  const cleaned = text.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/```(?:json)?/g, "");
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("No JSON object in reply");
+  return JSON.parse(cleaned.slice(start, end + 1));
+}

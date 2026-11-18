@@ -65,7 +65,7 @@ export async function getProject(id: string): Promise<ProjectDetail | null> {
   const row = data as ProjectRow & { error: string | null };
 
   let segments: Segment[] | null = null;
-  if (row.status === "review" || row.status === "generating") {
+  if (row.status === "review") {
     const { data: tr } = await supabase.from("transcripts").select("segments, edited_segments").eq("project_id", id).maybeSingle();
     segments = ((tr?.edited_segments ?? tr?.segments) as Segment[] | null) ?? [];
   }
@@ -78,7 +78,9 @@ export async function getProject(id: string): Promise<ProjectDetail | null> {
     ]);
     if (gen?.output) {
       const out = gen.output as Omit<Pack, "transcript">;
-      pack = { ...out, transcript: (tr?.edited_segments ?? tr?.segments ?? []) as Pack["transcript"] };
+      const segs = ((tr?.edited_segments ?? tr?.segments) as Segment[] | null) ?? [];
+      // A real transcript exists in one writing style, so every style field shows the same text
+      pack = { ...out, transcript: segs.map((x) => ({ at: x.at, native: x.text, roman: x.text, mixed: x.text })) };
     }
   }
   return { project: toProject(row), language: row.content_language, style: row.writing_style, pack, segments, error: row.error };
