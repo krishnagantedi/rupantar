@@ -29,7 +29,7 @@ async function sarvam({ system, user, maxTokens }: Message): Promise<LlmResult> 
       body: JSON.stringify(body),
       cache: "no-store",
     });
-  let res = await send({ ...base, reasoning_effort: "low", response_format: { type: "json_object" } });
+  let res = await send({ ...base, reasoning_effort: "medium", response_format: { type: "json_object" } });
   if (res.status === 400) {
     // Some models reject the optional JSON mode or reasoning setting; the prompt asks for JSON anyway
     console.warn("Sarvam rejected optional params, retrying plainly:", (await res.text()).slice(0, 300));

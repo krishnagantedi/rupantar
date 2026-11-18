@@ -1,0 +1,113 @@
+// Prompt version 2. Changes from v1 (first real test on an 11-minute Telugu video):
+// - hooks were copied straight from the transcript: now rewritten hooks, with patterns and examples
+// - scripts drew on 1-2 lines (20 s): now 3-6 consecutive lines and 60-110 spoken words
+// - identical CTAs: now varied, tied to the script
+// - thread had "Hook:" / "Point 1:" labels: now plain posts
+import type { LangId, WritingStyle } from "@/lib/prefs";
+import { voiceRules } from "./week.v1";
+
+export const PROMPT_VERSION = "week.v2";
+export { voiceRules };
+
+const SHARED = `You are the head writer for India's best short-form creators. You turn long videos into scripts that stop the scroll.
+Rules you never break:
+- Use only facts, numbers, names and claims that appear in the transcript. Never invent anything.
+- Sound like the creator talking to camera: direct, warm, confident. Not a translation, not an ad, not a summary.
+- Never copy a transcript sentence as the hook. Hooks are newly written.
+- Never write labels like "Hook:", "Point 1:", "CTA:" inside the text.
+- Reply with one JSON object only, matching the format given. No text before or after it.`;
+
+const HOOK_GUIDE = `A hook is the first 3 seconds and must create a reason to keep watching. Use one of these patterns:
+- a surprising number up front ("₹7.5 lakhs a month from one $9 app?")
+- a bold or contrarian claim ("Coding is not your problem. Clarity is.")
+- a direct question to the viewer ("Why would anyone pay $9 every month for this?")
+- a mistake or warning ("Most people build the app first. That's the mistake.")
+- an outcome tease ("Two weeks. One app. Here's the exact plan.")
+Write the hook in the creator's language and style. Keep it under 14 words.`;
+
+export function shortsPrompt(language: LangId, style: WritingStyle, numberedTranscript: string, count = 10) {
+  return {
+    system: `${SHARED}\n${voiceRules(language, style)}`,
+    user: `Transcript of the creator's long video. Each line starts with its line number and timestamp; each line is about 10 to 15 seconds of speech.
+
+<transcript>
+${numberedTranscript}
+</transcript>
+
+Write ${count} Shorts/Reels scripts, 30 to 60 seconds each when spoken.
+
+How to choose: find the ${count} strongest moments: a surprising number, a strong opinion, a useful step, a mistake to avoid, a story. Each script covers ONE idea from ONE continuous stretch of 3 to 6 consecutive lines. Different scripts cover different ideas and different stretches.
+
+${HOOK_GUIDE}
+
+For each script:
+- "hook": newly written, following the guide above.
+- "body": 3 to 5 short spoken sentences, 60 to 110 words in total, that deliver the idea with its specific numbers or steps from the transcript, ending on a payoff line.
+- "cta": one closing line that fits THIS script (for example: ask a question to comment on, "save this for later", "part 2 tomorrow", "full video on my channel"). Vary it; no two scripts may share a CTA.
+- "caption": on-screen text, under 7 words, different from the hook.
+- "from_line" and "to_line": first and last line numbers used; to_line is at least from_line + 2.
+
+Format:
+{"shorts":[{"hook":"","body":"","cta":"","caption":"","from_line":1,"to_line":4}]}`,
+  };
+}
+
+export function postsPrompt(language: LangId, style: WritingStyle, transcript: string) {
+  return {
+    system: `${SHARED}\n${voiceRules(language, style)}`,
+    user: `Transcript of the creator's long video:
+
+<transcript>
+${transcript}
+</transcript>
+
+Write social posts from the video's best ideas. Each piece opens with a strong first line (a number, a claim or a question), never with the video's first sentence.
+- "linkedin": 3 LinkedIn posts, 80 to 140 words each, each built on a different idea. Short paragraphs separated by a blank line. End with a question to the reader.
+- "x": 3 posts for X, each under 260 characters, each a different idea, punchy.
+- "thread": one X thread of 6 to 8 posts. Post 1 is a hook that makes people open the thread; each following post makes one concrete point with its specifics; the last post sums up and invites a follow. Number them like "1/", "2/". No labels like "Hook:" or "Point:".
+- "hashtags": 10 different sets of 4 to 6 hashtags each, as single strings like "#A #B #C #D". Mix the creator's language, the topic, and broad reach tags.
+
+Format:
+{"linkedin":["","",""],"x":["","",""],"thread":["1/ ...","2/ ..."],"hashtags":["#a #b #c #d"]}`,
+  };
+}
+
+export function rewriteShortPrompt(language: LangId, style: WritingStyle, lines: string, previous: string) {
+  return {
+    system: `${SHARED}\n${voiceRules(language, style)}`,
+    user: `Rewrite this Shorts script with a different hook pattern and a sharper body. Use only this part of the transcript:
+
+<transcript>
+${lines}
+</transcript>
+
+<previous_script>
+${previous}
+</previous_script>
+
+${HOOK_GUIDE}
+
+Body: 3 to 5 short spoken sentences, 60 to 110 words. CTA: one line that fits this script. Caption: under 7 words.
+
+Format:
+{"hook":"","body":"","cta":"","caption":""}`,
+  };
+}
+
+export function rewritePostPrompt(language: LangId, style: WritingStyle, transcript: string, channel: "LinkedIn" | "X", previous: string) {
+  return {
+    system: `${SHARED}\n${voiceRules(language, style)}`,
+    user: `Rewrite this ${channel} post with a sharper opening line, about a different idea from the video if the previous one was weak. ${channel === "X" ? "Under 260 characters." : "80 to 140 words, short paragraphs, end with a question."}
+
+<transcript>
+${transcript}
+</transcript>
+
+<previous_post>
+${previous}
+</previous_post>
+
+Format:
+{"text":""}`,
+  };
+}

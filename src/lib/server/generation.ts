@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Segment } from "@/lib/data";
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { createAdmin } from "@/lib/supabase/server";
-import { PROMPT_VERSION, postsPrompt, rewritePostPrompt, rewriteShortPrompt, shortsPrompt } from "@/prompts/week.v1";
+import { PROMPT_VERSION, postsPrompt, rewritePostPrompt, rewriteShortPrompt, shortsPrompt } from "@/prompts/week.v2";
 import { complete, extractJson, type LlmResult } from "./llm";
 
 const MAX_TRANSCRIPT_CHARS = 60000; // keeps long videos inside the model's context
@@ -98,21 +98,33 @@ export async function generateWeek(projectId: string) {
   try {
     if (segments.length === 0) throw new Error("The transcript is empty.");
     const [shortsRes, postsRes] = await Promise.all([
-      ask(shortsPrompt(language, style, numbered(segments)), ShortsSchema, 9000, usage),
-      ask(postsPrompt(language, style, plain(segments)), PostsSchema, 7000, usage),
+      ask(shortsPrompt(language, style, numbered(segments)), ShortsSchema, 12000, usage),
+      ask(postsPrompt(language, style, plain(segments)), PostsSchema, 9000, usage),
     ]);
 
     const clampLine = (n: number) => Math.min(Math.max(1, n), segments.length);
+    const clock = (sec: number) => {
+      const t = Math.max(0, Math.floor(sec));
+      const h = Math.floor(t / 3600);
+      const mm = String(Math.floor((t % 3600) / 60)).padStart(2, "0");
+      const ss = String(t % 60).padStart(2, "0");
+      return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+    };
     const output: WeekOutput = {
       shorts: shortsRes.shorts.slice(0, 10).map((s) => {
-        const a = clampLine(Math.min(s.from_line, s.to_line));
-        const b = clampLine(Math.max(s.from_line, s.to_line));
+        let a = clampLine(Math.min(s.from_line, s.to_line));
+        let b = clampLine(Math.max(s.from_line, s.to_line));
+        // A complete thought needs context: widen spans shorter than 3 lines
+        while (b - a < 2 && (a > 1 || b < segments.length)) {
+          if (b < segments.length) b++;
+          else a--;
+        }
         return {
           hook: s.hook.trim(),
           body: s.body.trim(),
           cta: s.cta.trim(),
           caption: s.caption.trim(),
-          from: `${segments[a - 1].at}–${segments[b - 1].at}`,
+          from: `${segments[a - 1].at}–${clock(segments[b - 1].end || segments[b - 1].start)}`,
           seconds: speakingSeconds(`${s.hook} ${s.body} ${s.cta}`),
           fromLine: a,
           toLine: b,
@@ -122,7 +134,7 @@ export async function generateWeek(projectId: string) {
         ...postsRes.linkedin.slice(0, 3).map((text) => ({ channel: "LinkedIn" as const, text: text.trim() })),
         ...postsRes.x.slice(0, 3).map((text) => ({ channel: "X" as const, text: text.trim() })),
       ],
-      thread: postsRes.thread.slice(0, 8).map((t) => t.trim()),
+      thread: postsRes.thread.slice(0, 8).map((t) => t.replace(/^(hook|point\s*\d+|cta)\s*:\s*/i, "").trim()),
       hashtags: postsRes.hashtags.slice(0, 10).map((h) => h.trim()),
     };
 

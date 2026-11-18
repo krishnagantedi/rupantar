@@ -79,6 +79,18 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
     });
     notify("Rewritten");
   }
+  const router = useRouter();
+  const [again, setAgain] = useState(false);
+  async function writeAgain() {
+    setAgain(true);
+    const res = await fetch(`/api/projects/${project.id}/generate/`, { method: "POST" });
+    if (!res.ok) {
+      notify("Couldn't start. Try again.");
+      setAgain(false);
+      return;
+    }
+    router.refresh();
+  }
   const pieces = pack.shorts.length + pack.posts.length + 1 + pack.hashtags.length;
   const sc = scriptClass(language);
   const [tab, setTab] = useState<Tab>("shorts");
@@ -156,7 +168,16 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample }: V
             {pack.shorts.map((s, i) => (
               <ShortRow key={i} s={s} index={i} total={pack.shorts.length} open={open === i} onToggle={() => setOpen(open === i ? null : i)} sc={sc} onCopied={() => notify("Copied")} onRewrite={() => rewrite("short", i)} />
             ))}
-            {sample && <li className="px-1 text-[12px] text-ink-faint">Sample week. Sign in and bring a video to make your own.</li>}
+            {sample ? (
+              <li className="px-1 text-[12px] text-ink-faint">Sample week. Sign in and bring a video to make your own.</li>
+            ) : (
+              <li className="glass flex items-center gap-3 p-4">
+                <p className="flex-1 text-[12px] text-ink-soft">Not happy with this week? Write the whole set again from your transcript.</p>
+                <button type="button" onClick={writeAgain} disabled={again} className="btn btn-ghost btn-sm shrink-0">
+                  <IconRedo size={16} /> {again ? "Starting…" : "Write again"}
+                </button>
+              </li>
+            )}
           </ul>
         )}
 
