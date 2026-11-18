@@ -1,26 +1,162 @@
 @import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans/index.css";
+@import "@fontsource-variable/anek-telugu/wdth.css";
+@import "@fontsource-variable/anek-devanagari/wdth.css";
+@import "@fontsource-variable/anek-tamil/wdth.css";
 
+/*
+  Rupantar design tokens, following the reference board:
+  a soft mint-to-peach wash, frosted-glass cards, teal as the action colour,
+  coral as the warm second accent, rings and small charts for progress.
+  The interface is English; generated content uses each script's own font.
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --mint: #d8efe6;
+  --mint-soft: #e9f5ef;
+  --peach: #fbe2d2;
+  --peach-soft: #fdf0e7;
+  --teal: #2a9d80;
+  --teal-deep: #1f7c65;
+  --teal-tint: #d3eee4;
+  --coral: #f0806a;
+  --coral-tint: #fde3db;
+  --amber: #f2a541;
+  --amber-tint: #fdeccf;
+  --plum: #9b7ad1;
+  --plum-tint: #ece4f8;
+  --ink: #1d2b28;
+  --ink-soft: #5d6b67;
+  --ink-faint: #8d9a96;
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-strong: rgba(255, 255, 255, 0.82);
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --hair: rgba(29, 43, 40, 0.08);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-mint: var(--mint);
+  --color-mint-soft: var(--mint-soft);
+  --color-peach: var(--peach);
+  --color-teal: var(--teal);
+  --color-teal-deep: var(--teal-deep);
+  --color-teal-tint: var(--teal-tint);
+  --color-coral: var(--coral);
+  --color-coral-tint: var(--coral-tint);
+  --color-amber: var(--amber);
+  --color-amber-tint: var(--amber-tint);
+  --color-plum: var(--plum);
+  --color-plum-tint: var(--plum-tint);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-hair: var(--hair);
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color: var(--ink);
+  background: var(--mint-soft);
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  background:
+    radial-gradient(120% 70% at 0% 0%, var(--mint) 0%, transparent 60%),
+    radial-gradient(120% 70% at 100% 100%, var(--peach) 0%, transparent 60%),
+    linear-gradient(160deg, var(--mint-soft) 0%, #f6efe6 55%, var(--peach-soft) 100%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  /* Generated content in Indian scripts */
+  .script-te { font-family: "Anek Telugu Variable", var(--font-sans); line-height: 1.65; }
+  .script-hi { font-family: "Anek Devanagari Variable", var(--font-sans); line-height: 1.65; }
+  .script-ta { font-family: "Anek Tamil Variable", var(--font-sans); line-height: 1.65; }
+
+  /* Frosted glass: the reference's card material */
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--glass-edge);
+    border-radius: 22px;
+    box-shadow: 0 10px 30px -18px rgba(29, 43, 40, 0.25);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+  }
+  .glass-strong { background: var(--glass-strong); }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 50px;
+    padding: 0 1.4rem;
+    border-radius: 999px;
+    font-weight: 650;
+    font-size: 0.9375rem;
+    transition: background-color 150ms ease, transform 150ms ease;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-teal { background: var(--teal); color: #fff; box-shadow: 0 10px 20px -12px rgba(42, 157, 128, 0.9); }
+  .btn-teal:hover { background: var(--teal-deep); }
+  .btn-coral { background: var(--coral); color: #fff; box-shadow: 0 10px 20px -12px rgba(240, 128, 106, 0.9); }
+  .btn-coral:hover { background: #e46e57; }
+  .btn-ghost { background: var(--glass-strong); color: var(--ink); border: 1px solid var(--glass-edge); }
+  .btn-sm { min-height: 38px; padding: 0 0.9rem; font-size: 0.8125rem; }
+  .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+  /* Filter chips, like All / Strength / Cardio */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 34px;
+    padding: 0 0.95rem;
+    border-radius: 999px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+    background: var(--glass);
+    border: 1px solid var(--glass-edge);
+    white-space: nowrap;
+  }
+  .chip[aria-pressed="true"], .chip[aria-selected="true"] { background: var(--teal); color: #fff; border-color: var(--teal); }
+
+  .field {
+    width: 100%;
+    min-height: 50px;
+    padding: 0 1rem;
+    border-radius: 16px;
+    background: var(--glass-strong);
+    border: 1px solid var(--glass-edge);
+    font-size: 0.9375rem;
+    color: var(--ink);
+  }
+  .field::placeholder { color: var(--ink-faint); }
+  .field:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(42, 157, 128, 0.18); }
+
+  .label { font-size: 0.75rem; color: var(--ink-faint); font-weight: 500; }
+  .h-screen-title { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
+  .h-card { font-size: 0.9375rem; font-weight: 700; }
+  .num { font-size: 1.625rem; font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; }
+}
+
+:focus-visible { outline: 2.5px solid var(--teal); outline-offset: 2px; border-radius: 12px; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.rise { animation: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: none; }
+  .btn { transition: none; }
 }

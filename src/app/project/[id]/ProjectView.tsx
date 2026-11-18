@@ -1,0 +1,327 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import {
+  IconCheck,
+  IconChevron,
+  IconCopy,
+  IconDownload,
+  IconPost,
+  IconRedo,
+  IconScript,
+  IconTag,
+  IconThread,
+  IconUpload,
+  IconWave,
+} from "@/components/icons";
+import { IconWell, ScreenHeader, Thumb } from "@/components/ui";
+import { PACKS, type Project, type ShortScript } from "@/lib/mock";
+import { type WritingStyle, languageOf, scriptClass, usePrefs } from "@/lib/prefs";
+
+type Tab = "shorts" | "posts" | "thread" | "hashtags" | "transcript";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "shorts", label: "Shorts" },
+  { id: "posts", label: "Posts" },
+  { id: "thread", label: "Thread" },
+  { id: "hashtags", label: "Hashtags" },
+  { id: "transcript", label: "Transcript" },
+];
+const STYLE_LABEL: Record<WritingStyle, string> = { mixed: "As spoken", native: "Own script", roman: "Roman" };
+
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    /* clipboard can be blocked in embedded views */
+  }
+}
+
+export function ProjectView({ project }: { project: Project }) {
+  if (project.status === "needs-upload") return <NeedsUpload project={project} />;
+  if (project.status !== "ready") return <Working project={project} />;
+  return <Ready project={project} />;
+}
+
+function Ready({ project }: { project: Project }) {
+  const { language, style: savedStyle } = usePrefs();
+  const lang = languageOf(language);
+  const pack = PACKS[language];
+  const sc = scriptClass(language);
+  const [tab, setTab] = useState<Tab>("shorts");
+  const [open, setOpen] = useState<number | null>(0);
+  const [style, setStyle] = useState<WritingStyle | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const shownStyle = style ?? savedStyle;
+
+  function notify(msg: string) {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 1700);
+  }
+
+  function download(name: string, body: string) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" }));
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    notify(`Downloaded ${name}`);
+  }
+
+  const allText = [
+    ...pack.shorts.map((s, i) => `SHORT ${i + 1} (${s.seconds}s, ${s.from})\n${s.hook}\n${s.body}\n${s.cta}\nOn screen: ${s.caption}`),
+    ...pack.posts.map((p) => `${p.channel}\n${p.text}`),
+    `THREAD\n${pack.thread.join("\n")}`,
+    `HASHTAGS\n${pack.hashtags.join("\n")}`,
+  ].join("\n\n");
+
+  function exportSrt() {
+    const srt = pack.transcript
+      .map((l, i) => {
+        const end = pack.transcript[i + 1]?.at ?? l.at.replace(/(\d+)$/, (s) => String(Math.min(59, +s + 5)).padStart(2, "0"));
+        return `${i + 1}\n00:${l.at},000 --> 00:${end},000\n${l[shownStyle]}\n`;
+      })
+      .join("\n");
+    download(`${project.id}.srt`, srt);
+  }
+
+  return (
+    <main className="pb-36 pt-4">
+      <ScreenHeader title={project.title} />
+
+      <div className="relative">
+        <Thumb project={project} size="lg" />
+        <span className="absolute bottom-4 right-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-teal shadow-lg" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5Z" fill="currentColor" /></svg>
+        </span>
+      </div>
+
+      <dl className="mt-4 grid grid-cols-3 gap-2 text-[12px]">
+        {[
+          ["Duration", `${project.durationMin} min`],
+          ["Language", lang.mixName && savedStyle === "mixed" ? lang.mixName : lang.name],
+          ["Pieces", "24"],
+        ].map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-ink-faint">{k}</dt>
+            <dd className="text-[14px] font-extrabold">{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div role="tablist" aria-label="Content" className="-mx-5 mt-5 flex gap-2 overflow-x-auto px-5 pb-1">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className="chip">
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" aria-label={tab} className="mt-4">
+        {tab === "shorts" && (
+          <ul className="flex flex-col gap-3">
+            {pack.shorts.map((s, i) => (
+              <ShortRow key={i} s={s} index={i} open={open === i} onToggle={() => setOpen(open === i ? null : i)} sc={sc} onCopied={() => notify("Copied")} />
+            ))}
+            <li className="px-1 text-[12px] text-ink-faint">Showing 3 of 10 sample scripts.</li>
+          </ul>
+        )}
+
+        {tab === "posts" && (
+          <ul className="flex flex-col gap-3">
+            {pack.posts.map((p, i) => (
+              <li key={i} className="glass p-4">
+                <div className="flex items-center gap-2">
+                  <IconWell tone={p.channel === "X" ? "plum" : "teal"}><IconPost size={18} /></IconWell>
+                  <span className="text-[14px] font-bold">{p.channel} post</span>
+                </div>
+                <p className={`mt-3 whitespace-pre-line text-[14px] ${sc}`}>{p.text}</p>
+                <Actions text={p.text} onCopied={() => notify("Copied")} />
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {tab === "thread" && (
+          <div className="glass p-4">
+            <div className="flex items-center gap-2">
+              <IconWell tone="amber"><IconThread size={18} /></IconWell>
+              <span className="text-[14px] font-bold">X thread, {pack.thread.length} posts</span>
+            </div>
+            <ol className="mt-4">
+              {pack.thread.map((t, i) => (
+                <li key={i} className="flex gap-3 pb-4 last:pb-0">
+                  <span className="flex flex-col items-center">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-tint text-[11px] font-bold text-[#8a5a0e]">{i + 1}</span>
+                    {i < pack.thread.length - 1 && <span className="mt-1 w-px flex-1 bg-ink/10" />}
+                  </span>
+                  <p className={`pt-0.5 text-[14px] ${sc}`}>{t}</p>
+                </li>
+              ))}
+            </ol>
+            <Actions text={pack.thread.join("\n\n")} onCopied={() => notify("Thread copied")} />
+          </div>
+        )}
+
+        {tab === "hashtags" && (
+          <ul className="flex flex-col gap-3">
+            {pack.hashtags.map((h, i) => (
+              <li key={i} className="glass flex items-center gap-3 p-3">
+                <IconWell tone="coral"><IconTag size={18} /></IconWell>
+                <span className="flex-1 break-words text-[13px] font-semibold">{h}</span>
+                <button type="button" aria-label="Copy hashtags" onClick={() => { copy(h); notify("Hashtags copied"); }} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-ink-soft">
+                  <IconCopy size={17} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {tab === "transcript" && (
+          <div>
+            {language !== "en" && (
+              <div className="glass flex gap-1 p-1 !rounded-full" role="group" aria-label="Transcript style">
+                {(Object.keys(STYLE_LABEL) as WritingStyle[]).map((m) => (
+                  <button key={m} type="button" aria-pressed={shownStyle === m} onClick={() => setStyle(m)}
+                    className={`flex-1 rounded-full py-2 text-[12px] font-bold ${shownStyle === m ? "bg-teal text-white" : "text-ink-soft"}`}>
+                    {STYLE_LABEL[m]}
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="mt-3 px-1 text-[12px] text-ink-faint">Tap a line to fix a word. Rewrites use your corrected transcript.</p>
+            <ul className="glass mt-3 divide-y divide-hair px-4">
+              {pack.transcript.map((l) => (
+                <li key={l.at} className="grid grid-cols-[3rem_1fr] gap-2 py-3.5">
+                  <span className="pt-0.5 text-[12px] font-semibold tabular-nums text-teal">{l.at}</span>
+                  <p
+                    className={`-mx-1 rounded-[8px] px-1 text-[14px] focus:bg-white ${shownStyle === "roman" ? "" : sc}`}
+                    contentEditable
+                    suppressContentEditableWarning
+                    spellCheck={false}
+                    aria-label={`Transcript line at ${l.at}`}
+                  >
+                    {l[shownStyle]}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {/* Sticky action bar, like "Start Workout" */}
+      <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[calc(100%-2.5rem)] max-w-[420px] gap-2">
+        <button type="button" onClick={() => download(`${project.id}-week.txt`, allText)} aria-label="Export as .txt" className="btn btn-ghost !px-4">
+          <IconDownload size={19} /> .txt
+        </button>
+        <button type="button" onClick={exportSrt} aria-label="Download captions as .srt" className="btn btn-ghost !px-4">
+          <IconDownload size={19} /> .srt
+        </button>
+        <button type="button" onClick={() => { copy(allText); notify("Everything copied"); }} className="btn btn-teal flex-1">
+          Copy all
+        </button>
+      </div>
+
+      {toast && (
+        <div role="status" className="fixed bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-full bg-ink px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg">
+          {toast}
+        </div>
+      )}
+    </main>
+  );
+}
+
+function ShortRow({ s, index, open, onToggle, sc, onCopied }: { s: ShortScript; index: number; open: boolean; onToggle: () => void; sc: string; onCopied: () => void }) {
+  return (
+    <li className="glass overflow-hidden">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 p-3 text-left">
+        <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-[14px] bg-gradient-to-br from-teal-tint to-[#bfe5d7] text-teal-deep">
+          <IconScript size={18} />
+          <span className="text-[10px] font-bold">{s.seconds}s</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`block text-[14px] font-bold leading-snug ${sc}`}>{s.hook}</span>
+          <span className="block text-[11.5px] text-ink-faint">Short {index + 1}, from {s.from}</span>
+        </span>
+        <span className={`text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}><IconChevron size={18} /></span>
+      </button>
+      {open && (
+        <div className="border-t border-hair px-4 pb-4 pt-3">
+          <p className={`text-[14px] ${sc}`}>{s.body}</p>
+          <p className={`mt-2 text-[14px] font-semibold text-teal-deep ${sc}`}>{s.cta}</p>
+          <div className="mt-3 rounded-[14px] bg-mint-soft px-3 py-2">
+            <p className="text-[11px] font-semibold text-ink-faint">On-screen text</p>
+            <p className={`text-[14px] font-bold ${sc}`}>{s.caption}</p>
+          </div>
+          <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-ink-faint"><IconWave size={14} /> Written only from your video, {s.from}</p>
+          <Actions text={`${s.hook}\n${s.body}\n${s.cta}`} onCopied={onCopied} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Actions({ text, onCopied }: { text: string; onCopied: () => void }) {
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-3 flex gap-2">
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => { copy(text); setDone(true); onCopied(); window.setTimeout(() => setDone(false), 1400); }}>
+        {done ? <IconCheck size={16} /> : <IconCopy size={16} />} {done ? "Copied" : "Copy"}
+      </button>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setBusy(true); window.setTimeout(() => setBusy(false), 1300); }}>
+        <IconRedo size={16} /> {busy ? "Rewriting…" : "Rewrite"}
+      </button>
+    </div>
+  );
+}
+
+function Working({ project }: { project: Project }) {
+  const steps = [
+    { label: "Transcript ready", state: "done" },
+    { label: "Writing 10 Shorts scripts", state: "active" },
+    { label: "Posts, thread and hashtags", state: "todo" },
+  ];
+  return (
+    <main className="pb-10 pt-4">
+      <ScreenHeader title={project.title} />
+      <div className="glass flex flex-col items-center p-6 text-center">
+        <div className="relative flex h-28 w-28 items-center justify-center">
+          <svg className="absolute inset-0 animate-spin [animation-duration:2.4s]" viewBox="0 0 112 112" aria-hidden="true">
+            <circle cx="56" cy="56" r="50" fill="none" stroke="rgba(42,157,128,0.14)" strokeWidth="10" />
+            <circle cx="56" cy="56" r="50" fill="none" stroke="var(--teal)" strokeWidth="10" strokeLinecap="round" strokeDasharray="90 400" />
+          </svg>
+          <span className="text-[13px] font-bold text-teal">Writing</span>
+        </div>
+        <h2 className="mt-4 text-[17px] font-extrabold">Writing your week</h2>
+        <p className="mt-1 text-[13px] text-ink-soft">About two minutes. You can leave this screen; we&rsquo;ll keep going.</p>
+        <ol className="mt-5 w-full space-y-3 text-left text-[13px]">
+          {steps.map((s) => (
+            <li key={s.label} className="flex items-center gap-3">
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full ${s.state === "done" ? "bg-teal text-white" : s.state === "active" ? "bg-amber-tint" : "bg-ink/5"}`}>
+                {s.state === "done" && <IconCheck size={13} />}
+                {s.state === "active" && <span className="h-2 w-2 animate-pulse rounded-full bg-amber" />}
+              </span>
+              <span className={s.state === "todo" ? "text-ink-faint" : "font-semibold"}>{s.label}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </main>
+  );
+}
+
+function NeedsUpload({ project }: { project: Project }) {
+  return (
+    <main className="pb-10 pt-4">
+      <ScreenHeader title={project.title} />
+      <div className="glass p-5">
+        <IconWell tone="coral"><IconUpload size={19} /></IconWell>
+        <h2 className="mt-3 text-[16px] font-extrabold">This video has no captions we can read</h2>
+        <p className="mt-1 text-[13px] text-ink-soft">Upload the audio or video file instead. It stays the same project, so you&rsquo;re not charged twice.</p>
+        <Link href="/new/#upload" className="btn btn-coral mt-5 w-full">Upload the audio</Link>
+      </div>
+    </main>
+  );
+}
