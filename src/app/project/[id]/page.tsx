@@ -1,14 +1,31 @@
 import { notFound } from "next/navigation";
 import { getProject } from "@/lib/data";
 import { SAMPLE_PROJECT } from "@/lib/mock";
+import { finalizeTranscription } from "@/lib/server/transcription";
 import { ProjectView } from "./ProjectView";
+import { ReviewView } from "./ReviewView";
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // The sample uses the viewer's chosen language, so it is resolved in the view
   if (id === "sample") return <ProjectView project={SAMPLE_PROJECT} sample />;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const found = await getProject(id);
+
+  let found = await getProject(id);
   if (!found) notFound();
-  return <ProjectView project={found.project} pack={found.pack ?? undefined} language={found.language} />;
+
+  // If Sarvam's webhook was missed, check the job directly while the creator is looking
+  if (found.project.status === "transcribing") {
+    try {
+      const next = await finalizeTranscription(id);
+      if (next && next !== "transcribing") found = (await getProject(id)) ?? found;
+    } catch (e) {
+      console.error("status check failed", e);
+    }
+  }
+
+  if (found.project.status === "review" && found.segments) {
+    return <ReviewView project={found.project} language={found.language} style={found.style} segments={found.segments} />;
+  }
+  return <ProjectView project={found.project} pack={found.pack ?? undefined} language={found.language} error={found.error} />;
 }

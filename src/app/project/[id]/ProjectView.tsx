@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   IconCheck,
   IconChevron,
@@ -37,11 +38,12 @@ async function copy(text: string) {
   }
 }
 
-type ViewProps = { project: Project; pack?: Pack; language?: LangId; sample?: boolean };
+type ViewProps = { project: Project; pack?: Pack; language?: LangId; sample?: boolean; error?: string | null };
 
 export function ProjectView(props: ViewProps) {
   const { project } = props;
   if (project.status === "needs-upload") return <NeedsUpload project={project} />;
+  if (project.status === "failed") return <Failed project={project} error={props.error ?? null} />;
   if (project.status !== "ready" || (!props.sample && !props.pack)) return <Working project={project} />;
   return <Ready {...props} />;
 }
@@ -282,6 +284,12 @@ function Actions({ text, onCopied }: { text: string; onCopied: () => void }) {
 }
 
 function Working({ project }: { project: Project }) {
+  const router = useRouter();
+  // Check back every 10 seconds; the server also checks the job on each refresh
+  useEffect(() => {
+    const t = window.setInterval(() => router.refresh(), 10000);
+    return () => window.clearInterval(t);
+  }, [router]);
   const order = ["uploading", "transcribing", "generating"];
   const at = Math.max(0, order.indexOf(project.status));
   const steps = [
@@ -298,10 +306,14 @@ function Working({ project }: { project: Project }) {
             <circle cx="56" cy="56" r="50" fill="none" stroke="rgba(42,157,128,0.14)" strokeWidth="10" />
             <circle cx="56" cy="56" r="50" fill="none" stroke="var(--teal)" strokeWidth="10" strokeLinecap="round" strokeDasharray="90 400" />
           </svg>
-          <span className="text-[13px] font-bold text-teal">Writing</span>
+          <span className="text-[13px] font-bold text-teal">{project.status === "generating" ? "Writing" : "Working"}</span>
         </div>
-        <h2 className="mt-4 text-[17px] font-extrabold">Writing your week</h2>
-        <p className="mt-1 text-[13px] text-ink-soft">About two minutes. You can leave this screen; we&rsquo;ll keep going.</p>
+        <h2 className="mt-4 text-[17px] font-extrabold">{project.status === "generating" ? "Writing your week" : project.status === "uploading" ? "Waiting for the upload" : "Transcribing your video"}</h2>
+        <p className="mt-1 text-[13px] text-ink-soft">
+          {project.status === "uploading"
+            ? "If the upload stopped, start again from New video."
+            : "Usually a few minutes. You can leave this screen; it keeps going without you."}
+        </p>
         <ol className="mt-5 w-full space-y-3 text-left text-[13px]">
           {steps.map((s) => (
             <li key={s.label} className="flex items-center gap-3">
@@ -313,6 +325,20 @@ function Working({ project }: { project: Project }) {
             </li>
           ))}
         </ol>
+      </div>
+    </main>
+  );
+}
+
+function Failed({ project, error }: { project: Project; error: string | null }) {
+  return (
+    <main className="pb-10 pt-4">
+      <ScreenHeader title={project.title} />
+      <div className="glass p-5">
+        <IconWell tone="coral"><IconWave size={19} /></IconWell>
+        <h2 className="mt-3 text-[16px] font-extrabold">This video couldn&rsquo;t be transcribed</h2>
+        <p className="mt-1 text-[13px] text-ink-soft">{error ?? "Something went wrong."} It doesn&rsquo;t count towards your plan.</p>
+        <Link href="/new/" className="btn btn-coral mt-5 w-full">Try again</Link>
       </div>
     </main>
   );

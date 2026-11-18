@@ -69,8 +69,8 @@ export function HomeView({ summary, latest }: { summary: Summary; latest: Projec
         <h2 id="quick" className="h-card">Quick actions</h2>
         <div className="mt-3 grid grid-cols-2 gap-3">
           {[
-            { href: "/new/", tone: "teal", Icon: IconLink, label: "Paste a link" },
-            { href: "/new/#upload", tone: "coral", Icon: IconUpload, label: "Upload audio" },
+            { href: "/new/#link", tone: "teal", Icon: IconLink, label: "YouTube video" },
+            { href: "/new/", tone: "coral", Icon: IconUpload, label: "Upload a file" },
             { href: "/language/", tone: "plum", Icon: IconGlobe, label: "Change language" },
             { href: "/plan/", tone: "amber", Icon: IconRupee, label: "Plan & billing" },
           ].map(({ href, tone, Icon, label }) => (

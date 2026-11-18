@@ -47,11 +47,28 @@ export async function getProjects(): Promise<Project[]> {
   return (data ?? []).map((r) => toProject(r as ProjectRow));
 }
 
-export async function getProject(id: string): Promise<{ project: Project; language: LangId; pack: Pack | null } | null> {
+export type Segment = { at: string; start: number; end: number; text: string };
+
+export type ProjectDetail = {
+  project: Project;
+  language: LangId;
+  style: WritingStyle;
+  pack: Pack | null;
+  segments: Segment[] | null;
+  error: string | null;
+};
+
+export async function getProject(id: string): Promise<ProjectDetail | null> {
   const supabase = await createClient();
-  const { data } = await supabase.from("projects").select(PROJECT_COLUMNS).eq("id", id).maybeSingle();
+  const { data } = await supabase.from("projects").select(`${PROJECT_COLUMNS}, error`).eq("id", id).maybeSingle();
   if (!data) return null;
-  const row = data as ProjectRow;
+  const row = data as ProjectRow & { error: string | null };
+
+  let segments: Segment[] | null = null;
+  if (row.status === "review" || row.status === "generating") {
+    const { data: tr } = await supabase.from("transcripts").select("segments, edited_segments").eq("project_id", id).maybeSingle();
+    segments = ((tr?.edited_segments ?? tr?.segments) as Segment[] | null) ?? [];
+  }
 
   let pack: Pack | null = null;
   if (row.status === "ready") {
@@ -64,7 +81,7 @@ export async function getProject(id: string): Promise<{ project: Project; langua
       pack = { ...out, transcript: (tr?.edited_segments ?? tr?.segments ?? []) as Pack["transcript"] };
     }
   }
-  return { project: toProject(row), language: row.content_language, pack };
+  return { project: toProject(row), language: row.content_language, style: row.writing_style, pack, segments, error: row.error };
 }
 
 export type Summary = {

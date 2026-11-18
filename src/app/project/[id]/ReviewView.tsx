@@ -1,0 +1,101 @@
+"use client";
+
+import { useState } from "react";
+import { IconCheck, IconSpark } from "@/components/icons";
+import { ScreenHeader, StatusPill } from "@/components/ui";
+import type { Segment } from "@/lib/data";
+import type { Project } from "@/lib/mock";
+import { type LangId, type WritingStyle, languageOf, scriptClass } from "@/lib/prefs";
+import { createClient } from "@/lib/supabase/client";
+
+const STYLE_LABEL: Record<WritingStyle, string> = { mixed: "as spoken", native: "own script", roman: "Roman letters" };
+
+/* Step between transcription and writing: the creator checks and fixes the transcript */
+export function ReviewView({ project, language, style, segments }: { project: Project; language: LangId; style: WritingStyle; segments: Segment[] }) {
+  const [lines, setLines] = useState(segments);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState(false);
+  const sc = style === "roman" ? "" : scriptClass(language);
+  const lang = languageOf(language);
+
+  function edit(i: number, text: string) {
+    setLines((prev) => prev.map((l, j) => (j === i ? { ...l, text } : l)));
+    setDirty(true);
+    setSaved(false);
+  }
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    const { error } = await createClient().from("transcripts").update({ edited_segments: lines }).eq("project_id", project.id);
+    setSaving(false);
+    if (error) setError("Couldn't save your changes. Check your connection and try again.");
+    else {
+      setDirty(false);
+      setSaved(true);
+    }
+  }
+
+  return (
+    <main className="pb-36 pt-4">
+      <ScreenHeader title={project.title} />
+
+      <div className="glass flex items-center gap-3 p-4">
+        <StatusPill status="review" />
+        <p className="flex-1 text-[12px] text-ink-soft">
+          {project.durationMin} min in {lang.name}, {language === "en" ? "English" : STYLE_LABEL[style]}
+        </p>
+      </div>
+
+      <h2 className="mt-6 text-[15px] font-extrabold">Check your transcript</h2>
+      <p className="mt-1 text-[13px] text-ink-soft">Tap any line to fix a word or a name. Your scripts and posts are written from this text, so fixes here carry through.</p>
+
+      {lines.length === 0 ? (
+        <div className="glass mt-4 p-5 text-[13px] text-ink-soft">No speech was found in this file. Check that it has someone talking, then try another upload.</div>
+      ) : (
+        <ul className="glass mt-4 divide-y divide-hair px-4">
+          {lines.map((l, i) => (
+            <li key={`${l.start}-${i}`} className="grid grid-cols-[3.25rem_1fr] gap-2 py-3">
+              <span className="pt-2 text-[12px] font-semibold tabular-nums text-teal">{l.at}</span>
+              <textarea
+                value={l.text}
+                onChange={(e) => edit(i, e.target.value)}
+                rows={Math.max(1, Math.ceil(l.text.length / 34))}
+                aria-label={`Transcript line at ${l.at}`}
+                className={`w-full resize-none rounded-[10px] bg-transparent px-2 py-1.5 text-[14px] leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal/30 ${sc}`}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {error && <p role="alert" className="mt-4 rounded-[16px] bg-coral-tint px-4 py-3 text-[13px] font-semibold text-[#b5503b]">{error}</p>}
+      {notice && (
+        <div role="status" className="glass mt-4 p-4 text-[13px]">
+          <p className="font-bold">Writing switches on in the next update</p>
+          <p className="mt-1 text-ink-soft">Your transcript is saved. As soon as writing is live, this button turns it into 10 Shorts scripts, posts, a thread and hashtags.</p>
+        </div>
+      )}
+
+      <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[calc(100%-2.5rem)] max-w-[420px] gap-2">
+        <button type="button" onClick={save} disabled={!dirty || saving} className="btn btn-ghost !px-5">
+          {saved && !dirty ? <IconCheck size={18} /> : null}
+          {saving ? "Saving…" : saved && !dirty ? "Saved" : "Save changes"}
+        </button>
+        <button
+          type="button"
+          onClick={async () => {
+            if (dirty) await save();
+            setNotice(true);
+          }}
+          className="btn btn-teal flex-1"
+        >
+          <IconSpark size={18} /> Write my week
+        </button>
+      </div>
+    </main>
+  );
+}
