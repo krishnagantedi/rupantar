@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { WeekOutput } from "@/lib/server/generation";
 import { z } from "zod";
 import { DIRECTOR_VERSION, directorPrompt, TEMPLATES } from "@/prompts/director.v1";
+import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
 import { performLines, VOICES, type VoiceId } from "@/lib/server/tts";
 import { createAdmin, createClient } from "@/lib/supabase/server";
@@ -83,52 +84,118 @@ const SceneSchema = z.object({
   good: z.boolean().optional().default(true),
   count: z.coerce.number().optional().default(0),
   notify: z.string().optional().default(""),
+  // The model sometimes gives items as plain strings; accept both
   items: z
-    .array(z.object({ icon: z.string().optional().default(""), label: z.string().optional().default(""), number: z.coerce.string().optional().default("") }))
+    .array(
+      z.preprocess(
+        (v) => (typeof v === "string" ? { label: v } : v),
+        z.object({ icon: z.string().optional().default(""), label: z.coerce.string().optional().default(""), number: z.coerce.string().optional().default("") }),
+      ),
+    )
+    .catch([])
     .optional()
     .default([]),
 });
+const LineSchema = z.object({ say: z.string().min(2), pace: z.coerce.number().catch(1), pause: z.coerce.number().catch(300), scene: SceneSchema });
+// Bad lines are dropped rather than failing the whole plan
 const PlanSchema = z.object({
   theme: z.enum(["dark", "light"]).catch("dark"),
   lines: z
-    .array(z.object({ say: z.string().min(2), pace: z.coerce.number().catch(1), pause: z.coerce.number().catch(300), scene: SceneSchema }))
-    .min(3)
-    .max(14),
+    .array(z.unknown())
+    .transform((ls) => ls.map((l) => LineSchema.safeParse(l)).filter((r) => r.success).map((r) => r.data as z.infer<typeof LineSchema>))
+    .refine((ls) => ls.length >= 2, "too few usable lines"),
 });
 type Plan = z.infer<typeof PlanSchema> & { source: string };
 
 async function direct(language: LangId, style: WritingStyle, short: { hook: string; body: string; cta: string }): Promise<Plan> {
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const res = await complete({
         system: "You are a motion-graphics director and script editor for Indian creators. Reply with JSON only.",
         user: directorPrompt(language, style, short),
         maxTokens: 6000,
       });
-      const plan = PlanSchema.parse(extractJson(res.text));
+      const plan = PlanSchema.parse(parseLoose(res.text));
+      // A plan that drops most of the script isn't usable
+      const said = plan.lines.reduce((n, l) => n + l.say.length, 0);
+      const script = short.hook.length + short.body.length + short.cta.length;
+      if (said < script * 0.5) throw new Error(`plan covers only ${said}/${script} characters`);
       for (const l of plan.lines) if (!(l.scene.template in TEMPLATES)) l.scene.template = "quote";
       return { ...plan, source: DIRECTOR_VERSION };
     } catch (e) {
       console.error(`director attempt ${attempt} failed`, e);
     }
   }
-  // Fallback: one line per sentence with simple scenes
+  return fallbackPlan(short);
+}
+
+/** Reads JSON, repairing small mistakes (trailing commas, missing brackets, cut-off endings) */
+function parseLoose(text: string): unknown {
+  try {
+    return extractJson(text);
+  } catch {
+    const body = text.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/```(?:json)?/g, "");
+    const start = body.indexOf("{");
+    return JSON.parse(jsonrepair(start >= 0 ? body.slice(start) : body));
+  }
+}
+
+// Words that suggest an icon, for the backup plan
+const ICON_WORDS: [RegExp, string][] = [
+  [/\$|dollar|revenue|money|earn|income|profit|paid|pay/i, "dollar"],
+  [/₹|rupee|lakh|crore/i, "rupee"],
+  [/user|customer|people|audience|creator|follower/i, "users"],
+  [/app|phone|mobile/i, "phone"],
+  [/time|week|day|month|hour|minute/i, "calendar"],
+  [/price|cost|plan|subscription|card|stripe|payment/i, "card"],
+  [/ai|model|llm|gpt|claude/i, "sparkle"],
+  [/build|code|deploy|develop/i, "code"],
+  [/design|ui|colou?r|icon|font/i, "grid"],
+  [/search|seo|google|find/i, "search"],
+  [/video|youtube|reel|short|podcast/i, "video"],
+  [/idea|think|learn/i, "bulb"],
+  [/growth|scale|grow|chart|data/i, "chart"],
+  [/launch|start|first/i, "rocket"],
+  [/comment|reply|chat|message|dm/i, "chat"],
+  [/save|keep|bookmark/i, "download"],
+  [/goal|target|focus/i, "target"],
+];
+const iconFor = (s: string) => ICON_WORDS.find(([re]) => re.test(s))?.[1] ?? "bulb";
+
+/** Backup plan when the director's reply can't be used: varied scenes picked from the words */
+function fallbackPlan(short: { hook: string; body: string; cta: string }): Plan {
   const sentences = [short.hook, ...short.body.split(/(?<=[.!?।])\s+/), short.cta].map((x) => x.trim()).filter(Boolean);
-  return {
-    theme: "dark",
-    source: "fallback",
-    lines: sentences.map((say, i) => {
-      const n = say.match(NUMBER)?.[0]?.trim() ?? "";
-      const english = (say.match(/[A-Za-z][A-Za-z'-]{3,}/g) ?? []).filter((w) => !STOP.has(w.toLowerCase()));
-      const template = i === 0 ? "quote" : i === sentences.length - 1 ? "cta" : n && /[$₹%,]|\d{3,}/.test(n) ? "big_number" : "statement";
-      return {
-        say,
-        pace: i === 0 ? 1.08 : 1,
-        pause: 320,
-        scene: SceneSchema.parse({ template, main: template === "statement" ? english[0] ?? "" : template === "quote" ? english.slice(0, 4).join(" ") : "", kicker: english.slice(1, 3).join(" "), number: n }),
-      };
-    }),
-  };
+  const used = new Set<string>();
+  let last = "";
+  const lines = sentences.map((say, i) => {
+    const english = [...new Set((say.match(/[A-Za-z$₹][A-Za-z0-9$₹,.%'-]*(?:\s+[A-Za-z][A-Za-z'-]+)?/g) ?? []).map((w) => w.replace(/[-.,]+$/, "")).filter((w) => w.length > 2 && !STOP.has(w.toLowerCase())))];
+    const fresh = english.filter((w) => !used.has(w.toLowerCase()));
+    fresh.slice(0, 3).forEach((w) => used.add(w.toLowerCase()));
+    const n = say.match(NUMBER)?.[0]?.trim() ?? "";
+    const icon = iconFor(say);
+    let template = "quote";
+    if (i === sentences.length - 1) template = "cta";
+    else if (n && /[$₹%,]|\d{3,}|lakh|crore/i.test(n)) template = last === "big_number" ? "dots" : "big_number";
+    else if (fresh.length >= 3) template = last === "checklist" ? "steps" : "checklist";
+    else if (i > 0 && last !== "statement") template = "statement";
+    last = template;
+    const main = fresh[0] ? (fresh[0].split(" ").length === 1 ? `*${fresh[0]}*` : fresh[0]) : "";
+    return {
+      say,
+      pace: i === 0 ? 1.08 : 1,
+      pause: 300,
+      scene: SceneSchema.parse({
+        template,
+        icon,
+        main: template === "cta" ? (/comment/i.test(say) ? "Comment *below*" : /save/i.test(say) ? "*Save* this" : "Follow for *more*") : template === "quote" ? fresh.slice(0, 3).join(" ") : main,
+        kicker: template === "statement" || template === "big_number" ? fresh.slice(1, 3).join(" · ") : "",
+        number: n,
+        label: template === "big_number" || template === "dots" ? fresh[0] ?? "" : "",
+        items: fresh.slice(template === "checklist" || template === "steps" ? 0 : 1, 4).map((w) => ({ icon: iconFor(w), label: w })),
+      }),
+    };
+  });
+  return { theme: "dark", source: "fallback", lines };
 }
 
 const NUMBER = /(?:[$₹€]\s?)?\d[\d,]*(?:\.\d+)?\s?(?:%|k|K|lakh|lakhs|crore|cr|L)?/;

@@ -358,7 +358,7 @@ final class KeynoteRenderer extends BitmapOverlay {
 
     private void statement(Canvas c, Line l, float s) {
         String main = l.main.isEmpty() ? l.say : l.main;
-        Stack st = new Stack().add(400, 0, (cc, y) -> orbit(cc, l, s, y, 400));
+        Stack st = new Stack().add(500, 0, (cc, y) -> orbit(cc, l, s, y, 500));
         st.tag(l.kicker, rise(s, 0.1f), Layout.Alignment.ALIGN_NORMAL);
         float size = fitBlock(main, black, 112, 2);
         StaticLayout lay = layout(rich(main, size), size, black, W - 2 * M, Layout.Alignment.ALIGN_NORMAL, 2, -0.045f, ink);
@@ -386,17 +386,18 @@ final class KeynoteRenderer extends BitmapOverlay {
         stroke.setStrokeWidth(2);
         stroke.setPathEffect(new android.graphics.DashPathEffect(new float[]{6, 10}, t * 20));
         stroke.setColor(withAlpha(dark ? 0x55FFFFFF : 0x440C1310, a));
-        c.drawCircle(cx, cy, 150 * (0.8f + 0.2f * a), stroke);
+        float outer = Math.min(215, h / 2f - 44), inner = outer * 0.7f;
+        c.drawCircle(cx, cy, inner * (0.8f + 0.2f * a), stroke);
         stroke.setPathEffect(null);
         stroke.setColor(withAlpha(dark ? 0x26FFFFFF : 0x1F0C1310, a));
-        c.drawCircle(cx, cy, 215 * (0.8f + 0.2f * a), stroke);
+        c.drawCircle(cx, cy, outer * (0.8f + 0.2f * a), stroke);
         // Satellites: the scene's item icons, or icons picked from the main icon
         String[] sats = new String[3];
         for (int i = 0; i < 3; i++) sats[i] = i < l.items.size() ? l.items.get(i).icon : SAT[(Math.abs((l.icon + l.main).hashCode()) + i) % SAT.length];
         for (int i = 0; i < 3; i++) {
             float k = rise(s, 0.25f + i * 0.12f);
             double ang = t * (i % 2 == 0 ? 0.45 : -0.35) + i * 2.1;
-            float rad = i == 1 ? 215 : 150;
+            float rad = i == 1 ? outer : inner;
             float x = cx + (float) Math.cos(ang) * rad, y = cy + (float) Math.sin(ang) * rad * 0.92f;
             p.setShadowLayer(12, 0, 6, withAlpha(0x55000000, k));
             p.setColor(withAlpha(dark ? 0xFF15201C : 0xFFFFFFFF, k));
@@ -412,7 +413,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         }
         // Centre tile pops in
         float k = easeBack(clamp((s - 0.05f) / 0.4f));
-        float size = 150 * k;
+        float size = Math.min(150, inner * 1.05f) * k;
         if (size > 1) {
             float bob = 6 * (float) Math.sin(t * 2);
             tileColored(c, cx - size / 2, cy - size / 2 + bob, size, l.icon.isEmpty() ? "sparkle" : l.icon, clamp(k), 0xFF46C994, 0xFF11684F);
@@ -439,7 +440,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         }
         float size = fitBlock(plain, black, plain.length() > 42 ? 64 : 80, 4);
         StaticLayout lay = layout(sb, size, black, W - 2 * M, Layout.Alignment.ALIGN_CENTER, 4, -0.035f, ink);
-        new Stack().add(330, 0, (cc, y) -> orbit(cc, l, s, y, 330))
+        new Stack().add(440, 0, (cc, y) -> orbit(cc, l, s, y, 440))
             .tag(l.kicker, rise(s, 0.1f), Layout.Alignment.ALIGN_CENTER)
             .add(lay.getHeight(), 30, (cc, y) -> draw(cc, lay, M, y, 1))
             .text(l.sub, 40, medium, soft, Layout.Alignment.ALIGN_CENTER, 2, rise(s, 0.5f), 36)
@@ -465,7 +466,54 @@ final class KeynoteRenderer extends BitmapOverlay {
         });
         st.text(l.label.isEmpty() ? "" : "*" + l.label.replace("*", "") + "*", 54, medium, ink, Layout.Alignment.ALIGN_NORMAL, 2, rise(s, 0.3f), 6);
         if (!l.notify.isEmpty()) st.add(470, 60, (cc, y) -> phoneMock(cc, l, s, y));
+        else st.add(420, 60, (cc, y) -> growth(cc, l, s, y, 420));
         st.draw(c);
+    }
+
+    /** A rising chart in a glass card: bars grow, a line draws across them, the last point pulses */
+    private void growth(Canvas c, Line l, float s, float top, float h) {
+        float a = rise(s, 0.15f);
+        float x0 = M, x1 = W - M, y0 = top, y1 = top + h;
+        p.setColor(withAlpha(dark ? 0x12FFFFFF : 0xB3FFFFFF, a));
+        r.set(x0, y0, x1, y1);
+        c.drawRoundRect(r, 36, 36, p);
+        stroke.setStrokeWidth(1.5f);
+        stroke.setColor(withAlpha(cardEdge, a));
+        c.drawRoundRect(r, 36, 36, stroke);
+        // Grid lines
+        stroke.setColor(withAlpha(faint, a));
+        for (int i = 1; i <= 3; i++) c.drawLine(x0 + 30, y0 + h * i / 4f, x1 - 30, y0 + h * i / 4f, stroke);
+        int n = 6;
+        float bw = (x1 - x0 - 60 - (n - 1) * 18) / n;
+        float base = y1 - 40;
+        float[] hs = {0.22f, 0.3f, 0.38f, 0.52f, 0.68f, 0.9f};
+        path.reset();
+        float k = ease(clamp((s - 0.3f) / 0.9f));
+        for (int i = 0; i < n; i++) {
+            float bh = (h - 90) * hs[i] * ease(clamp((s - 0.25f - i * 0.08f) / 0.5f));
+            float bx = x0 + 30 + i * (bw + 18);
+            p.setShader(new LinearGradient(0, base - bh, 0, base, withAlpha(i == n - 1 ? LIME : 0xFF4FBF8A, a), withAlpha(GREEN_DEEP, a * 0.6f), Shader.TileMode.CLAMP));
+            r.set(bx, base - bh, bx + bw, base);
+            c.drawRoundRect(r, 14, 14, p);
+            p.setShader(null);
+            float px = bx + bw / 2, py = base - (h - 90) * hs[i] - 26;
+            if (i == 0) path.moveTo(px, py);
+            else path.lineTo(px, py);
+        }
+        PathMeasure pm = new PathMeasure(path, false);
+        Path seg = new Path();
+        pm.getSegment(0, pm.getLength() * k, seg, true);
+        stroke.setStrokeWidth(5);
+        stroke.setColor(withAlpha(ink, a));
+        c.drawPath(seg, stroke);
+        if (k >= 1) {
+            float px = x0 + 30 + (n - 1) * (bw + 18) + bw / 2, py = base - (h - 90) * hs[n - 1] - 26;
+            float pulse = 1 + 0.25f * (float) Math.abs(Math.sin(s * 4));
+            glow(c, px, py, 40 * pulse, 0x88B6F36B);
+            p.setColor(LIME);
+            c.drawCircle(px, py, 10, p);
+        }
+        icon(c, l.icon.isEmpty() ? "chart" : l.icon, x0 + 34, y0 + 30, 40, withAlpha(accent, a));
     }
 
     /** Phone with a notification sliding in */
@@ -819,7 +867,8 @@ final class KeynoteRenderer extends BitmapOverlay {
 
     private void cta(Canvas c, Line l, float s, float t) {
         String main = l.main.isEmpty() ? l.say : l.main;
-        StaticLayout lay = layout(main.replace("*", ""), 56, black, W - 2 * M - 80, Layout.Alignment.ALIGN_CENTER, 3, -0.02f, Color.WHITE);
+        float ctaSize = fitBlock(main, black, 58, 3) * 0.92f;
+        StaticLayout lay = layout(main.replace("*", ""), ctaSize, black, W - 2 * M - 80, Layout.Alignment.ALIGN_CENTER, 3, -0.02f, Color.WHITE);
         float h = lay.getHeight() + 84;
         new Stack().tag(l.kicker, rise(s, 0), Layout.Alignment.ALIGN_CENTER)
             .add(h, 30, (cc, y) -> {
