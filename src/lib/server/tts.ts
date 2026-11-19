@@ -143,7 +143,7 @@ async function lineWav(text: string, language: LangId, pace: number, voice: Spea
     form.append("speech_sample_rate", String(RATE));
     form.append("pace", String(pace));
     form.append("enable_text_normalization", "true");
-    const res = await fetch("https://api.sarvam.ai/voices/clone", { method: "POST", headers: KEY(), body: form });
+    const res = await fetch("https://api.sarvam.ai/voices/clone", { method: "POST", headers: KEY(), body: form, signal: AbortSignal.timeout(30_000) });
     const body = await res.text();
     if (!res.ok) throw new VoiceError(res.status, body.slice(0, 300));
     const j = JSON.parse(body) as { audio_b64?: string; audio?: string };
@@ -151,6 +151,7 @@ async function lineWav(text: string, language: LangId, pace: number, voice: Spea
   }
   const res = await fetch("https://api.sarvam.ai/text-to-speech", {
     method: "POST",
+    signal: AbortSignal.timeout(30_000),
     headers: { ...KEY(), "Content-Type": "application/json" },
     body: JSON.stringify({
       text: text.slice(0, 2500),
@@ -177,6 +178,7 @@ async function geminiWav(text: string, voiceName: string, pace: number, style: s
       method: "POST",
       headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(25_000),
     });
   let res = await send({
     contents: [{ role: "user", parts: [{ text: text.slice(0, 1500), speech_metadata: { style: how } }] }],

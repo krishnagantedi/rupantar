@@ -32,6 +32,7 @@ async function sarvam({ system, user, maxTokens }: Message): Promise<LlmResult> 
       headers: { "api-subscription-key": process.env.SARVAM_API_KEY!, "Content-Type": "application/json" },
       body: JSON.stringify(body),
       cache: "no-store",
+      signal: AbortSignal.timeout(90_000),
     });
   let res = await send({ ...base, reasoning_effort: "low", response_format: { type: "json_object" } });
   if (res.status === 400) {
@@ -82,7 +83,8 @@ async function gemini(msg: Message): Promise<LlmResult> {
       return await geminiOnce(model, msg);
     } catch (e) {
       last = e;
-      if (!(e instanceof Busy)) throw e;
+      const timedOut = e instanceof Error && e.name === "TimeoutError";
+      if (!(e instanceof Busy) && !timedOut) throw e;
       console.warn(`${model} busy, trying the next model`);
     }
   }
@@ -97,6 +99,7 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: user }] }],
@@ -114,7 +117,7 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
     console.warn("Gemini rejected JSON mode, retrying plainly:", (await res.text()).slice(0, 300));
     res = await send(false);
   }
-  if (res.status === 503 || res.status === 429) throw new Busy(`Gemini ${model} busy: ${res.status}`);
+  if (res.status === 503 || res.status === 429 || res.status === 500) throw new Busy(`Gemini ${model} busy: ${res.status}`);
   if (!res.ok) throw new Error(`Gemini failed: ${res.status} ${(await res.text()).slice(0, 800)}`);
   const data = (await res.json()) as {
     candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];

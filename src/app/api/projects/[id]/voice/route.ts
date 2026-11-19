@@ -157,7 +157,9 @@ const DELIVERY: Record<string, string> = {
 type Plan = { theme: "dark" | "light"; lines: PlannedLine[]; source: string };
 
 async function direct(language: LangId, style: WritingStyle, short: { hook: string; body: string; cta: string }): Promise<Plan> {
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  // Leave time for the voice: stop directing after 70 s and use the built-in plan
+  const deadline = Date.now() + 70_000;
+  for (let attempt = 1; attempt <= 3 && Date.now() < deadline; attempt++) {
     try {
       const res = await complete({
         system: "You are a motion-graphics script editor for Indian creators. Reply with one JSON object only.",

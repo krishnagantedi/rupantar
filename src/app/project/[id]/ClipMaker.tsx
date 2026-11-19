@@ -139,7 +139,12 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ index, voice, preset: look.preset || null, type: look.type || null }),
-    });
+      signal: AbortSignal.timeout(190_000),
+    }).catch(() => null);
+    if (!res) {
+      setStage({ kind: "error", message: "That took too long. Try again." });
+      return;
+    }
     const body = await res.json().catch(() => ({}));
     if (body.needsVoice) {
       router.push(`/voice/?next=${encodeURIComponent(window.location.pathname)}`);
