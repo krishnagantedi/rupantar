@@ -23,9 +23,12 @@ export function YouTubeCard() {
 
   useEffect(() => {
     const r = new URLSearchParams(window.location.search).get("youtube");
-    load().then(() => {
-      if (r) setNote(RESULT[r] ?? RESULT.error);
-    });
+    fetch("/api/youtube/", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((s) => {
+        if (s) setStatus(s);
+        if (r) setNote(RESULT[r] ?? RESULT.error);
+      });
   }, []);
 
   async function connect() {
