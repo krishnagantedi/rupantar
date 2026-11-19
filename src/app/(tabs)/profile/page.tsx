@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { IconChevron, IconDoor, IconGlobe, IconRupee, IconScript } from "@/components/icons";
+import { IconChevron, IconDoor, IconGlobe, IconRupee, IconScript, IconWave } from "@/components/icons";
 import { IconWell } from "@/components/ui";
 import { languageOf, usePrefs } from "@/lib/prefs";
 
@@ -35,6 +35,7 @@ export default function Profile() {
   const rows = [
     { href: "/language/", tone: "teal", Icon: IconGlobe, label: "Language", value: lang.name },
     { href: "/language/", tone: "plum", Icon: IconScript, label: "Writing style", value: language === "en" ? "English" : STYLE_LABEL[style] },
+    { href: "/voice/", tone: "coral", Icon: IconWave, label: "Your voice", value: "For AI videos" },
     { href: "/plan/", tone: "amber", Icon: IconRupee, label: "Plan & billing", value: "" },
   ] as const;
 

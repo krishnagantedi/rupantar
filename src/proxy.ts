@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Screens that need a signed-in creator
-const PROTECTED = ["/home", "/projects", "/usage", "/profile", "/new", "/plan", "/project", "/language"];
+const PROTECTED = ["/home", "/projects", "/usage", "/profile", "/new", "/plan", "/project", "/language", "/voice"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

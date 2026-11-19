@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { IconCheck, IconPlay, IconUpload, IconWave } from "@/components/icons";
 import type { Segment } from "@/lib/data";
@@ -15,7 +16,7 @@ type Stage =
   | { kind: "done"; path: string; savedToGallery: boolean; ai: boolean }
   | { kind: "error"; message: string };
 
-type Voice = "male" | "female";
+type Voice = "male" | "female" | "mine";
 const noop = () => () => {};
 
 /** Make clip (cut from the creator's video) or AI video (AI voice over the clip), made on the phone */
@@ -26,6 +27,7 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
   segments?: Segment[];
   durationMin: number;
 }) {
+  const router = useRouter();
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   // false while rendering on the server, true on the phone app once it loads
   const app = useSyncExternalStore(noop, isApp, () => false);
@@ -119,11 +121,15 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
       body: JSON.stringify({ index, voice }),
     });
     const body = await res.json().catch(() => ({}));
+    if (body.needsVoice) {
+      router.push(`/voice/?next=${encodeURIComponent(window.location.pathname)}`);
+      return;
+    }
     if (!res.ok) {
       setStage({ kind: "error", message: body.error ?? "The AI voice didn't work. Try again." });
       return;
     }
-    setStage({ kind: "working", label: "Making the AI video", percent: 0 });
+    setStage({ kind: "working", label: "Animating your video", percent: 0 });
     const listener = await Clips.addListener("progress", ({ percent }) =>
       setStage((s) => (s.kind === "working" ? { ...s, percent } : s)),
     );
@@ -158,10 +164,11 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
       {stage.kind === "choose" && (
         <div>
           <p className="text-[13px] font-bold">AI video</p>
-          <p className="mt-0.5 text-[12px] text-ink-soft">Made from this script: an AI voice reads it over moving scenes with big captions. Pick a voice.</p>
-          <div className="mt-3 flex gap-2">
-            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => makeAi("male")}>Male voice</button>
-            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => makeAi("female")}>Female voice</button>
+          <p className="mt-0.5 text-[12px] text-ink-soft">Made from this script: animated scenes, captions, and a voice reading it. Pick the voice.</p>
+          <button type="button" className="btn btn-teal btn-sm mt-3 w-full" onClick={() => makeAi("mine")}>My voice</button>
+          <div className="mt-2 flex gap-2">
+            <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("male")}>AI male voice</button>
+            <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("female")}>AI female voice</button>
           </div>
           <button type="button" disabled className="btn btn-ghost btn-sm mt-2 w-full opacity-60">AI presenter (Pro) · coming soon</button>
           <button type="button" className="btn btn-sm mt-1 w-full text-ink-soft" onClick={() => setStage({ kind: "idle" })}>Cancel</button>

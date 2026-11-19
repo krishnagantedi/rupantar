@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
@@ -13,12 +14,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.AbsoluteSizeSpan;
-import android.text.style.BackgroundColorSpan;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
 import android.util.Base64;
 
 import androidx.activity.result.ActivityResult;
@@ -30,7 +25,6 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.effect.OverlayEffect;
 import androidx.media3.effect.Presentation;
 import androidx.media3.effect.StaticOverlaySettings;
-import androidx.media3.effect.TextOverlay;
 import androidx.media3.effect.TextureOverlay;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.EditedMediaItem;
@@ -284,78 +278,79 @@ public class ClipsPlugin extends Plugin {
         handler.post(() -> makeAiOnMain(call));
     }
 
-    private static final int[][] PALETTES = {
-        {0xFFDFF3EA, 0xFFFBE3D3}, // mint to peach
-        {0xFFF3E6F5, 0xFFFDE8D9}, // lilac to peach
-        {0xFFD5EFE7, 0xFFEAF6F1}, // mint
-        {0xFFFDEBD8, 0xFFF7DCD3}, // peach to blush
-        {0xFFE4F1F7, 0xFFE8F5EE}, // sky to mint
-    };
-
     private void makeAiOnMain(PluginCall call) {
         if (transformer != null) {
             call.reject("Another clip is still being made.");
             return;
         }
         String audioBase64 = call.getString("audioBase64");
-        String hook = call.getString("hook", "");
-        JSArray scenes = call.getArray("scenes");
-        if (audioBase64 == null || scenes == null || scenes.length() == 0) {
+        String hook = call.getString("hook", "Rupantar");
+        JSArray scenesJs = call.getArray("scenes");
+        if (audioBase64 == null || scenesJs == null || scenesJs.length() == 0) {
             call.reject("Missing voice or script.");
             return;
         }
+        File voice = null;
+        File blank = null;
         try {
             File dir = new File(getContext().getCacheDir(), "clips");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             long stamp = System.currentTimeMillis();
             File out = new File(dir, "rupantar-ai-" + stamp + ".mp4");
-            File voice = new File(dir, "voice-" + stamp + ".mp3");
+            voice = new File(dir, "voice-" + stamp + ".mp3");
             try (OutputStream os = new FileOutputStream(voice)) {
                 os.write(Base64.decode(audioBase64, Base64.DEFAULT));
             }
             long voiceMs = durationOf(voice);
             if (voiceMs <= 0) throw new IllegalStateException("The AI voice couldn't be read.");
+            long totalUs = voiceMs * 1000;
 
-            // Scene lengths follow how long each sentence takes to say
-            List<String> texts = new ArrayList<>();
-            int total = 0;
-            for (int i = 0; i < scenes.length(); i++) {
-                String t = scenes.getString(i);
-                texts.add(t);
-                total += Math.max(1, t.length());
+            // Scenes from the storyboard, timed by how long each takes to say
+            List<MotionOverlay.Scene> scenes = new ArrayList<>();
+            for (int i = 0; i < scenesJs.length(); i++) {
+                JSONObject o = scenesJs.getJSONObject(i);
+                List<String> words = new ArrayList<>();
+                org.json.JSONArray w = o.optJSONArray("words");
+                if (w != null) for (int j = 0; j < w.length(); j++) words.add(w.getString(j));
+                scenes.add(new MotionOverlay.Scene(o.optString("type", "title"), o.optString("text", ""), o.optString("number", ""), words));
             }
-            List<File> frames = new ArrayList<>();
-            ImmutableList.Builder<EditedMediaItem> items = ImmutableList.builder();
-            long used = 0;
-            for (int i = 0; i < texts.size(); i++) {
-                long ms = i == texts.size() - 1 ? voiceMs - used : voiceMs * Math.max(1, texts.get(i).length()) / total;
-                ms = Math.max(500, ms);
-                used += ms;
-                File png = new File(dir, "scene-" + stamp + "-" + i + ".png");
-                drawScene(png, hook, i, texts.size());
-                frames.add(png);
-                MediaItem image = new MediaItem.Builder().setUri(Uri.fromFile(png)).setImageDurationMs(ms).build();
-                final long sceneUs = ms * 1000;
-                items.add(new EditedMediaItem.Builder(image)
-                    .setFrameRate(30)
-                    .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(slowZoom(sceneUs, i % 2 == 0))))
-                    .build());
+            long[] at = MotionOverlay.spans(MotionOverlay.texts(scenes), totalUs);
+            for (int i = 0; i < scenes.size(); i++) {
+                scenes.get(i).startUs = at[i];
+                scenes.get(i).endUs = at[i + 1];
             }
+            List<String> chunkTexts = new ArrayList<>();
+            JSArray chunksJs = call.getArray("chunks");
+            if (chunksJs != null) for (int i = 0; i < chunksJs.length(); i++) chunkTexts.add(chunksJs.getString(i));
+            long[] cat = MotionOverlay.spans(chunkTexts, totalUs);
+            List<MotionOverlay.Chunk> chunks = new ArrayList<>();
+            for (int i = 0; i < chunkTexts.size(); i++) chunks.add(new MotionOverlay.Chunk(chunkTexts.get(i), cat[i], cat[i + 1]));
 
-            List<Caption> captions = spread(call.getArray("chunks"), voiceMs);
+            // A plain picture as the base track; every frame is drawn on top by MotionOverlay
+            blank = new File(dir, "base-" + stamp + ".png");
+            android.graphics.Bitmap base = android.graphics.Bitmap.createBitmap(MotionOverlay.W, MotionOverlay.H, android.graphics.Bitmap.Config.ARGB_8888);
+            base.eraseColor(0xFFEAF5F0);
+            try (OutputStream os = new FileOutputStream(blank)) {
+                base.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, os);
+            }
+            base.recycle();
+
+            EditedMediaItem picture = new EditedMediaItem.Builder(
+                new MediaItem.Builder().setUri(Uri.fromFile(blank)).setImageDurationMs(voiceMs).build())
+                .setFrameRate(30)
+                .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
+                    Presentation.createForWidthAndHeight(MotionOverlay.W, MotionOverlay.H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
+                    new OverlayEffect(ImmutableList.of(new MotionOverlay(scenes, chunks, totalUs)))
+                )))
+                .build();
             EditedMediaItem audioItem = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(voice))).build();
             Composition composition = new Composition.Builder(ImmutableList.of(
-                new EditedMediaItemSequence(items.build()),
+                new EditedMediaItemSequence(ImmutableList.of(picture)),
                 new EditedMediaItemSequence(ImmutableList.of(audioItem))
-            )).setEffects(new Effects(
-                ImmutableList.of(),
-                ImmutableList.of(
-                    Presentation.createForWidthAndHeight(1080, 1920, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
-                    new OverlayEffect(ImmutableList.of(new CaptionOverlay(captions, -0.15f, 92, false)))
-                )
             )).build();
 
+            final File voiceFile = voice, baseFile = blank;
             transformer = new Transformer.Builder(getContext())
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
@@ -363,7 +358,7 @@ public class ClipsPlugin extends Plugin {
                     @Override
                     public void onCompleted(Composition c, ExportResult r) {
                         finish();
-                        cleanup(voice, frames);
+                        delete(voiceFile, baseFile);
                         JSObject ret = new JSObject();
                         ret.put("path", out.getAbsolutePath());
                         ret.put("durationMs", r.durationMs);
@@ -374,7 +369,7 @@ public class ClipsPlugin extends Plugin {
                     @Override
                     public void onError(Composition c, ExportResult r, ExportException e) {
                         finish();
-                        cleanup(voice, frames);
+                        delete(voiceFile, baseFile);
                         call.reject("The AI video couldn't be made: " + e.getMessage());
                     }
                 })
@@ -383,80 +378,14 @@ public class ClipsPlugin extends Plugin {
             reportProgress();
         } catch (Throwable e) {
             finish();
+            delete(voice, blank);
             call.reject("The AI video couldn't be made: " + e.getMessage());
         }
     }
 
-    private static void cleanup(File voice, List<File> frames) {
-        //noinspection ResultOfMethodCallIgnored
-        voice.delete();
-        for (File f : frames) //noinspection ResultOfMethodCallIgnored
+    private static void delete(File... files) {
+        for (File f : files) if (f != null) //noinspection ResultOfMethodCallIgnored
             f.delete();
-    }
-
-    /** Gentle zoom in (or out) across a scene, so still backgrounds feel alive */
-    private static androidx.media3.effect.MatrixTransformation slowZoom(long sceneUs, boolean in) {
-        return presentationTimeUs -> {
-            float p = sceneUs <= 0 ? 0f : Math.min(1f, Math.max(0f, (presentationTimeUs % sceneUs) / (float) sceneUs));
-            float scale = in ? 1f + 0.08f * p : 1.08f - 0.08f * p;
-            android.graphics.Matrix m = new android.graphics.Matrix();
-            m.postScale(scale, scale);
-            return m;
-        };
-    }
-
-    /** Draws one 1080x1920 scene: soft gradient, two blurred shapes, the hook as a title, a progress line */
-    private void drawScene(File png, String hook, int index, int count) throws Exception {
-        int w = 1080, h = 1920;
-        android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
-        android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
-        int[] pal = PALETTES[index % PALETTES.length];
-        android.graphics.Paint bg = new android.graphics.Paint();
-        bg.setShader(new android.graphics.LinearGradient(0, 0, w * 0.4f, h, pal[0], pal[1], android.graphics.Shader.TileMode.CLAMP));
-        cv.drawRect(0, 0, w, h, bg);
-
-        android.graphics.Paint blob = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        blob.setColor(0x332A9D80);
-        blob.setMaskFilter(new android.graphics.BlurMaskFilter(120, android.graphics.BlurMaskFilter.Blur.NORMAL));
-        float shift = (index % 3) * 160f;
-        cv.drawCircle(w * 0.85f - shift, h * 0.22f + shift, 340, blob);
-        blob.setColor(0x33F28C6B);
-        cv.drawCircle(w * 0.12f + shift, h * 0.8f - shift / 2, 300, blob);
-
-        if (hook != null && !hook.isEmpty()) {
-            android.text.TextPaint tp = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            tp.setColor(0xFF16302B);
-            tp.setTextSize(68);
-            tp.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
-            android.text.StaticLayout layout = android.text.StaticLayout.Builder
-                .obtain(hook, 0, hook.length(), tp, w - 160)
-                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-                .setLineSpacing(10, 1f)
-                .setMaxLines(4)
-                .setEllipsize(android.text.TextUtils.TruncateAt.END)
-                .build();
-            android.graphics.Paint card = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            card.setColor(0xD9FFFFFF);
-            float top = 230;
-            cv.drawRoundRect(60, top - 50, w - 60, top + layout.getHeight() + 50, 56, 56, card);
-            cv.save();
-            cv.translate(80, top);
-            layout.draw(cv);
-            cv.restore();
-        }
-
-        // Thin progress line near the bottom showing which scene this is
-        android.graphics.Paint track = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        track.setColor(0x2216302B);
-        cv.drawRoundRect(120, h - 220, w - 120, h - 206, 7, 7, track);
-        track.setColor(0xFF2A9D80);
-        float fill = 120 + (w - 240) * ((index + 1) / (float) count);
-        cv.drawRoundRect(120, h - 220, fill, h - 206, 7, 7, track);
-
-        try (OutputStream os = new FileOutputStream(png)) {
-            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, os);
-        }
-        bmp.recycle();
     }
 
     /** Reads a number from JS whether it arrives as an int, a long or a double (0 arrives as an int) */
@@ -625,43 +554,59 @@ public class ClipsPlugin extends Plugin {
         return out;
     }
 
-    /** Draws the caption for the current moment near the bottom of the frame */
-    private static final class CaptionOverlay extends TextOverlay {
+    /** Draws the caption for the current moment near the bottom of the frame, wrapped to fit */
+    private static final class CaptionOverlay extends androidx.media3.effect.BitmapOverlay {
         private final List<Caption> captions;
-        private final OverlaySettings settings;
-        private final int size;
-        private final boolean boxed;
+        private final OverlaySettings settings = new StaticOverlaySettings.Builder().setBackgroundFrameAnchor(0f, -0.55f).build();
+        private final Bitmap empty = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+        private final java.util.Map<Integer, Bitmap> cache = new java.util.HashMap<>();
         private long baseUs = -1;
 
         CaptionOverlay(List<Caption> captions) {
-            this(captions, -0.55f, 76, true);
-        }
-
-        CaptionOverlay(List<Caption> captions, float anchorY, int size, boolean boxed) {
             this.captions = captions;
-            this.size = size;
-            this.boxed = boxed;
-            this.settings = new StaticOverlaySettings.Builder().setBackgroundFrameAnchor(0f, anchorY).build();
         }
 
         @Override
-        public SpannableString getText(long presentationTimeUs) {
+        public Bitmap getBitmap(long presentationTimeUs) {
             if (baseUs < 0) baseUs = presentationTimeUs;
             long t = presentationTimeUs - baseUs;
-            String text = " ";
-            for (Caption c : captions) {
+            for (int i = 0; i < captions.size(); i++) {
+                Caption c = captions.get(i);
                 if (t >= c.startUs && t < c.endUs) {
-                    text = " " + c.text + " ";
-                    break;
+                    Bitmap b = cache.get(i);
+                    if (b == null) {
+                        b = render(c.text);
+                        cache.put(i, b);
+                    }
+                    return b;
                 }
             }
-            SpannableString s = new SpannableString(text);
-            int n = text.length();
-            s.setSpan(new AbsoluteSizeSpan(size), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            s.setSpan(new ForegroundColorSpan(boxed ? Color.WHITE : 0xFF16302B), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            if (n > 1) s.setSpan(new BackgroundColorSpan(boxed ? 0xB3000000 : 0xE6FFFFFF), 0, n, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            return s;
+            return empty;
+        }
+
+        private static Bitmap render(String s) {
+            android.text.TextPaint p = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            p.setTextSize(64);
+            p.setColor(Color.WHITE);
+            p.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
+            int maxW = 900;
+            android.text.StaticLayout l = android.text.StaticLayout.Builder.obtain(s, 0, s.length(), p, maxW)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                .setMaxLines(3)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                .build();
+            int w = maxW + 60, h = l.getHeight() + 44;
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(b);
+            android.graphics.Paint box = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            box.setColor(0xB3000000);
+            float lineW = 0;
+            for (int i = 0; i < l.getLineCount(); i++) lineW = Math.max(lineW, l.getLineWidth(i));
+            float left = (w - lineW) / 2f - 24;
+            c.drawRoundRect(new android.graphics.RectF(Math.max(0, left), 0, Math.min(w, w - left), h), 28, 28, box);
+            c.translate(30, 22);
+            l.draw(c);
+            return b;
         }
 
         @Override
