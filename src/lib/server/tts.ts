@@ -173,14 +173,15 @@ export async function performLines(lines: SpokenLine[], language: LangId, voice:
   for (let i = 0; i < lines.length; i += 4) {
     await Promise.all(
       lines.slice(i, i + 4).map(async (l, j) => {
-        const pace = Math.min(1.25, Math.max(0.85, l.pace || 1));
+        // A touch quicker than the director asked: Shorts need energy
+        const pace = Math.min(1.3, Math.max(0.95, (l.pace || 1) * 1.08));
         wavs[i + j] = await lineWav(l.say, language, pace, voice);
       }),
     );
   }
   const parts: Buffer[] = [];
   const timings: { startMs: number; endMs: number }[] = [];
-  let samples = Math.round(RATE * 0.15); // a breath before the first line
+  let samples = Math.round(RATE * 0.08); // a breath before the first line
   parts.push(Buffer.alloc(samples * 2));
   wavs.forEach((w, i) => {
     const { data, rate } = pcmOf(w);
@@ -191,7 +192,7 @@ export async function performLines(lines: SpokenLine[], language: LangId, voice:
     parts.push(scaled);
     samples += rate === RATE ? n : Math.floor(scaled.length / 2);
     timings.push({ startMs: Math.round((start / RATE) * 1000), endMs: Math.round((samples / RATE) * 1000) });
-    const pause = Math.round(RATE * (Math.min(900, Math.max(80, lines[i].pause || 300)) / 1000));
+    const pause = Math.round(RATE * (Math.min(500, Math.max(60, (lines[i].pause || 250) * 0.6)) / 1000));
     parts.push(Buffer.alloc(pause * 2));
     samples += pause;
   });

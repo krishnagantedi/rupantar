@@ -322,7 +322,7 @@ public class ClipsPlugin extends Plugin {
 
             EditedMediaItem picture = new EditedMediaItem.Builder(
                 new MediaItem.Builder().setUri(Uri.fromFile(blank)).setImageDurationMs(voiceMs).build())
-                .setFrameRate(30)
+                .setFrameRate(60)
                 .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
                     Presentation.createForWidthAndHeight(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
                     new OverlayEffect(ImmutableList.of(new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, dark)))

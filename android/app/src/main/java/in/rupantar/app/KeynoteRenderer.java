@@ -170,7 +170,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         // Gentle push-in through each scene, quick fade between scenes
         float zoom = 1f + 0.025f * clamp(local / Math.max(1f, sceneLen));
         c.scale(zoom, zoom, W / 2f, H * 0.42f);
-        float fade = clamp(exit / 0.22f) * clamp(local / 0.12f + 0.2f);
+        float fade = clamp(exit / 0.15f) * clamp(local / 0.08f + 0.2f);
         int layer = fade < 1 ? c.saveLayerAlpha(0, 0, W, H, (int) (255 * fade)) : -1;
         try {
             scene(c, l, local, t);
@@ -181,7 +181,6 @@ final class KeynoteRenderer extends BitmapOverlay {
         c.restoreToCount(save);
 
         drawProgress(c, tUs);
-        drawCaption(c, l, tUs);
         return bmp;
     }
 
@@ -285,7 +284,7 @@ final class KeynoteRenderer extends BitmapOverlay {
             text(c, l.kicker, M, y, 44, medium, soft, rise(s, 0), Paint.Align.LEFT, W - 2 * M);
             y += 30;
         }
-        String shown = countUp(l.number.isEmpty() ? l.main : l.number, ease(clamp((s - 0.1f) / 1.0f)));
+        String shown = countUp(l.number.isEmpty() ? l.main : l.number, ease(clamp((s - 0.05f) / 0.7f)));
         float size = fit(l.number.isEmpty() ? l.main : l.number, black, 200, W - 2 * M);
         y += size * 0.9f;
         // Soft green glow behind the number
@@ -841,7 +840,7 @@ final class KeynoteRenderer extends BitmapOverlay {
     }
 
     private static float rise(float s, float delay) {
-        return ease(clamp((s - delay) / 0.45f));
+        return ease(clamp((s - delay * 0.7f) / 0.3f));
     }
 
     private static float clamp(float v) {
