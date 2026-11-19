@@ -34,7 +34,7 @@ export interface ClipsPlugin {
     chunks?: string[];
     audioBase64?: string;
   }): Promise<VideoJob>;
-  makeAi(o: JobInfo & { audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; lines: unknown[] }): Promise<VideoJob>;
+  makeAi(o: JobInfo & { audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; style?: unknown; lines: unknown[] }): Promise<VideoJob>;
   listJobs(): Promise<{ jobs: VideoJob[] }>;
   deleteJob(o: { id: string }): Promise<void>;
   play(o: { path: string }): Promise<void>;

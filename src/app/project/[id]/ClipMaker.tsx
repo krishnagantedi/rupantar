@@ -137,6 +137,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         durationMs: body.durationMs,
         hook: body.hook,
         theme: body.theme,
+        style: body.style,
         lines: body.lines,
         title: short.hook,
         projectId,

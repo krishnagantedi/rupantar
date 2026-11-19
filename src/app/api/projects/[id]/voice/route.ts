@@ -4,6 +4,7 @@ import { z } from "zod";
 import { DIRECTOR_VERSION, directorPrompt, TEMPLATES } from "@/prompts/director.v1";
 import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
+import { pickStyle } from "@/lib/server/styles";
 import { performLines, VOICES, type VoiceId } from "@/lib/server/tts";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 import type { LangId, WritingStyle } from "@/lib/prefs";
@@ -60,6 +61,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       audio: performed.wav,
       format: "wav",
       theme: plan.theme,
+      style: pickStyle(),
       durationMs: performed.durationMs,
       hook: short.hook,
       lines: plan.lines.map((l, i) => ({ say: l.say, ...performed.timings[i], scene: l.scene })),
@@ -89,7 +91,7 @@ const SceneSchema = z.object({
     .array(
       z.preprocess(
         (v) => (typeof v === "string" ? { label: v } : v),
-        z.object({ icon: z.string().optional().default(""), label: z.coerce.string().optional().default(""), number: z.coerce.string().optional().default("") }),
+        z.object({ icon: z.string().optional().default(""), label: z.coerce.string().optional().default(""), sub: z.coerce.string().optional().default(""), number: z.coerce.string().optional().default("") }),
       ),
     )
     .catch([])
@@ -160,6 +162,7 @@ const ICON_WORDS: [RegExp, string][] = [
   [/save|keep|bookmark/i, "download"],
   [/goal|target|focus/i, "target"],
 ];
+const IDEAS = ["kinetic", "frame", "stack", "glow", "statement", "editorial", "poster"];
 const iconFor = (s: string) => ICON_WORDS.find(([re]) => re.test(s))?.[1] ?? "bulb";
 
 /** Backup plan when the director's reply can't be used: varied scenes picked from the words */
@@ -176,8 +179,9 @@ function fallbackPlan(short: { hook: string; body: string; cta: string }): Plan 
     let template = "quote";
     if (i === sentences.length - 1) template = "cta";
     else if (n && /[$₹%,]|\d{3,}|lakh|crore/i.test(n)) template = last === "big_number" ? "dots" : "big_number";
-    else if (fresh.length >= 3) template = last === "checklist" ? "steps" : "checklist";
-    else if (i > 0 && last !== "statement") template = "statement";
+    else if (n && /%/.test(n)) template = "donut";
+    else if (fresh.length >= 3) template = ["checklist", "numbered", "timeline", "steps"].find((t) => t !== last) ?? "checklist";
+    else if (i > 0) template = IDEAS[(i + sentences.length) % IDEAS.length] === last ? IDEAS[(i + 1) % IDEAS.length] : IDEAS[(i + sentences.length) % IDEAS.length];
     last = template;
     const main = fresh[0] ? (fresh[0].split(" ").length === 1 ? `*${fresh[0]}*` : fresh[0]) : "";
     return {
@@ -187,11 +191,16 @@ function fallbackPlan(short: { hook: string; body: string; cta: string }): Plan 
       scene: SceneSchema.parse({
         template,
         icon,
-        main: template === "cta" ? (/comment/i.test(say) ? "Comment *below*" : /save/i.test(say) ? "*Save* this" : "Follow for *more*") : template === "quote" ? fresh.slice(0, 3).join(" ") : main,
+        main:
+          template === "cta"
+            ? /comment/i.test(say) ? "Comment *below*" : /save/i.test(say) ? "*Save* this" : "Follow for *more*"
+            : ["quote", "kinetic", "frame", "stack", "glow", "poster", "editorial"].includes(template)
+              ? fresh.slice(0, template === "glow" ? 1 : 3).join(" ") || main
+              : main,
         kicker: template === "statement" || template === "big_number" ? fresh.slice(1, 3).join(" · ") : "",
         number: n,
         label: template === "big_number" || template === "dots" ? fresh[0] ?? "" : "",
-        items: fresh.slice(template === "checklist" || template === "steps" ? 0 : 1, 4).map((w) => ({ icon: iconFor(w), label: w })),
+        items: (template === "donut" ? [{ icon: icon, label: fresh[0] ?? "", number: n }] : fresh.slice(["checklist", "steps", "numbered", "timeline"].includes(template) ? 0 : 1, 4).map((w) => ({ icon: iconFor(w), label: w }))),
       }),
     };
   });

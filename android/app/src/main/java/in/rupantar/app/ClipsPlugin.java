@@ -382,12 +382,17 @@ public class ClipsPlugin extends Plugin {
             if (voiceMs <= 0) throw new IllegalStateException("The AI voice couldn't be read.");
 
             List<KeynoteRenderer.Line> lines = KeynoteRenderer.parse(new org.json.JSONArray(linesJs.toString()));
-            boolean dark = !"light".equals(call.getString("theme", "dark"));
+            JSONObject style = call.d.optJSONObject("style");
+            boolean dark = style == null || style.optJSONObject("palette") == null || style.optJSONObject("palette").optBoolean("dark", true);
+            int baseColor = 0xFF040605;
+            try {
+                if (style != null && style.optJSONObject("palette") != null) baseColor = Color.parseColor(style.optJSONObject("palette").optString("bg", "#040605"));
+            } catch (Exception ignored) { }
 
             // A plain picture as the base track; every frame is drawn on top
             blank = new File(dir, "base-" + stamp + ".png");
             android.graphics.Bitmap base = android.graphics.Bitmap.createBitmap(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, android.graphics.Bitmap.Config.ARGB_8888);
-            base.eraseColor(dark ? 0xFF040605 : 0xFFEDECE6);
+            base.eraseColor(baseColor);
             try (OutputStream os = new FileOutputStream(blank)) {
                 base.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, os);
             }
@@ -398,7 +403,7 @@ public class ClipsPlugin extends Plugin {
                 .setFrameRate(60)
                 .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
                     Presentation.createForWidthAndHeight(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
-                    new OverlayEffect(ImmutableList.of(new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, dark)))
+                    new OverlayEffect(ImmutableList.of(new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, style)))
                 )))
                 .build();
             EditedMediaItem audioItem = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(voice))).build();
