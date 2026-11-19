@@ -1447,45 +1447,66 @@ final class KeynoteRenderer extends BitmapOverlay {
     }
 
     /** Huge outlined word with small rotated side text and accent bars */
+    /**
+     * Poster: a framed composition. A short English word gets the big outlined treatment (capped so it
+     * never fills the screen); anything else is set as a solid two-line title. A sun disc, a stripe band
+     * and a thin frame fill the space; nothing is rotated or drawn over the letters.
+     */
     private void poster(Canvas c, Line l, float s) {
-        String main = (l.main.isEmpty() ? l.say : l.main).replace("*", "").toUpperCase(Locale.US);
-        String word = main.split("\\s+")[0];
-        float size = fit(word, asset0(), 330, W - 2 * M);
-        float k = rise(s, 0.05f);
-        tp.setTypeface(asset0());
-        tp.setTextSize(size);
-        tp.setLetterSpacing(0);
-        tp.setStyle(Paint.Style.STROKE);
-        tp.setStrokeWidth(5);
-        tp.setColor(withAlpha(ink, k));
-        tp.setTextAlign(Paint.Align.CENTER);
-        float y = H * 0.55f;
-        c.drawText(word, W / 2f, y, tp);
-        tp.setStyle(Paint.Style.FILL);
-        // Diagonal stripes inside the first letter area
-        p.setColor(withAlpha(soft, 0.35f * k));
-        c.save();
-        c.clipRect(W / 2f - size * 0.4f, y - size * 0.7f, W / 2f + size * 0.4f, y);
-        for (int i = -6; i < 6; i++) c.drawRect(W / 2f + i * 36, y - size, W / 2f + i * 36 + 14, y, p);
-        c.restore();
-        tp.setTextAlign(Paint.Align.LEFT);
-        // Accent bars and side words
+        String main = (l.main.isEmpty() ? l.say : l.main).replace("*", "").trim();
+        String[] words = main.split("\\s+");
+        String first = words[0].toUpperCase(Locale.US);
+        boolean outlined = words.length <= 4 && first.length() >= 2 && first.length() <= 8 && first.matches("[A-Z0-9&$%.,!?'\\-]+");
+        String rest = outlined ? main.substring(Math.min(main.length(), words[0].length())).trim() : "";
+        String sub = (l.sub.isEmpty() ? l.kicker : l.sub).replace("*", "");
+        float k = rise(s, 0.05f), kk = ease(clamp((s - 0.15f) / 0.5f));
+
+        // Frame and corner labels
+        stroke.setStrokeWidth(2);
+        stroke.setColor(withAlpha(soft, 0.55f * kk));
+        float fl = M - 24, ft = H * 0.17f, fr = W - M + 24, fb = H * 0.83f;
+        c.drawRect(fl, ft, fl + (fr - fl) * kk, fb, stroke);
+        if (!l.kicker.isEmpty() && !l.kicker.equals(sub))
+            text(c, l.kicker.replace("*", ""), M, ft + 52, 26, medium, soft, rise(s, 0.2f), Paint.Align.LEFT, W - 2 * M - 80);
+
+        // Sun disc behind, upper right
+        p.setColor(withAlpha(CORAL, 0.85f * k));
+        float sunR = 150 * ease(clamp(s / 0.45f));
+        c.drawCircle(W - M - 110, ft + 250, sunR, p);
+        p.setColor(withAlpha(LIME, 0.9f * k));
+        c.drawCircle(W - M - 110, ft + 250, sunR * 0.18f, p);
+
+        // Stripe band under the sun
+        p.setColor(withAlpha(ink, 0.18f * k));
+        float bandY = ft + 430;
+        int n = (int) (14 * kk);
+        for (int i = 0; i < n; i++) c.drawRect(M + i * 34, bandY, M + i * 34 + 12, bandY + 70, p);
+
+        float y = H * 0.62f;
+        if (outlined) {
+            float size = fit(first, asset0(), 200, W - 2 * M);
+            tp.setTypeface(asset0());
+            tp.setTextSize(size);
+            tp.setLetterSpacing(0.02f);
+            tp.setStyle(Paint.Style.STROKE);
+            tp.setStrokeWidth(4);
+            tp.setColor(withAlpha(ink, k));
+            tp.setTextAlign(Paint.Align.LEFT);
+            c.drawText(first, M, y, tp);
+            tp.setStyle(Paint.Style.FILL);
+            if (!rest.isEmpty()) wrap(c, rest, M, y + 30, 50, bold, LIME, rise(s, 0.3f), Layout.Alignment.ALIGN_NORMAL, W - 2 * M, 2);
+            y += rest.isEmpty() ? 40 : 170;
+        } else {
+            float size = fitBlock(main, black, 92, 3);
+            StaticLayout lay = layout(main, size, black, W - 2 * M, Layout.Alignment.ALIGN_NORMAL, 3, headSpacing, ink);
+            float top = y - lay.getHeight() + 40;
+            draw(c, lay, M, top, k);
+            y = top + lay.getHeight() + 40;
+        }
+        // Accent rule and the supporting line
         p.setColor(CORAL);
-        float bar = 380 * ease(clamp((s - 0.2f) / 0.5f));
-        c.drawRect(W / 2f - 4, y - size - 120, W / 2f + 4, y - size - 120 + bar * 0.4f, p);
-        String rest = main.length() > word.length() ? main.substring(word.length()).trim() : l.kicker.toUpperCase(Locale.US);
-        if (!rest.isEmpty()) {
-            c.save();
-            c.rotate(-90, M + 20, y - 20);
-            text(c, rest, M + 20, y - 20, 54, black, ink, rise(s, 0.3f), Paint.Align.LEFT, size);
-            c.restore();
-        }
-        String sub = (l.sub.isEmpty() ? l.kicker : l.sub).toUpperCase(Locale.US);
-        if (!sub.isEmpty()) {
-            text(c, sub.substring(0, Math.min(2, sub.length())), M, y + 90, 34, bold, CORAL, rise(s, 0.4f), Paint.Align.LEFT, 60);
-            text(c, sub.length() > 2 ? sub.substring(2) : "", M + 46, y + 90, 34, bold, ink, rise(s, 0.4f), Paint.Align.LEFT, W - 2 * M);
-        }
-        text(c, "01", W - M, y + 90, 34, bold, CORAL, rise(s, 0.5f), Paint.Align.RIGHT, 80);
+        c.drawRect(M, y, M + 120 * kk, y + 6, p);
+        if (!sub.isEmpty()) wrap(c, sub, M, y + 28, 32, medium, ink, rise(s, 0.45f), Layout.Alignment.ALIGN_NORMAL, W - 2 * M, 2);
     }
 
     private Typeface asset0() {
