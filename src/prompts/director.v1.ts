@@ -1,7 +1,7 @@
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { voiceRules } from "./week.v1";
 
-export const DIRECTOR_VERSION = "director.v1";
+export const DIRECTOR_VERSION = "director.v1.1";
 
 // The animated scene types the phone can draw. Keep in sync with KeynoteRenderer.java.
 export const TEMPLATES = {
@@ -43,7 +43,8 @@ STEP 1. Rewrite it as SPOKEN lines a great creator would say on camera, 6 to 10 
 - Open with the hook line, end with the closing line.
 - Per line set "pace" (0.9 slow and weighty for key lines, 1.0 normal, 1.12 quick and energetic for setups) and "pause" (milliseconds of silence after the line: 150 quick, 350 normal, 600 before a reveal).
 
-STEP 2. For EACH line pick ONE scene template and fill its fields. On-screen text is SHORT ENGLISH (max 5 words per field), even when the line is in another language. Vary templates; never the same template twice in a row. Use numbers exactly as spoken.
+STEP 2. For EACH line pick ONE scene template and fill its fields. On-screen text is SHORT ENGLISH (max 5 words per field; "main" max 4 words), even when the line is in another language. Vary templates; never the same template twice in a row. Use numbers exactly as spoken.
+In "main" (and sometimes "sub" or an item label), wrap the ONE most important word in *stars*, e.g. "the *real* business", "*retention* wins". It is drawn in an elegant italic serif in an accent colour. One starred word per field, never the whole field.
 Templates:
 ${templates}
 Icons (use only these names): ${ICONS.join(", ")}
