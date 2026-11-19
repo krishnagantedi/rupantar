@@ -70,8 +70,29 @@ async function claude({ system, user, maxTokens }: Message): Promise<LlmResult> 
   return { text: data.content.filter((c) => c.type === "text").map((c) => c.text).join(""), model, tokensIn, tokensOut, costUsd: (tokensIn * rin + tokensOut * rout) / 1e6 };
 }
 
-async function gemini({ system, user, maxTokens }: Message): Promise<LlmResult> {
-  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+// When Google says the model is busy, skip Gemini for a few minutes instead of waiting on it every call
+let busyUntil = 0;
+
+async function gemini(msg: Message): Promise<LlmResult> {
+  // The newest Flash first; the previous one if it's overloaded
+  const models = [process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.7-flash"];
+  let last: unknown;
+  for (const model of models) {
+    try {
+      return await geminiOnce(model, msg);
+    } catch (e) {
+      last = e;
+      if (!(e instanceof Busy)) throw e;
+      console.warn(`${model} busy, trying the next model`);
+    }
+  }
+  busyUntil = Date.now() + 3 * 60_000;
+  throw last;
+}
+
+class Busy extends Error {}
+
+async function geminiOnce(model: string, { system, user, maxTokens }: Message): Promise<LlmResult> {
   const send = (json: boolean) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
@@ -93,6 +114,7 @@ async function gemini({ system, user, maxTokens }: Message): Promise<LlmResult> 
     console.warn("Gemini rejected JSON mode, retrying plainly:", (await res.text()).slice(0, 300));
     res = await send(false);
   }
+  if (res.status === 503 || res.status === 429) throw new Busy(`Gemini ${model} busy: ${res.status}`);
   if (!res.ok) throw new Error(`Gemini failed: ${res.status} ${(await res.text()).slice(0, 800)}`);
   const data = (await res.json()) as {
     candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
@@ -111,7 +133,7 @@ async function gemini({ system, user, maxTokens }: Message): Promise<LlmResult> 
 export async function complete(msg: Message): Promise<LlmResult> {
   const provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
   if (provider === "claude") return claude(msg);
-  if (provider === "gemini" && (await geminiAllowed())) {
+  if (provider === "gemini" && Date.now() > busyUntil && (await geminiAllowed())) {
     try {
       return await gemini(msg);
     } catch (e) {

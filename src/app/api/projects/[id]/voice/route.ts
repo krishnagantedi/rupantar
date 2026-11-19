@@ -61,11 +61,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           ? { gemini: EXPRESSIVE[voice as ExpressiveId] }
           : { stock: (voice === "xfemale" ? "female" : "male") as VoiceId }
         : { stock: voice as VoiceId };
-    const performed = await performLines(plan.lines, language, speaker);
+    const performed = await performLines(plan.lines, language, speaker).catch((e) => {
+      if (!("gemini" in speaker)) throw e;
+      // Gemini voice busy or failing: read it with the Sarvam voice of the same kind instead
+      console.warn("expressive voice failed, using Sarvam", e);
+      return performLines(plan.lines, language, { stock: (voice === "xfemale" ? "female" : "male") as VoiceId });
+    });
     output.voices = (output.voices ?? 0) + 1;
     await admin.from("generations").update({ output }).eq("id", gen.id);
     const chars = plan.lines.reduce((n, l) => n + l.say.length, 0);
-    console.log("ai video", id, body.index, voice, plan.source, `${plan.lines.length} lines`, `₹${((chars / 10000) * 30).toFixed(2)}`);
+    console.log("ai video", id, body.index, voice, "gemini" in speaker ? "gemini-voice" : "sarvam-voice", plan.source, `${plan.lines.length} lines`, `₹${((chars / 10000) * 30).toFixed(2)}`);
     return NextResponse.json({
       audio: performed.wav,
       format: "wav",

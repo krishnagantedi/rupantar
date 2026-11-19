@@ -17,7 +17,12 @@ function today() {
 export async function geminiAllowed() {
   if (!process.env.GEMINI_API_KEY) return false;
   if (Date.now() - cached.at > 30_000) {
-    const { data } = await createAdmin().from("ai_spend").select("usd").eq("day", today()).eq("provider", "gemini").maybeSingle();
+    const { data, error } = await createAdmin().from("ai_spend").select("usd").eq("day", today()).eq("provider", "gemini").maybeSingle();
+    if (error) {
+      // Can't see today's spend: play safe and use Sarvam
+      console.error("spend check failed", error.message);
+      return false;
+    }
     cached = { at: Date.now(), usd: Number(data?.usd ?? 0) };
   }
   const ok = cached.usd < cap();
@@ -29,7 +34,8 @@ export async function geminiAllowed() {
 export async function addSpend(usd: number) {
   if (!(usd > 0)) return;
   try {
-    const { data } = await createAdmin().rpc("add_ai_spend", { p_provider: "gemini", p_usd: usd });
+    const { data, error } = await createAdmin().rpc("add_ai_spend", { p_provider: "gemini", p_usd: usd });
+    if (error) throw new Error(error.message);
     cached = { at: Date.now(), usd: Number(data ?? cached.usd + usd) };
   } catch (e) {
     console.error("spend record failed", e);
