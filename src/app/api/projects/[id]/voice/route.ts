@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import type { WeekOutput } from "@/lib/server/generation";
-import { speak, speakAs, VOICES, type VoiceId } from "@/lib/server/tts";
+import { z } from "zod";
+import { DIRECTOR_VERSION, directorPrompt, TEMPLATES } from "@/prompts/director.v1";
+import { complete, extractJson } from "@/lib/server/llm";
+import { performLines, VOICES, type VoiceId } from "@/lib/server/tts";
 import { createAdmin, createClient } from "@/lib/supabase/server";
-import type { LangId } from "@/lib/prefs";
+import type { LangId, WritingStyle } from "@/lib/prefs";
 
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 // AI voices per written week (each about ₹1.5)
 const VOICES_PER_WRITE = 30;
@@ -41,44 +44,92 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "That's the most AI voices for this week. Tap Write again for a fresh set." }, { status: 429 });
   }
 
-  const script = [short.hook, short.body, short.cta].filter(Boolean).join(" ");
+  const language = project.content_language as LangId;
+  const { data: prefs } = await supabase.from("profiles").select("writing_style").single();
   try {
-    const language = project.content_language as LangId;
-    const { audio } = myVoice ? await speakAs(script, myVoice, language) : await speak(script, language, voice as VoiceId);
-    const costInr = (script.length / 10000) * 30;
+    // 1. The director turns the script into spoken lines, each with its own animated scene
+    const plan = await direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short);
+    // 2. Each line is voiced separately with its own pace, then joined with real pauses
+    const performed = await performLines(plan.lines, language, myVoice ? { cloneId: myVoice } : { stock: voice as VoiceId });
     output.voices = (output.voices ?? 0) + 1;
     await admin.from("generations").update({ output }).eq("id", gen.id);
-    console.log("voice", id, body.index, voice, `₹${costInr.toFixed(2)}`);
-    // Caption chunks of about four words, in the order they're spoken
-    const words = script.split(/\s+/).filter(Boolean);
-    const chunks: string[] = [];
-    for (let i = 0; i < words.length; i += 4) chunks.push(words.slice(i, i + 4).join(" "));
-    return NextResponse.json({ audio, chunks, scenes: storyboard(short.hook, short.body, short.cta), hook: short.hook });
+    const chars = plan.lines.reduce((n, l) => n + l.say.length, 0);
+    console.log("ai video", id, body.index, voice, plan.source, `${plan.lines.length} lines`, `₹${((chars / 10000) * 30).toFixed(2)}`);
+    return NextResponse.json({
+      audio: performed.wav,
+      format: "wav",
+      theme: plan.theme,
+      durationMs: performed.durationMs,
+      hook: short.hook,
+      lines: plan.lines.map((l, i) => ({ say: l.say, ...performed.timings[i], scene: l.scene })),
+    });
   } catch (e) {
-    console.error("voice failed", e);
+    console.error("ai video failed", e);
     return NextResponse.json({ error: "The AI voice didn't work. Try again." }, { status: 502 });
   }
 }
 
-type Scene = { type: "title" | "number" | "keywords" | "cta"; text: string; number?: string; words?: string[] };
+/* ---------- the director ---------- */
+
+const SceneSchema = z.object({
+  template: z.string(),
+  kicker: z.string().optional().default(""),
+  main: z.string().optional().default(""),
+  sub: z.string().optional().default(""),
+  number: z.coerce.string().optional().default(""),
+  label: z.string().optional().default(""),
+  value: z.coerce.number().optional().default(0.5),
+  good: z.boolean().optional().default(true),
+  count: z.coerce.number().optional().default(0),
+  notify: z.string().optional().default(""),
+  items: z
+    .array(z.object({ icon: z.string().optional().default(""), label: z.string().optional().default(""), number: z.coerce.string().optional().default("") }))
+    .optional()
+    .default([]),
+});
+const PlanSchema = z.object({
+  theme: z.enum(["dark", "light"]).catch("dark"),
+  lines: z
+    .array(z.object({ say: z.string().min(2), pace: z.coerce.number().catch(1), pause: z.coerce.number().catch(300), scene: SceneSchema }))
+    .min(3)
+    .max(14),
+});
+type Plan = z.infer<typeof PlanSchema> & { source: string };
+
+async function direct(language: LangId, style: WritingStyle, short: { hook: string; body: string; cta: string }): Promise<Plan> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await complete({
+        system: "You are a motion-graphics director and script editor for Indian creators. Reply with JSON only.",
+        user: directorPrompt(language, style, short),
+        maxTokens: 6000,
+      });
+      const plan = PlanSchema.parse(extractJson(res.text));
+      for (const l of plan.lines) if (!(l.scene.template in TEMPLATES)) l.scene.template = "quote";
+      return { ...plan, source: DIRECTOR_VERSION };
+    } catch (e) {
+      console.error(`director attempt ${attempt} failed`, e);
+    }
+  }
+  // Fallback: one line per sentence with simple scenes
+  const sentences = [short.hook, ...short.body.split(/(?<=[.!?।])\s+/), short.cta].map((x) => x.trim()).filter(Boolean);
+  return {
+    theme: "dark",
+    source: "fallback",
+    lines: sentences.map((say, i) => {
+      const n = say.match(NUMBER)?.[0]?.trim() ?? "";
+      const english = (say.match(/[A-Za-z][A-Za-z'-]{3,}/g) ?? []).filter((w) => !STOP.has(w.toLowerCase()));
+      const template = i === 0 ? "quote" : i === sentences.length - 1 ? "cta" : n && /[$₹%,]|\d{3,}/.test(n) ? "big_number" : "statement";
+      return {
+        say,
+        pace: i === 0 ? 1.08 : 1,
+        pause: 320,
+        scene: SceneSchema.parse({ template, main: template === "statement" ? english[0] ?? "" : template === "quote" ? english.slice(0, 4).join(" ") : "", kicker: english.slice(1, 3).join(" "), number: n }),
+      };
+    }),
+  };
+}
 
 const NUMBER = /(?:[$₹€]\s?)?\d[\d,]*(?:\.\d+)?\s?(?:%|k|K|lakh|lakhs|crore|cr|L)?/;
 const STOP = new Set(["that", "this", "with", "from", "have", "your", "they", "will", "what", "when", "just", "only", "into", "like", "then", "also", "more", "very"]);
 
-/** Picks an animation for each sentence: the hook as a title, numbers as a counter, English key terms as pills, the CTA last */
-function storyboard(hook: string, body: string, cta: string): Scene[] {
-  const scenes: Scene[] = [{ type: "title", text: hook }];
-  const sentences = body.split(/(?<=[.!?।])\s+/).map((x) => x.trim()).filter(Boolean);
-  for (const s of sentences) {
-    const n = s.match(NUMBER);
-    if (n && /[$₹%,]|\d{3,}|lakh|crore/i.test(n[0])) {
-      scenes.push({ type: "number", text: s, number: n[0].trim() });
-      continue;
-    }
-    // English terms inside Tenglish are usually the key ideas
-    const words = [...new Set((s.match(/[A-Za-z][A-Za-z'-]{3,}(?:\s+[A-Za-z][A-Za-z'-]{2,})?/g) ?? []).filter((w) => !STOP.has(w.toLowerCase())))].slice(0, 3);
-    scenes.push(words.length ? { type: "keywords", text: s, words } : { type: "title", text: s });
-  }
-  if (cta) scenes.push({ type: "cta", text: cta });
-  return scenes;
-}

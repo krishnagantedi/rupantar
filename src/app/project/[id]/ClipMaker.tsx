@@ -114,7 +114,7 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
   /* AI video: made only from this Short's script and an AI voice. No video file needed. */
   async function makeAi(voice: Voice) {
     const { Clips } = await import("@/lib/native/clips");
-    setStage({ kind: "working", label: "Recording the AI voice", percent: 0 });
+    setStage({ kind: "working", label: "Directing scenes and recording the voice", percent: 0 });
     const res = await fetch(`/api/projects/${projectId}/voice/`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -134,7 +134,7 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
       setStage((s) => (s.kind === "working" ? { ...s, percent } : s)),
     );
     try {
-      const result = await Clips.makeAi({ audioBase64: body.audio, hook: body.hook, scenes: body.scenes, chunks: body.chunks });
+      const result = await Clips.makeAi({ audioBase64: body.audio, format: body.format, durationMs: body.durationMs, hook: body.hook, theme: body.theme, lines: body.lines });
       setStage({ kind: "done", path: result.path, savedToGallery: result.savedToGallery, ai: true });
     } catch (e) {
       setStage({ kind: "error", message: (e as Error).message || "The AI video couldn't be made." });

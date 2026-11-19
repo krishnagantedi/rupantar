@@ -285,8 +285,9 @@ public class ClipsPlugin extends Plugin {
         }
         String audioBase64 = call.getString("audioBase64");
         String hook = call.getString("hook", "Rupantar");
-        JSArray scenesJs = call.getArray("scenes");
-        if (audioBase64 == null || scenesJs == null || scenesJs.length() == 0) {
+        String format = call.getString("format", "mp3");
+        JSArray linesJs = call.getArray("lines");
+        if (audioBase64 == null || linesJs == null || linesJs.length() == 0) {
             call.reject("Missing voice or script.");
             return;
         }
@@ -298,39 +299,22 @@ public class ClipsPlugin extends Plugin {
             dir.mkdirs();
             long stamp = System.currentTimeMillis();
             File out = new File(dir, "rupantar-ai-" + stamp + ".mp4");
-            voice = new File(dir, "voice-" + stamp + ".mp3");
+            voice = new File(dir, "voice-" + stamp + ("wav".equals(format) ? ".wav" : ".mp3"));
             try (OutputStream os = new FileOutputStream(voice)) {
                 os.write(Base64.decode(audioBase64, Base64.DEFAULT));
             }
             long voiceMs = durationOf(voice);
+            Long given = number(call, "durationMs");
+            if (voiceMs <= 0 && given != null) voiceMs = given;
             if (voiceMs <= 0) throw new IllegalStateException("The AI voice couldn't be read.");
-            long totalUs = voiceMs * 1000;
 
-            // Scenes from the storyboard, timed by how long each takes to say
-            List<MotionOverlay.Scene> scenes = new ArrayList<>();
-            for (int i = 0; i < scenesJs.length(); i++) {
-                JSONObject o = scenesJs.getJSONObject(i);
-                List<String> words = new ArrayList<>();
-                org.json.JSONArray w = o.optJSONArray("words");
-                if (w != null) for (int j = 0; j < w.length(); j++) words.add(w.getString(j));
-                scenes.add(new MotionOverlay.Scene(o.optString("type", "title"), o.optString("text", ""), o.optString("number", ""), words));
-            }
-            long[] at = MotionOverlay.spans(MotionOverlay.texts(scenes), totalUs);
-            for (int i = 0; i < scenes.size(); i++) {
-                scenes.get(i).startUs = at[i];
-                scenes.get(i).endUs = at[i + 1];
-            }
-            List<String> chunkTexts = new ArrayList<>();
-            JSArray chunksJs = call.getArray("chunks");
-            if (chunksJs != null) for (int i = 0; i < chunksJs.length(); i++) chunkTexts.add(chunksJs.getString(i));
-            long[] cat = MotionOverlay.spans(chunkTexts, totalUs);
-            List<MotionOverlay.Chunk> chunks = new ArrayList<>();
-            for (int i = 0; i < chunkTexts.size(); i++) chunks.add(new MotionOverlay.Chunk(chunkTexts.get(i), cat[i], cat[i + 1]));
+            List<KeynoteRenderer.Line> lines = KeynoteRenderer.parse(new org.json.JSONArray(linesJs.toString()));
+            boolean dark = !"light".equals(call.getString("theme", "dark"));
 
-            // A plain picture as the base track; every frame is drawn on top by MotionOverlay
+            // A plain picture as the base track; every frame is drawn on top
             blank = new File(dir, "base-" + stamp + ".png");
-            android.graphics.Bitmap base = android.graphics.Bitmap.createBitmap(MotionOverlay.W, MotionOverlay.H, android.graphics.Bitmap.Config.ARGB_8888);
-            base.eraseColor(0xFFEAF5F0);
+            android.graphics.Bitmap base = android.graphics.Bitmap.createBitmap(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, android.graphics.Bitmap.Config.ARGB_8888);
+            base.eraseColor(dark ? 0xFF040605 : 0xFFEDECE6);
             try (OutputStream os = new FileOutputStream(blank)) {
                 base.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, os);
             }
@@ -340,8 +324,8 @@ public class ClipsPlugin extends Plugin {
                 new MediaItem.Builder().setUri(Uri.fromFile(blank)).setImageDurationMs(voiceMs).build())
                 .setFrameRate(30)
                 .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
-                    Presentation.createForWidthAndHeight(MotionOverlay.W, MotionOverlay.H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
-                    new OverlayEffect(ImmutableList.of(new MotionOverlay(scenes, chunks, totalUs)))
+                    Presentation.createForWidthAndHeight(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
+                    new OverlayEffect(ImmutableList.of(new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, dark)))
                 )))
                 .build();
             EditedMediaItem audioItem = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(voice))).build();

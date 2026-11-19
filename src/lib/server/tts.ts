@@ -90,3 +90,126 @@ export async function speakAs(text: string, voiceId: string, language: LangId) {
   }
   return { audio: Buffer.concat(parts).toString("base64") };
 }
+
+/* ---------- line-by-line voice, for expressive delivery ---------- */
+
+/** Pulls the 16-bit PCM samples and sample rate out of a WAV file */
+function pcmOf(wav: Buffer): { rate: number; data: Buffer } {
+  let rate = 24000;
+  let off = 12;
+  while (off + 8 <= wav.length) {
+    const id = wav.toString("ascii", off, off + 4);
+    const size = wav.readUInt32LE(off + 4);
+    if (id === "fmt ") rate = wav.readUInt32LE(off + 12);
+    if (id === "data") return { rate, data: wav.subarray(off + 8, Math.min(wav.length, off + 8 + size)) };
+    off += 8 + size + (size % 2);
+  }
+  return { rate, data: wav.subarray(44) };
+}
+
+function wavFile(pcm: Buffer, rate: number) {
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0);
+  h.writeUInt32LE(36 + pcm.length, 4);
+  h.write("WAVEfmt ", 8);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write("data", 36);
+  h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+
+const RATE = 24000;
+
+/** One line as WAV, in a stock voice or the creator's cloned voice, at its own pace */
+async function lineWav(text: string, language: LangId, pace: number, voice: { stock?: VoiceId; cloneId?: string }) {
+  if (voice.cloneId) {
+    const form = new FormData();
+    form.append("text", text.slice(0, 1000));
+    form.append("voice_id", voice.cloneId);
+    form.append("language_code", LANG[language]);
+    form.append("output_audio_codec", "wav");
+    form.append("speech_sample_rate", String(RATE));
+    form.append("pace", String(pace));
+    form.append("enable_text_normalization", "true");
+    const res = await fetch("https://api.sarvam.ai/voices/clone", { method: "POST", headers: KEY(), body: form });
+    const body = await res.text();
+    if (!res.ok) throw new VoiceError(res.status, body.slice(0, 300));
+    const j = JSON.parse(body) as { audio_b64?: string; audio?: string };
+    return Buffer.from(j.audio_b64 ?? j.audio ?? "", "base64");
+  }
+  const res = await fetch("https://api.sarvam.ai/text-to-speech", {
+    method: "POST",
+    headers: { ...KEY(), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text: text.slice(0, 2500),
+      target_language_code: LANG[language],
+      speaker: VOICES[voice.stock ?? "male"],
+      model: "bulbul:v3",
+      pace,
+      speech_sample_rate: RATE,
+      output_audio_codec: "wav",
+    }),
+  });
+  const body = await res.text();
+  if (!res.ok) throw new VoiceError(res.status, body.slice(0, 300));
+  return Buffer.from(((JSON.parse(body) as { audios?: string[] }).audios ?? [])[0] ?? "", "base64");
+}
+
+export type SpokenLine = { say: string; pace: number; pause: number };
+
+/**
+ * Voices each line separately (its own pace), joins them with real pauses, and reports
+ * exactly when each line starts and ends so the visuals can land on it.
+ */
+export async function performLines(lines: SpokenLine[], language: LangId, voice: { stock?: VoiceId; cloneId?: string }) {
+  const wavs: Buffer[] = new Array(lines.length);
+  // A few lines at a time keeps it quick without tripping rate limits
+  for (let i = 0; i < lines.length; i += 4) {
+    await Promise.all(
+      lines.slice(i, i + 4).map(async (l, j) => {
+        const pace = Math.min(1.25, Math.max(0.85, l.pace || 1));
+        wavs[i + j] = await lineWav(l.say, language, pace, voice);
+      }),
+    );
+  }
+  const parts: Buffer[] = [];
+  const timings: { startMs: number; endMs: number }[] = [];
+  let samples = Math.round(RATE * 0.15); // a breath before the first line
+  parts.push(Buffer.alloc(samples * 2));
+  wavs.forEach((w, i) => {
+    const { data, rate } = pcmOf(w);
+    const n = Math.floor(data.length / 2);
+    const start = samples;
+    // Different rates shouldn't happen (we ask for 24 kHz), but keep timing right if they do
+    const scaled = rate === RATE ? data : resample(data, rate, RATE);
+    parts.push(scaled);
+    samples += rate === RATE ? n : Math.floor(scaled.length / 2);
+    timings.push({ startMs: Math.round((start / RATE) * 1000), endMs: Math.round((samples / RATE) * 1000) });
+    const pause = Math.round(RATE * (Math.min(900, Math.max(80, lines[i].pause || 300)) / 1000));
+    parts.push(Buffer.alloc(pause * 2));
+    samples += pause;
+  });
+  const pcm = Buffer.concat(parts);
+  return { wav: wavFile(pcm, RATE).toString("base64"), timings, durationMs: Math.round((samples / RATE) * 1000) };
+}
+
+/** Simple linear resampling of 16-bit mono PCM */
+function resample(data: Buffer, from: number, to: number) {
+  const n = Math.floor(data.length / 2);
+  const m = Math.floor((n * to) / from);
+  const out = Buffer.alloc(m * 2);
+  for (let i = 0; i < m; i++) {
+    const x = (i * from) / to;
+    const a = Math.min(n - 1, Math.floor(x));
+    const b = Math.min(n - 1, a + 1);
+    const f = x - a;
+    out.writeInt16LE(Math.round(data.readInt16LE(a * 2) * (1 - f) + data.readInt16LE(b * 2) * f), i * 2);
+  }
+  return out;
+}
