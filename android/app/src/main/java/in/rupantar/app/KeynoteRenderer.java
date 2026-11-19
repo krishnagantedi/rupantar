@@ -1586,24 +1586,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         for (int i = 0; i < 260; i++) c.drawPoint(rnd.nextFloat() * W, rnd.nextFloat() * H, p);
         p.setColor(0x08FFFFFF);
         for (float y = 0; y < H; y += 6) c.drawRect(0, y, W, y + 1, p);
-        tp.setTypeface(mono);
-        tp.setTextSize(18);
-        tp.setLetterSpacing(0.1f);
-        tp.setColor(0x99F2E8D5);
-        c.save();
-        c.rotate(90, W - 30, H * 0.55f);
-        c.drawText(String.format(Locale.US, "%03d JK / %03d %c", 400 + li * 7, 700 + (int) (t * 10) % 100, (char) ('A' + li % 26)), W - 30, H * 0.55f, tp);
-        c.restore();
-        p.setColor(0x99F2E8D5);
-        c.drawRect(24, 260, 28, 380, p);
-        for (int i = 0; i < 12; i++) c.drawRect(W - 40, 300 + i * 9, W - 28, 302 + i * 9, p);
-        stroke.setStrokeWidth(3);
-        stroke.setColor(withAlpha(CORAL, 0.55f));
-        Path curve = new Path();
-        float d = 30 * (float) Math.sin(t * 0.6);
-        curve.moveTo(60, 120);
-        curve.cubicTo(W * 0.7f + d, 320, W * 0.4f - d, H * 0.55f, W * 0.82f, H * 0.95f);
-        c.drawPath(curve, stroke);
+        // Only grain and faint scanlines: no readouts, ticks or curves crossing the content
     }
 
     /* ---------- drawing helpers ---------- */
