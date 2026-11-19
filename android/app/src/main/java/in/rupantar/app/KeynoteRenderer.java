@@ -268,7 +268,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         Stack text(String s, float size, Typeface tf, int color, Layout.Alignment align, int maxLines, float a, float gap) {
             if (s == null || s.trim().isEmpty()) return this;
             StaticLayout lay = layout(rich(s, size), size, tf, W - 2 * M, align, maxLines, size > 70 ? -0.04f : -0.015f, color);
-            return add(lay.getHeight(), gap, (c, y) -> draw(c, lay, M, y + (1 - a) * 28, a));
+            return add(lay.getHeight(), gap, (c, y) -> KeynoteRenderer.this.draw(c, lay, M, y + (1 - a) * 28, a));
         }
 
         /** A small rounded tag above a title */
