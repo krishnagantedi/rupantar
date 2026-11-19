@@ -81,10 +81,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           : { stock: (voice === "xfemale" ? "female" : "male") as VoiceId }
         : { stock: voice as VoiceId };
     const lookStyle = pickStyle(body.preset, body.type, language);
+    let voiceNote = voice in EXPRESSIVE && !("gemini" in speaker) ? "The expressive voice isn't available right now, so the standard voice was used." : "";
     const performed = await performLines(plan.lines, language, speaker).catch((e) => {
       if (!("gemini" in speaker)) throw e;
       // Gemini voice busy or failing: read it with the Sarvam voice of the same kind instead
       console.warn("expressive voice failed, using Sarvam", e);
+      voiceNote = e instanceof Error && /quota|429/i.test(e.message)
+        ? "Google's voice limit was reached, so the standard voice was used."
+        : "The expressive voice didn't respond, so the standard voice was used.";
       return performLines(plan.lines, language, { stock: (voice === "xfemale" ? "female" : "male") as VoiceId });
     });
     // Topic illustrations: the app fetches each one from /illustration before rendering
@@ -103,6 +107,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       theme: plan.theme,
       style: lookStyle,
       topic: plan.topic,
+      voiceNote,
       illustrations: illustrations.map((i) => ({ index: i, visual: plan.lines[i].visual })),
       durationMs: performed.durationMs,
       hook: short.hook,

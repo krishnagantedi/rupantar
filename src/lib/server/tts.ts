@@ -178,22 +178,22 @@ async function geminiWav(text: string, voiceName: string, pace: number, style: s
       method: "POST",
       headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(60_000),
     });
   let res = await send({
-    contents: [{ role: "user", parts: [{ text: text.slice(0, 1500), speech_metadata: { style: how } }] }],
+    contents: [{ role: "user", parts: [{ text: text.slice(0, 3000), speech_metadata: { style: how } }] }],
     generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice: voiceName } } },
   });
   if (res.status === 400) {
     // Older request shape: style as a spoken-direction prefix, prebuilt voice config
     console.warn("Gemini TTS rejected new shape:", (await res.text()).slice(0, 300));
     res = await send({
-      contents: [{ parts: [{ text: `Say this (${how}): ${text.slice(0, 1500)}` }] }],
+      contents: [{ parts: [{ text: `Say this (${how}): ${text.slice(0, 3000)}` }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } },
     });
   }
   const body = await res.text();
-  if (!res.ok) throw new VoiceError(res.status, `gemini ${body.slice(0, 300)}`);
+  if (!res.ok) throw new VoiceError(res.status, `gemini ${body.slice(0, 1200)}`);
   const part = (JSON.parse(body) as { candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[] })
     .candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
   if (!part?.data) throw new VoiceError(502, "gemini: no audio");
@@ -212,7 +212,77 @@ export type SpokenLine = { say: string; pace: number; pause: number; style?: str
  * Voices each line separately (its own pace), joins them with real pauses, and reports
  * exactly when each line starts and ends so the visuals can land on it.
  */
+/**
+ * Gemini reads the whole script in one go (natural flow, one request), then the line boundaries
+ * are found from the pauses between lines so scenes stay in sync.
+ */
+async function performWhole(lines: SpokenLine[], voiceName: string) {
+  const script = lines.map((l) => l.say.trim()).join("\n");
+  const moods = [...new Set(lines.map((l) => l.style).filter(Boolean))].slice(0, 3).join("; ");
+  let wav: Buffer | null = null;
+  for (let attempt = 0; attempt < 2 && !wav; attempt++) {
+    try {
+      wav = await geminiWav(script, voiceName, 1.12, `energetic short-video narration that changes with each line (${moods}); a short natural pause between lines`);
+    } catch (e) {
+      // One retry after Google's suggested wait when we hit a per-minute limit
+      const msg = e instanceof Error ? e.message : "";
+      if (attempt === 0 && e instanceof VoiceError && e.status === 429 && !/per ?day|daily/i.test(msg)) {
+        const wait = Number(msg.match(/retry(?:Delay)?\D{0,6}(\d+)/i)?.[1] ?? 8);
+        await new Promise((r) => setTimeout(r, Math.min(15, wait) * 1000));
+        continue;
+      }
+      throw e;
+    }
+  }
+  if (!wav) throw new VoiceError(502, "gemini: no audio");
+  const { data, rate } = pcmOf(wav);
+  const pcm = rate === RATE ? data : resample(data, rate, RATE);
+  const n = Math.floor(pcm.length / 2);
+
+  // Loudness in 20 ms frames, then runs of quiet frames = pauses
+  const frame = Math.round(RATE * 0.02);
+  const levels: number[] = [];
+  for (let i = 0; i + frame <= n; i += frame) {
+    let sum = 0;
+    for (let j = 0; j < frame; j++) {
+      const v = pcm.readInt16LE((i + j) * 2);
+      sum += v * v;
+    }
+    levels.push(Math.sqrt(sum / frame));
+  }
+  const loud = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.9)] || 1;
+  const quiet = levels.map((v) => v < loud * 0.06);
+  const gaps: { mid: number; len: number }[] = [];
+  for (let i = 0; i < quiet.length; ) {
+    if (!quiet[i]) { i++; continue; }
+    let j = i;
+    while (j < quiet.length && quiet[j]) j++;
+    if (j - i >= 6 && i > 0 && j < quiet.length) gaps.push({ mid: Math.round((i + j) / 2) * frame, len: j - i });
+    i = j;
+  }
+  // Where each boundary should roughly be, by length of text; take the nearest good pause to each
+  const chars = lines.map((l) => Math.max(1, l.say.length));
+  const total = chars.reduce((a, b) => a + b, 0);
+  const cuts: number[] = [];
+  let acc = 0;
+  for (let k = 0; k < lines.length - 1; k++) {
+    acc += chars[k];
+    const expect = (acc / total) * n;
+    const window = n / lines.length / 1.6;
+    const best = gaps
+      .filter((g) => Math.abs(g.mid - expect) < window && (!cuts.length || g.mid > cuts[cuts.length - 1]))
+      .sort((a, b) => b.len * 1.5 - Math.abs(b.mid - expect) / frame - (a.len * 1.5 - Math.abs(a.mid - expect) / frame))[0];
+    cuts.push(best ? best.mid : Math.round(expect));
+  }
+  const lead = Math.round(RATE * 0.08);
+  const edges = [0, ...cuts, n];
+  const timings = lines.map((_, k) => ({ startMs: Math.round(((edges[k] + lead) / RATE) * 1000), endMs: Math.round(((edges[k + 1] + lead) / RATE) * 1000) }));
+  const out = Buffer.concat([Buffer.alloc(lead * 2), pcm.subarray(0, n * 2), Buffer.alloc(Math.round(RATE * 0.3) * 2)]);
+  return { wav: wavFile(out, RATE).toString("base64"), timings, durationMs: Math.round((out.length / 2 / RATE) * 1000) };
+}
+
 export async function performLines(lines: SpokenLine[], language: LangId, voice: Speaker) {
+  if (voice.gemini) return performWhole(lines, voice.gemini);
   const wavs: Buffer[] = new Array(lines.length);
   // A few lines at a time keeps it quick without tripping rate limits
   for (let i = 0; i < lines.length; i += 4) {

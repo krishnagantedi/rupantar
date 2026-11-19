@@ -23,7 +23,7 @@ type Stage =
   | { kind: "length" }
   | { kind: "need-video"; seconds: number }
   | { kind: "working"; label: string; percent: number }
-  | { kind: "queued"; ai: boolean }
+  | { kind: "queued"; ai: boolean; note?: string }
   | { kind: "error"; message: string };
 
 type Voice = "male" | "female" | "xmale" | "xfemale" | "mine";
@@ -196,7 +196,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         projectTitle,
         shortIndex: index,
       });
-      setStage({ kind: "queued", ai: true });
+      setStage({ kind: "queued", ai: true, note: typeof body.voiceNote === "string" ? body.voiceNote : "" });
     } catch (e) {
       setStage({ kind: "error", message: (e as Error).message || "The AI video couldn't be started." });
     }
@@ -349,6 +349,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             <IconCheck size={16} /> {stage.ai ? "AI video" : "Clip"} added to your Videos
           </p>
           <p className="mt-0.5 text-[12px] text-ink-soft">It&rsquo;s being made in the background. Track it, play it and share it from Videos.</p>
+          {stage.note ? <p className="mt-1 text-[12px] font-semibold text-ink">{stage.note}</p> : null}
           <div className="mt-2 flex gap-2">
             <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => router.push("/videos/")}>
               <IconPlay size={16} /> Open Videos
