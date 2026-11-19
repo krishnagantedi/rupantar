@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { WeekOutput } from "@/lib/server/generation";
 import { z } from "zod";
-import { DIRECTOR_VERSION, directorPrompt, TEMPLATES } from "@/prompts/director.v1";
+import { DIRECTOR_VERSION, directorPrompt, KINDS } from "@/prompts/director.v3";
 import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
 import { pickStyle } from "@/lib/styles";
@@ -98,37 +98,137 @@ const SceneSchema = z.object({
     .optional()
     .default([]),
 });
-const LineSchema = z.object({ say: z.string().min(2), pace: z.coerce.number().catch(1), pause: z.coerce.number().catch(300), scene: SceneSchema });
+// Flat line from the director; older nested "scene" replies are flattened too
+const LineSchema = z.preprocess(
+  (v) => (v && typeof v === "object" && "scene" in (v as object) ? { ...(v as { scene: object }).scene, ...(v as object) } : v),
+  z.object({
+    say: z.string().min(2),
+    pace: z.coerce.number().catch(1),
+    pause: z.coerce.number().catch(300),
+    kind: z.string().catch("idea").default("idea"),
+    icon: z.string().catch("").default(""),
+    kicker: z.coerce.string().catch("").default(""),
+    main: z.coerce.string().catch("").default(""),
+    sub: z.coerce.string().catch("").default(""),
+    number: z.coerce.string().catch("").default(""),
+    label: z.coerce.string().catch("").default(""),
+    items: SceneSchema.shape.items,
+  }),
+);
+type DirectedLine = z.infer<typeof LineSchema>;
 // Bad lines are dropped rather than failing the whole plan
 const PlanSchema = z.object({
   theme: z.enum(["dark", "light"]).catch("dark"),
   lines: z
     .array(z.unknown())
-    .transform((ls) => ls.map((l) => LineSchema.safeParse(l)).filter((r) => r.success).map((r) => r.data as z.infer<typeof LineSchema>))
+    .transform((ls) => ls.map((l) => LineSchema.safeParse(l)).filter((r) => r.success).map((r) => r.data as DirectedLine))
     .refine((ls) => ls.length >= 2, "too few usable lines"),
 });
-type Plan = z.infer<typeof PlanSchema> & { source: string };
+type PlannedLine = { say: string; pace: number; pause: number; scene: z.infer<typeof SceneSchema> };
+type Plan = { theme: "dark" | "light"; lines: PlannedLine[]; source: string };
 
 async function direct(language: LangId, style: WritingStyle, short: { hook: string; body: string; cta: string }): Promise<Plan> {
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const res = await complete({
-        system: "You are a motion-graphics director and script editor for Indian creators. Reply with JSON only.",
+        system: "You are a motion-graphics script editor for Indian creators. Reply with one JSON object only.",
         user: directorPrompt(language, style, short),
         maxTokens: 6000,
       });
-      const plan = PlanSchema.parse(parseLoose(res.text));
+      const raw = parseLoose(res.text);
+      const plan = PlanSchema.parse(Array.isArray(raw) ? { lines: raw } : raw);
       // A plan that drops most of the script isn't usable
       const said = plan.lines.reduce((n, l) => n + l.say.length, 0);
       const script = short.hook.length + short.body.length + short.cta.length;
       if (said < script * 0.5) throw new Error(`plan covers only ${said}/${script} characters`);
-      for (const l of plan.lines) if (!(l.scene.template in TEMPLATES)) l.scene.template = "quote";
-      return { ...plan, source: DIRECTOR_VERSION };
+      return { theme: "dark", lines: layOut(plan.lines), source: DIRECTOR_VERSION };
     } catch (e) {
       console.error(`director attempt ${attempt} failed`, e);
     }
   }
   return fallbackPlan(short);
+}
+
+/* ---------- layouts: the app picks them, so every video mixes many ---------- */
+
+// Layouts that can show each kind of content, best first
+const POOLS: Record<string, string[]> = {
+  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement"],
+  number: ["big_number", "dots", "gauge", "tiles", "big_number"],
+  percent: ["donut", "gauge", "bento", "big_number"],
+  compare: ["bars", "bento", "donut", "numbered"],
+  trend: ["area_chart", "line_chart", "bars"],
+  list: ["numbered", "checklist", "hub", "radial", "rules", "bento"],
+  process: ["timeline", "steps", "journey", "numbered"],
+  hierarchy: ["org", "hub", "radial"],
+  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar"],
+  question: ["quote", "editorial", "glow", "frame"],
+  cta: ["cta"],
+};
+// Layouts that need items or a number to look right
+const NEEDS_ITEMS = new Set(["numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
+const NEEDS_NUMBER = new Set(["big_number", "dots", "gauge", "donut"]);
+
+// Recently used layouts on this server instance, so back-to-back videos differ too
+const recent: string[] = [];
+
+function shuffled<T>(xs: T[]) {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Picks a layout per line: fits the content, never repeats within the video, avoids recent videos' layouts */
+function layOut(lines: DirectedLine[]): PlannedLine[] {
+  const used = new Set<string>();
+  const out = lines.map((l, i) => {
+    let kind = (KINDS as readonly string[]).includes(l.kind) ? l.kind : "idea";
+    if (i === lines.length - 1) kind = "cta";
+    else if (i === 0 && kind !== "number" && kind !== "percent") kind = "hook";
+    const items = (l.items ?? []).filter((x) => x.label || x.number);
+    const withNumbers = items.filter((x) => /\d/.test(x.number || x.label)).length;
+    const fits = (t: string) =>
+      (!NEEDS_ITEMS.has(t) || items.length >= (t === "org" ? 3 : 2)) &&
+      (!NEEDS_NUMBER.has(t) || /\d/.test(l.number)) &&
+      (!["bars", "line_chart", "area_chart", "bento"].includes(t) || withNumbers >= 2) &&
+      (t !== "tiles" || /\b(\d{1,2})\s*(day|week|step|month)/i.test(`${l.number} ${l.label} ${l.say}`));
+    // Fresh layouts first, then ones from recent videos, then anything that fits
+    const pool = shuffled(POOLS[kind] ?? POOLS.idea);
+    const fallbackPool = shuffled([...POOLS.idea, ...POOLS.list, ...POOLS.number]);
+    const pick =
+      pool.find((t) => fits(t) && !used.has(t) && !recent.includes(t)) ??
+      pool.find((t) => fits(t) && !used.has(t)) ??
+      fallbackPool.find((t) => fits(t) && !used.has(t)) ??
+      pool.find(fits) ??
+      "quote";
+    used.add(pick);
+    const count = Number((`${l.number} ${l.label}`.match(/\d{1,2}/) ?? ["7"])[0]);
+    return {
+      say: l.say,
+      pace: l.pace,
+      pause: l.pause,
+      scene: SceneSchema.parse({
+        template: pick,
+        icon: l.icon,
+        kicker: l.kicker,
+        main: l.main || l.label || l.kicker,
+        sub: l.sub,
+        number: l.number,
+        label: l.label,
+        value: Math.min(1, Math.max(0.15, (Number((l.number.match(/[\d.]+/) ?? ["50"])[0]) || 50) / 100)),
+        count,
+        notify: pick === "big_number" && /\$|₹|pay|revenue|earn/i.test(`${l.number} ${l.label}`) && Math.random() < 0.5 ? `Payment received: ${l.number}` : "",
+        items,
+      }),
+    };
+  });
+  recent.push(...used);
+  while (recent.length > 24) recent.shift();
+  console.log("layouts", out.map((l) => l.scene.template).join(" "));
+  return out;
 }
 
 /** Reads JSON, repairing small mistakes (trailing commas, missing brackets, cut-off endings) */
@@ -162,49 +262,38 @@ const ICON_WORDS: [RegExp, string][] = [
   [/save|keep|bookmark/i, "download"],
   [/goal|target|focus/i, "target"],
 ];
-const IDEAS = ["kinetic", "frame", "stack", "glow", "statement", "editorial", "poster"];
 const iconFor = (s: string) => ICON_WORDS.find(([re]) => re.test(s))?.[1] ?? "bulb";
 
-/** Backup plan when the director's reply can't be used: varied scenes picked from the words */
+/** Backup plan when the director's reply can't be used: kinds guessed from the words, layouts rotated */
 function fallbackPlan(short: { hook: string; body: string; cta: string }): Plan {
   const sentences = [short.hook, ...short.body.split(/(?<=[.!?।])\s+/), short.cta].map((x) => x.trim()).filter(Boolean);
   const used = new Set<string>();
-  let last = "";
-  const lines = sentences.map((say, i) => {
+  const lines: DirectedLine[] = sentences.map((say, i) => {
     const english = [...new Set((say.match(/[A-Za-z$₹][A-Za-z0-9$₹,.%'-]*(?:\s+[A-Za-z][A-Za-z'-]+)?/g) ?? []).map((w) => w.replace(/[-.,]+$/, "")).filter((w) => w.length > 2 && !STOP.has(w.toLowerCase())))];
     const fresh = english.filter((w) => !used.has(w.toLowerCase()));
-    fresh.slice(0, 3).forEach((w) => used.add(w.toLowerCase()));
-    const n = say.match(NUMBER)?.[0]?.trim() ?? "";
-    const icon = iconFor(say);
-    let template = "quote";
-    if (i === sentences.length - 1) template = "cta";
-    else if (n && /[$₹%,]|\d{3,}|lakh|crore/i.test(n)) template = last === "big_number" ? "dots" : "big_number";
-    else if (n && /%/.test(n)) template = "donut";
-    else if (fresh.length >= 3) template = ["checklist", "numbered", "timeline", "steps"].find((t) => t !== last) ?? "checklist";
-    else if (i > 0) template = IDEAS[(i + sentences.length) % IDEAS.length] === last ? IDEAS[(i + 1) % IDEAS.length] : IDEAS[(i + sentences.length) % IDEAS.length];
-    last = template;
-    const main = fresh[0] ? (fresh[0].split(" ").length === 1 ? `*${fresh[0]}*` : fresh[0]) : "";
+    fresh.slice(0, 4).forEach((w) => used.add(w.toLowerCase()));
+    const numbers = say.match(new RegExp(NUMBER.source, "g"))?.map((x) => x.trim()).filter((x) => /\d/.test(x)) ?? [];
+    const n = numbers[0] ?? "";
+    const kind = i === 0 ? "hook" : i === sentences.length - 1 ? "cta" : /%/.test(n) ? "percent" : numbers.length >= 2 ? "compare" : n && /[$₹,]|\d{3,}|lakh|crore/i.test(n) ? "number" : fresh.length >= 3 ? "list" : /\?$/.test(say) ? "question" : "idea";
+    const words = fresh.length ? fresh : english;
     return {
       say,
       pace: i === 0 ? 1.08 : 1,
       pause: 300,
-      scene: SceneSchema.parse({
-        template,
-        icon,
-        main:
-          template === "cta"
-            ? /comment/i.test(say) ? "Comment *below*" : /save/i.test(say) ? "*Save* this" : "Follow for *more*"
-            : ["quote", "kinetic", "frame", "stack", "glow", "poster", "editorial"].includes(template)
-              ? fresh.slice(0, template === "glow" ? 1 : 3).join(" ") || main
-              : main,
-        kicker: template === "statement" || template === "big_number" ? fresh.slice(1, 3).join(" · ") : "",
-        number: n,
-        label: template === "big_number" || template === "dots" ? fresh[0] ?? "" : "",
-        items: (template === "donut" ? [{ icon: icon, label: fresh[0] ?? "", number: n }] : fresh.slice(["checklist", "steps", "numbered", "timeline"].includes(template) ? 0 : 1, 4).map((w) => ({ icon: iconFor(w), label: w }))),
-      }),
+      kind,
+      icon: iconFor(say),
+      kicker: words.slice(1, 3).join(" "),
+      main: kind === "cta" ? (/comment/i.test(say) ? "Comment *below*" : /save/i.test(say) ? "*Save* this" : "Follow for *more*") : words[0] ? `*${words[0]}*${words[1] && kind !== "number" ? ` ${words[1]}` : ""}` : "",
+      sub: "",
+      number: n,
+      label: kind === "number" || kind === "percent" ? (words[0] ?? "") : "",
+      items:
+        kind === "compare"
+          ? numbers.slice(0, 4).map((x, j) => ({ icon: iconFor(x), label: words[j] ?? `#${j + 1}`, sub: "", number: x }))
+          : words.slice(0, 5).map((w) => ({ icon: iconFor(w), label: w, sub: "", number: "" })),
     };
   });
-  return { theme: "dark", source: "fallback", lines };
+  return { theme: "dark", source: "fallback", lines: layOut(lines) };
 }
 
 const NUMBER = /(?:[$₹€]\s?)?\d[\d,]*(?:\.\d+)?\s?(?:%|k|K|lakh|lakhs|crore|cr|L)?/;
