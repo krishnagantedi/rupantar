@@ -154,6 +154,34 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       setStage({ kind: "error", message: body.error ?? "The AI voice didn't work. Try again." });
       return;
     }
+    // Topic illustrations, drawn in parallel; a line keeps its normal layout if its picture fails
+    if (Array.isArray(body.illustrations) && body.illustrations.length) {
+      setStage({ kind: "working", label: "Drawing illustrations for this video", percent: 0 });
+      await Promise.all(
+        (body.illustrations as { index: number; visual: string }[]).map(async ({ index: li, visual }) => {
+          const line = body.lines?.[li];
+          if (!line?.scene) return;
+          try {
+            const r = await fetch(`/api/projects/${projectId}/illustration/`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ visual, topic: body.topic, palette: body.style?.palette?.name, style: body.style?.variants?.illusStyle ?? 0 }),
+              signal: AbortSignal.timeout(60_000),
+            });
+            if (!r.ok) throw new Error(String(r.status));
+            const blob = await r.blob();
+            line.scene.image = await new Promise<string>((resolve, reject) => {
+              const fr = new FileReader();
+              fr.onload = () => resolve(String(fr.result).split(",")[1] ?? "");
+              fr.onerror = reject;
+              fr.readAsDataURL(blob);
+            });
+          } catch {
+            line.scene.template = line.scene.alt || "statement";
+          }
+        }),
+      );
+    }
     try {
       await Clips.makeAi({
         audioBase64: body.audio,

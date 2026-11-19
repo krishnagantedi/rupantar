@@ -2,7 +2,7 @@ import type { LangId, WritingStyle } from "@/lib/prefs";
 import { voiceRules } from "./week.v1";
 import { ICONS } from "./director.v1";
 
-export const DIRECTOR_VERSION = "director.v3";
+export const DIRECTOR_VERSION = "director.v3.1";
 
 // What each line is about. The app picks the layout for each kind, so the model only describes content.
 export const KINDS = ["hook", "number", "percent", "compare", "trend", "list", "process", "hierarchy", "idea", "question", "cta"] as const;
@@ -28,10 +28,13 @@ Closing line: ${script.cta}
    "number": the figure exactly as said ("$9,000", "70%", "2 weeks"). "label": what the number is ("every month").
    "icon": one of ${ICONS.join(", ")}
    "items": for list, process, hierarchy, compare, trend: 2-6 of {"icon","label","sub","number"}. Give numbers for compare and trend.
+   "visual": a concrete picture that would illustrate this line, in English, max 14 words: specific objects, places or actions from THIS topic (coding video: laptop with code editor, terminal, bug; geography: map, mountains, river delta; cooking: pan, spices). Never text or logos.
    Make lines DIFFERENT kinds where the content allows; lists and numbers make the best visuals, so pull them out of the script.
 
+3. "topic": what the whole video is about, in English, 3-8 words (e.g. "learning Python for data jobs", "monsoon and Indian farming").
+
 Return ONLY JSON, no other text:
-{"lines":[{"say":"","pace":1.0,"pause":350,"kind":"","icon":"","kicker":"","main":"","sub":"","number":"","label":"","items":[{"icon":"","label":"","sub":"","number":""}]}]}
+{"topic":"","lines":[{"say":"","pace":1.0,"pause":350,"kind":"","icon":"","kicker":"","main":"","sub":"","number":"","label":"","visual":"","items":[{"icon":"","label":"","sub":"","number":""}]}]}
 
 LANGUAGE of "say" (most important): ${voiceRules(language, style)}`;
 }

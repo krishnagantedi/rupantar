@@ -245,7 +245,7 @@ export function pickStyle(preset?: string | null, type?: string | null, language
 /* ---------- per-video variants: chart, diagram and motion styles ---------- */
 
 // How many styles the app can draw for each kind of illustration or motion
-const VARIANT_COUNTS = { bars: 5, line: 4, donut: 4, org: 4, timeline: 4, hub: 3, transition: 5, camera: 4, ornament: 6, entry: 4, tempo: 3, ease: 3 } as const;
+const VARIANT_COUNTS = { bars: 5, line: 4, donut: 4, org: 4, timeline: 4, hub: 3, transition: 5, camera: 4, ornament: 6, entry: 4, tempo: 3, ease: 3, illus: 4, illusStyle: 6 } as const;
 type VariantKey = keyof typeof VARIANT_COUNTS;
 const recentVariants: Partial<Record<VariantKey, number[]>> = {};
 

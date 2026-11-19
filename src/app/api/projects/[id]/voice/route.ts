@@ -6,6 +6,25 @@ import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
 import { pickStyle } from "@/lib/styles";
 import { geminiAllowed } from "@/lib/server/spend";
+
+// Text-only layouts that read better with a picture; the app swaps a few of them for illustrations
+const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial"]);
+
+/** Up to three lines per video get a topic illustration: text-only lines, never side by side, never the closing line */
+function chooseIllustrations(lines: PlannedLine[]) {
+  const want = Math.min(3, Math.ceil(lines.length / 3));
+  const order = lines
+    .map((l, i) => ({ l, i }))
+    .filter(({ l, i }) => i < lines.length - 1 && TEXTY.has(l.scene.template) && l.visual.trim())
+    .sort((a, b) => (["hook", "idea", "question"].includes(b.l.kind) ? 1 : 0) - (["hook", "idea", "question"].includes(a.l.kind) ? 1 : 0));
+  const picked: number[] = [];
+  for (const { i } of order) {
+    if (picked.length >= want) break;
+    if (picked.some((p) => Math.abs(p - i) < 2)) continue;
+    picked.push(i);
+  }
+  return picked.sort((a, b) => a - b);
+}
 import { EXPRESSIVE, performLines, VOICES, type ExpressiveId, type VoiceId } from "@/lib/server/tts";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 import type { LangId, WritingStyle } from "@/lib/prefs";
@@ -61,12 +80,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           ? { gemini: EXPRESSIVE[voice as ExpressiveId] }
           : { stock: (voice === "xfemale" ? "female" : "male") as VoiceId }
         : { stock: voice as VoiceId };
+    const lookStyle = pickStyle(body.preset, body.type, language);
     const performed = await performLines(plan.lines, language, speaker).catch((e) => {
       if (!("gemini" in speaker)) throw e;
       // Gemini voice busy or failing: read it with the Sarvam voice of the same kind instead
       console.warn("expressive voice failed, using Sarvam", e);
       return performLines(plan.lines, language, { stock: (voice === "xfemale" ? "female" : "male") as VoiceId });
     });
+    // Topic illustrations: the app fetches each one from /illustration before rendering
+    const illustrations = (await geminiAllowed()) ? chooseIllustrations(plan.lines) : [];
+    for (const i of illustrations) {
+      plan.lines[i].scene.alt = plan.lines[i].scene.template;
+      plan.lines[i].scene.template = "illustration";
+    }
     output.voices = (output.voices ?? 0) + 1;
     await admin.from("generations").update({ output }).eq("id", gen.id);
     const chars = plan.lines.reduce((n, l) => n + l.say.length, 0);
@@ -75,7 +101,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       audio: performed.wav,
       format: "wav",
       theme: plan.theme,
-      style: pickStyle(body.preset, body.type, language),
+      style: lookStyle,
+      topic: plan.topic,
+      illustrations: illustrations.map((i) => ({ index: i, visual: plan.lines[i].visual })),
       durationMs: performed.durationMs,
       hook: short.hook,
       lines: plan.lines.map((l, i) => ({ say: l.say, ...performed.timings[i], scene: l.scene })),
@@ -90,6 +118,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
 const SceneSchema = z.object({
   template: z.string(),
+  alt: z.string().optional(), // layout to use if the illustration can't be drawn
   icon: z.string().optional().default(""),
   kicker: z.string().optional().default(""),
   main: z.string().optional().default(""),
@@ -126,6 +155,7 @@ const LineSchema = z.preprocess(
     sub: z.coerce.string().catch("").default(""),
     number: z.coerce.string().catch("").default(""),
     label: z.coerce.string().catch("").default(""),
+    visual: z.coerce.string().catch("").default(""),
     items: SceneSchema.shape.items,
   }),
 );
@@ -133,12 +163,13 @@ type DirectedLine = z.infer<typeof LineSchema>;
 // Bad lines are dropped rather than failing the whole plan
 const PlanSchema = z.object({
   theme: z.enum(["dark", "light"]).catch("dark"),
+  topic: z.coerce.string().catch("").default(""),
   lines: z
     .array(z.unknown())
     .transform((ls) => ls.map((l) => LineSchema.safeParse(l)).filter((r) => r.success).map((r) => r.data as DirectedLine))
     .refine((ls) => ls.length >= 2, "too few usable lines"),
 });
-type PlannedLine = { say: string; pace: number; pause: number; style: string; scene: z.infer<typeof SceneSchema> };
+type PlannedLine = { say: string; pace: number; pause: number; style: string; kind: string; visual: string; scene: z.infer<typeof SceneSchema> };
 
 // How each kind of line should sound (used by the expressive voices)
 const DELIVERY: Record<string, string> = {
@@ -154,7 +185,7 @@ const DELIVERY: Record<string, string> = {
   question: "curious, genuinely asking",
   cta: "warm and persuasive, a friendly push",
 };
-type Plan = { theme: "dark" | "light"; lines: PlannedLine[]; source: string };
+type Plan = { theme: "dark" | "light"; topic: string; lines: PlannedLine[]; source: string };
 
 async function direct(language: LangId, style: WritingStyle, short: { hook: string; body: string; cta: string }): Promise<Plan> {
   // Leave time for the voice: stop directing after 70 s and use the built-in plan
@@ -172,7 +203,7 @@ async function direct(language: LangId, style: WritingStyle, short: { hook: stri
       const said = plan.lines.reduce((n, l) => n + l.say.length, 0);
       const script = short.hook.length + short.body.length + short.cta.length;
       if (said < script * 0.5) throw new Error(`plan covers only ${said}/${script} characters`);
-      return { theme: "dark", lines: layOut(plan.lines), source: DIRECTOR_VERSION };
+      return { theme: "dark", topic: plan.topic || short.hook, lines: layOut(plan.lines), source: DIRECTOR_VERSION };
     } catch (e) {
       console.error(`director attempt ${attempt} failed`, e);
     }
@@ -242,6 +273,8 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
       pace: l.pace,
       pause: l.pause,
       style: DELIVERY[kind] ?? DELIVERY.idea,
+      kind,
+      visual: l.visual,
       scene: SceneSchema.parse({
         template: pick,
         icon: l.icon,
@@ -318,6 +351,7 @@ function fallbackPlan(short: { hook: string; body: string; cta: string }): Plan 
       main: kind === "cta" ? (/comment/i.test(say) ? "Comment *below*" : /save/i.test(say) ? "*Save* this" : "Follow for *more*") : words[0] ? `*${words[0]}*${words[1] && kind !== "number" ? ` ${words[1]}` : ""}` : "",
       sub: "",
       number: n,
+      visual: say,
       label: kind === "number" || kind === "percent" ? (words[0] ?? "") : "",
       items:
         kind === "compare"
@@ -325,7 +359,7 @@ function fallbackPlan(short: { hook: string; body: string; cta: string }): Plan 
           : words.slice(0, 5).map((w) => ({ icon: iconFor(w), label: w, sub: "", number: "" })),
     };
   });
-  return { theme: "dark", source: "fallback", lines: layOut(lines) };
+  return { theme: "dark", topic: short.hook, source: "fallback", lines: layOut(lines) };
 }
 
 const NUMBER = /(?:[$₹€]\s?)?\d[\d,]*(?:\.\d+)?\s?(?:%|k|K|lakh|lakhs|crore|cr|L)?/;

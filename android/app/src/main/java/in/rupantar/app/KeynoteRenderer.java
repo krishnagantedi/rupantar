@@ -60,6 +60,8 @@ final class KeynoteRenderer extends BitmapOverlay {
         int count;
         List<Item> items = new ArrayList<>();
         long startUs, endUs, sceneEndUs;
+        String alt = "";
+        Bitmap image;
     }
 
     static List<Line> parse(JSONArray arr) throws Exception {
@@ -73,6 +75,17 @@ final class KeynoteRenderer extends BitmapOverlay {
             l.startUs = o.optLong("startMs") * 1000;
             l.endUs = o.optLong("endMs") * 1000;
             l.template = s.optString("template", "quote");
+            l.alt = s.optString("alt", "statement");
+            String img = s.optString("image", "");
+            if (!img.isEmpty()) {
+                try {
+                    byte[] bytes = android.util.Base64.decode(img, android.util.Base64.DEFAULT);
+                    l.image = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                } catch (Throwable ignored) {
+                    l.image = null;
+                }
+            }
+            if ("illustration".equals(l.template) && l.image == null) l.template = "illustration".equals(l.alt) || l.alt.isEmpty() ? "statement" : l.alt;
             l.kicker = s.optString("kicker", "");
             l.main = s.optString("main", "");
             l.sub = s.optString("sub", "");
@@ -109,7 +122,7 @@ final class KeynoteRenderer extends BitmapOverlay {
     private boolean highlightBox;
     private float accentScale;
     // This video's picks: chart, diagram and motion styles (sent by the server so videos don't repeat)
-    private final int vBars, vLine, vDonut, vOrg, vTimeline, vHub, vTransition, vCamera, vOrnament, vEntry;
+    private final int vBars, vLine, vDonut, vOrg, vTimeline, vHub, vTransition, vCamera, vOrnament, vEntry, vIllus;
     private static float sTempo = 1f;
     private static int sEase = 0;
     private final int bg, surface, ink, soft, faint, card, cardEdge;
@@ -227,6 +240,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         vCamera = pickV(vj, "camera", 4, vr);
         vOrnament = pickV(vj, "ornament", 6, vr);
         vEntry = pickV(vj, "entry", 4, vr);
+        vIllus = pickV(vj, "illus", 4, vr);
         int tempo = pickV(vj, "tempo", 3, vr);
         sTempo = tempo == 0 ? 1f : tempo == 1 ? 0.75f : 1.25f;
         sEase = pickV(vj, "ease", 3, vr);
@@ -420,6 +434,7 @@ final class KeynoteRenderer extends BitmapOverlay {
             case "poster": poster(c, l, s); break;
             case "stack": stackWords(c, l, s); break;
             case "editorial": editorial(c, l, s); break;
+            case "illustration": illustration(c, l, s, t); break;
             default: quote(c, l, s);
         }
     }
@@ -2363,6 +2378,104 @@ final class KeynoteRenderer extends BitmapOverlay {
                     draw(cc, layout(mid0, 20, bold, 110, Layout.Alignment.ALIGN_CENTER, 3, 0, luminance(surface) < 0.5f ? ink : 0xFF15161A), cx - 55, cy - 24, k);
                 }
             }).draw(c);
+    }
+
+
+    /* ---------- topic illustrations (drawn by AI in the video's colours) ---------- */
+
+    private final Paint imgPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
+    private void picture(Canvas c, Bitmap b, RectF dst, float zoom, float a) {
+        imgPaint.setAlpha((int) (255 * clamp(a)));
+        float sw = b.getWidth() / zoom, sh = b.getHeight() / zoom;
+        android.graphics.Rect src = new android.graphics.Rect((int) ((b.getWidth() - sw) / 2), (int) ((b.getHeight() - sh) / 2), (int) ((b.getWidth() + sw) / 2), (int) ((b.getHeight() + sh) / 2));
+        c.drawBitmap(b, src, dst, imgPaint);
+    }
+
+    /** A line with its own illustration: card, circle, full-bleed or tilted print, chosen per video */
+    private void illustration(Canvas c, Line l, float s, float t) {
+        Bitmap b = l.image;
+        if (b == null) {
+            statement(c, l, s);
+            return;
+        }
+        float zoom = 1f + 0.08f * clamp(s / 4f);
+        Stack st = new Stack().tag(l.kicker, rise(s, 0), Layout.Alignment.ALIGN_CENTER);
+        switch (vIllus) {
+            case 1: { // circle with a turning dashed ring, gently bobbing
+                st.add(600, 10, (cc, top) -> {
+                    float k = easeBack(clamp(s / 0.5f));
+                    float cx = W / 2f, cy = top + 300 + 8 * (float) Math.sin(t * 1.6), rad = 260 * Math.max(0, k);
+                    stroke.setStrokeWidth(4);
+                    stroke.setColor(GREEN);
+                    stroke.setPathEffect(new android.graphics.DashPathEffect(new float[]{24, 18}, t * 40));
+                    cc.drawCircle(cx, cy, rad + 22, stroke);
+                    stroke.setPathEffect(null);
+                    int save = cc.save();
+                    Path clip = new Path();
+                    clip.addCircle(cx, cy, Math.max(1, rad), Path.Direction.CW);
+                    cc.clipPath(clip);
+                    r.set(cx - 270, cy - 270, cx + 270, cy + 270);
+                    picture(cc, b, r, zoom, clamp(k));
+                    cc.restoreToCount(save);
+                });
+                break;
+            }
+            case 2: { // full width, fading into the background at the bottom
+                st.add(W - 40, 0, (cc, top) -> {
+                    float k = ease(clamp(s / 0.6f));
+                    r.set(20, top, W - 20, top + W - 40);
+                    int save = cc.save();
+                    cc.clipRect(20, top, W - 20, top + (W - 40) * k);
+                    picture(cc, b, r, zoom, 1);
+                    cc.restoreToCount(save);
+                    p.setShader(new LinearGradient(0, top + (W - 40) * 0.6f, 0, top + W - 40, bg & 0x00FFFFFF, bg, Shader.TileMode.CLAMP));
+                    cc.drawRect(0, top + (W - 40) * 0.6f, W, top + W - 38, p);
+                    p.setShader(null);
+                });
+                break;
+            }
+            case 3: { // a tilted print dropping in
+                st.add(640, 10, (cc, top) -> {
+                    float k = easeBack(clamp(s / 0.55f));
+                    if (k <= 0) return;
+                    float cx = W / 2f, cy = top + 300 - (1 - clamp(k)) * 200;
+                    int save = cc.save();
+                    cc.rotate(-4 + 2 * (float) Math.sin(t * 0.8), cx, cy);
+                    p.setShadowLayer(30, 0, 16, 0x55000000);
+                    p.setColor(surface);
+                    r.set(cx - 270, cy - 270, cx + 270, cy + 330);
+                    cc.drawRoundRect(r, 14, 14, p);
+                    p.clearShadowLayer();
+                    r.set(cx - 248, cy - 248, cx + 248, cy + 248);
+                    picture(cc, b, r, zoom, clamp(k));
+                    cc.restoreToCount(save);
+                });
+                break;
+            }
+            default: { // rounded card revealed top to bottom, slow push-in
+                st.add(580, 10, (cc, top) -> {
+                    float k = ease(clamp(s / 0.55f));
+                    float x0 = (W - 560) / 2f;
+                    r.set(x0, top, x0 + 560, top + 560);
+                    p.setShadowLayer(34, 0, 18, withAlpha(0x55000000, k));
+                    p.setColor(withAlpha(surface, k));
+                    cc.drawRoundRect(r, 40, 40, p);
+                    p.clearShadowLayer();
+                    int save = cc.save();
+                    Path clip = new Path();
+                    RectF reveal = new RectF(x0, top, x0 + 560, top + 560 * k);
+                    clip.addRoundRect(reveal, 40, 40, Path.Direction.CW);
+                    cc.clipPath(clip);
+                    r.set(x0, top, x0 + 560, top + 560);
+                    picture(cc, b, r, zoom, 1);
+                    cc.restoreToCount(save);
+                });
+            }
+        }
+        st.text(l.main.isEmpty() ? l.say : l.main, 64, black, ink, Layout.Alignment.ALIGN_CENTER, 2, rise(s, 0.25f), 36)
+            .text(l.sub, 34, medium, soft, Layout.Alignment.ALIGN_CENTER, 2, rise(s, 0.4f), 14)
+            .draw(c);
     }
 
     /* ---------- background ornaments, one per video ---------- */
