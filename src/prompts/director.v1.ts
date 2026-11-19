@@ -1,7 +1,7 @@
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { voiceRules } from "./week.v1";
 
-export const DIRECTOR_VERSION = "director.v1.1";
+export const DIRECTOR_VERSION = "director.v1.2";
 
 // The animated scene types the phone can draw. Keep in sync with KeynoteRenderer.java.
 export const TEMPLATES = {
@@ -47,12 +47,14 @@ STEP 2. For EACH line pick ONE scene template and fill its fields. On-screen tex
 In "main" (and sometimes "sub" or an item label), wrap the ONE most important word in *stars*, e.g. "the *real* business", "*retention* wins". It is drawn in an elegant italic serif in an accent colour. One starred word per field, never the whole field.
 Templates:
 ${templates}
+Every scene has an "icon" that pictures the line (it is drawn large for statement and quote scenes); for statement and quote also give 2-3 related items {icon} to orbit around it.
+Prefer data and diagram templates (big_number, gauge, steps, checklist, rules, journey, calendar, bucket, dots, bars, tiles) whenever the line has numbers, lists, steps or comparisons; use statement or quote at most twice per video.
 Icons (use only these names): ${ICONS.join(", ")}
 
 Also pick "theme": "dark" (black, white type, green glow) or "light" (warm off-white, near-black type). Pick what suits the topic.
 
 Return ONLY JSON:
-{"theme":"dark","lines":[{"say":"<spoken line>","pace":1.0,"pause":350,"scene":{"template":"<name>","kicker":"","main":"","sub":"","number":"","label":"","value":0.5,"good":true,"count":0,"notify":"","items":[{"icon":"<icon>","label":"","number":""}]}}]}
+{"theme":"dark","lines":[{"say":"<spoken line>","pace":1.0,"pause":350,"scene":{"template":"<name>","icon":"<icon>","kicker":"","main":"","sub":"","number":"","label":"","value":0.5,"good":true,"count":0,"notify":"","items":[{"icon":"<icon>","label":"","number":""}]}}]}
 Leave fields a template doesn't use empty.
 
 LANGUAGE of "say" (most important): ${voiceRules(language, style)}`;

@@ -2,10 +2,29 @@ import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
 type Caption = { text: string; startMs: number; endMs: number };
 
+export type VideoJob = {
+  id: string;
+  kind: "clip" | "ai";
+  title: string;
+  projectId: string;
+  projectTitle: string;
+  shortIndex: number;
+  stage: "queued" | "framing" | "rendering" | "ready" | "failed";
+  percent: number;
+  path?: string;
+  thumb?: string;
+  error?: string;
+  createdAt: number;
+  durationMs?: number;
+  savedToGallery?: boolean;
+};
+
+type JobInfo = { projectId: string; projectTitle: string; shortIndex: number; title: string };
+
 export interface ClipsPlugin {
   pickVideo(o?: { allowAudio?: boolean }): Promise<{ uri: string; durationMs: number; name: string; size: number; mimeType?: string; hasVideo: boolean }>;
   check(o: { uri: string }): Promise<{ ok: boolean; durationMs?: number }>;
-  make(o: {
+  make(o: JobInfo & {
     uri: string;
     startMs: number;
     endMs: number;
@@ -13,12 +32,16 @@ export interface ClipsPlugin {
     captions?: Caption[];
     chunks?: string[];
     audioBase64?: string;
-  }): Promise<{ path: string; durationMs: number; savedToGallery: boolean; shots?: number; fullFrameShots?: number }>;
-  makeAi(o: { audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; lines: unknown[] }): Promise<{ path: string; durationMs: number; savedToGallery: boolean }>;
+  }): Promise<VideoJob>;
+  makeAi(o: JobInfo & { audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; lines: unknown[] }): Promise<VideoJob>;
+  listJobs(): Promise<{ jobs: VideoJob[] }>;
+  deleteJob(o: { id: string }): Promise<void>;
+  play(o: { path: string }): Promise<void>;
   lastCrash(): Promise<{ report?: string }>;
   cancel(): Promise<void>;
   share(o: { path: string; text?: string }): Promise<void>;
   addListener(event: "progress", fn: (p: { percent: number; stage?: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "jobs", fn: (p: { jobs: VideoJob[] }) => void): Promise<PluginListenerHandle>;
 }
 
 export const Clips = registerPlugin<ClipsPlugin>("Clips");

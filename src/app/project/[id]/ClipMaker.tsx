@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
-import { IconCheck, IconPlay, IconUpload, IconWave } from "@/components/icons";
+import { IconCheck, IconPlay, IconWave } from "@/components/icons";
 import type { Segment } from "@/lib/data";
 import type { ShortScript } from "@/lib/mock";
 import { isApp } from "@/lib/native";
@@ -13,15 +13,16 @@ type Stage =
   | { kind: "length" }
   | { kind: "need-video"; seconds: number }
   | { kind: "working"; label: string; percent: number }
-  | { kind: "done"; path: string; savedToGallery: boolean; ai: boolean }
+  | { kind: "queued"; ai: boolean }
   | { kind: "error"; message: string };
 
 type Voice = "male" | "female" | "mine";
 const noop = () => () => {};
 
 /** Make clip (cut from the creator's video) or AI video (AI voice over the clip), made on the phone */
-export function ClipMaker({ projectId, index, short, segments, durationMin }: {
+export function ClipMaker({ projectId, projectTitle, index, short, segments, durationMin }: {
   projectId: string;
+  projectTitle: string;
   index: number;
   short: ShortScript;
   segments?: Segment[];
@@ -85,31 +86,26 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
       if (!pick) setStage({ kind: "need-video", seconds });
       return;
     }
-    setStage({ kind: "working", label: "Finding the best framing", percent: 0 });
-    const listener = await Clips.addListener("progress", ({ percent, stage }) =>
-      setStage((s) =>
-        s.kind === "working" ? { ...s, percent, label: stage === "framing" ? "Finding the best framing" : "Cutting your clip" } : s,
-      ),
-    );
+    const startSec = first.start;
+    const endSec = startSec + seconds;
+    // Transcript lines inside the clip, trimmed to its end
+    const lines = segments!
+      .filter((x) => x.end > startSec && x.start < endSec)
+      .map((x) => ({ ...x, end: Math.min(x.end, endSec) }));
     try {
-      const startSec = first.start;
-      const endSec = startSec + seconds;
-      // Transcript lines inside the clip, trimmed to its end
-      const lines = segments!
-        .filter((x) => x.end > startSec && x.start < endSec)
-        .map((x) => ({ ...x, end: Math.min(x.end, endSec) }));
-      const result = await Clips.make({
+      await Clips.make({
         uri,
         startMs: Math.round(startSec * 1000),
         endMs: Math.round(endSec * 1000),
         title: short.hook,
+        projectId,
+        projectTitle,
+        shortIndex: index,
         captions: captionsFor(lines, startSec).filter((c) => c.startMs < seconds * 1000),
       });
-      setStage({ kind: "done", path: result.path, savedToGallery: result.savedToGallery, ai: false });
+      setStage({ kind: "queued", ai: false });
     } catch (e) {
-      setStage({ kind: "error", message: (e as Error).message || "The clip couldn't be made." });
-    } finally {
-      listener.remove();
+      setStage({ kind: "error", message: (e as Error).message || "The clip couldn't be started." });
     }
   }
 
@@ -131,23 +127,23 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
       setStage({ kind: "error", message: body.error ?? "The AI voice didn't work. Try again." });
       return;
     }
-    setStage({ kind: "working", label: "Animating your video", percent: 0 });
-    const listener = await Clips.addListener("progress", ({ percent }) =>
-      setStage((s) => (s.kind === "working" ? { ...s, percent } : s)),
-    );
     try {
-      const result = await Clips.makeAi({ audioBase64: body.audio, format: body.format, durationMs: body.durationMs, hook: body.hook, theme: body.theme, lines: body.lines });
-      setStage({ kind: "done", path: result.path, savedToGallery: result.savedToGallery, ai: true });
+      await Clips.makeAi({
+        audioBase64: body.audio,
+        format: body.format,
+        durationMs: body.durationMs,
+        hook: body.hook,
+        theme: body.theme,
+        lines: body.lines,
+        title: short.hook,
+        projectId,
+        projectTitle,
+        shortIndex: index,
+      });
+      setStage({ kind: "queued", ai: true });
     } catch (e) {
-      setStage({ kind: "error", message: (e as Error).message || "The AI video couldn't be made." });
-    } finally {
-      listener.remove();
+      setStage({ kind: "error", message: (e as Error).message || "The AI video couldn't be started." });
     }
-  }
-
-  async function share(path: string) {
-    const { Clips } = await import("@/lib/native/clips");
-    await Clips.share({ path, text: short.caption }).catch(() => {});
   }
 
   return (
@@ -214,15 +210,15 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
         </div>
       )}
 
-      {stage.kind === "done" && (
+      {stage.kind === "queued" && (
         <div>
           <p className="flex items-center gap-1.5 text-[13px] font-semibold text-teal-deep">
-            <IconCheck size={16} /> {stage.ai ? "AI video ready" : "Clip ready"}
-            {stage.savedToGallery ? ", saved to Gallery › Movies › Rupantar" : ""}
+            <IconCheck size={16} /> {stage.ai ? "AI video" : "Clip"} added to your Videos
           </p>
+          <p className="mt-0.5 text-[12px] text-ink-soft">It&rsquo;s being made in the background. Track it, play it and share it from Videos.</p>
           <div className="mt-2 flex gap-2">
-            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => share(stage.path)}>
-              <IconUpload size={16} /> Share
+            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => router.push("/videos/")}>
+              <IconPlay size={16} /> Open Videos
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "idle" })}>Make another</button>
           </div>

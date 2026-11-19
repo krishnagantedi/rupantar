@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconChart, IconHome, IconPlus, IconSliders, IconUser } from "@/components/icons";
+import { IconHome, IconPlay, IconPlus, IconSliders, IconUser } from "@/components/icons";
 
 const TABS = [
   { href: "/home/", label: "Home", Icon: IconHome },
   { href: "/projects/", label: "Projects", Icon: IconSliders },
-  { href: "/usage/", label: "Usage", Icon: IconChart },
+  { href: "/videos/", label: "Videos", Icon: IconPlay },
   { href: "/profile/", label: "Profile", Icon: IconUser },
 ];
 

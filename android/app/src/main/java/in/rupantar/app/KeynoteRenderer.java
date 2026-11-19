@@ -54,7 +54,7 @@ final class KeynoteRenderer extends BitmapOverlay {
     }
 
     static final class Line {
-        String say, template, kicker, main, sub, number, label, notify;
+        String say, template, kicker, main, sub, number, label, notify, icon;
         float value;
         boolean good;
         int count;
@@ -79,6 +79,7 @@ final class KeynoteRenderer extends BitmapOverlay {
             l.number = s.optString("number", "");
             l.label = s.optString("label", "");
             l.notify = s.optString("notify", "");
+            l.icon = s.optString("icon", "");
             l.value = (float) Math.max(0, Math.min(1, s.optDouble("value", 0.5)));
             l.good = s.optBoolean("good", true);
             l.count = s.optInt("count", 0);
@@ -267,7 +268,8 @@ final class KeynoteRenderer extends BitmapOverlay {
         /** A wrapped text block; *stars* mark words to highlight */
         Stack text(String s, float size, Typeface tf, int color, Layout.Alignment align, int maxLines, float a, float gap) {
             if (s == null || s.trim().isEmpty()) return this;
-            StaticLayout lay = layout(rich(s, size), size, tf, W - 2 * M, align, maxLines, size > 70 ? -0.04f : -0.015f, color);
+            float fitted = size > 60 ? fitBlock(s, tf, size, maxLines) : size;
+            StaticLayout lay = layout(rich(s, fitted), fitted, tf, W - 2 * M, align, maxLines, fitted > 70 ? -0.04f : -0.015f, color);
             return add(lay.getHeight(), gap, (c, y) -> KeynoteRenderer.this.draw(c, lay, M, y + (1 - a) * 28, a));
         }
 
@@ -356,18 +358,68 @@ final class KeynoteRenderer extends BitmapOverlay {
 
     private void statement(Canvas c, Line l, float s) {
         String main = l.main.isEmpty() ? l.say : l.main;
-        Stack st = new Stack().tag(l.kicker, rise(s, 0), Layout.Alignment.ALIGN_NORMAL);
-        StaticLayout lay = layout(rich(main, 150), fit(main.replace("*", ""), black, 150, W - 2 * M), black, W - 2 * M, Layout.Alignment.ALIGN_NORMAL, 3, -0.045f, ink);
-        float a = rise(s, 0.1f);
-        st.add(lay.getHeight(), 28, (cc, y) -> {
+        Stack st = new Stack().add(400, 0, (cc, y) -> orbit(cc, l, s, y, 400));
+        st.tag(l.kicker, rise(s, 0.1f), Layout.Alignment.ALIGN_NORMAL);
+        float size = fitBlock(main, black, 112, 2);
+        StaticLayout lay = layout(rich(main, size), size, black, W - 2 * M, Layout.Alignment.ALIGN_NORMAL, 2, -0.045f, ink);
+        float a = rise(s, 0.2f);
+        st.add(lay.getHeight(), 30, (cc, y) -> {
             draw(cc, lay, M, y + (1 - a) * 36, a);
             p.setColor(accent);
             float w = Math.min(W - 2 * M, lay.getLineWidth(lay.getLineCount() - 1));
-            r.set(M, y + lay.getHeight() + 10, M + w * ease(clamp((s - 0.3f) / 0.45f)), y + lay.getHeight() + 18);
+            r.set(M, y + lay.getHeight() + 10, M + w * ease(clamp((s - 0.4f) / 0.45f)), y + lay.getHeight() + 18);
             cc.drawRoundRect(r, 4, 4, p);
         });
-        st.text(l.sub, 46, bold, soft, Layout.Alignment.ALIGN_NORMAL, 3, rise(s, 0.35f), 50).draw(c);
+        st.text(l.sub, 44, bold, soft, Layout.Alignment.ALIGN_NORMAL, 3, rise(s, 0.45f), 46).draw(c);
     }
+
+    /**
+     * Illustration for word-led scenes: a glowing icon tile at the centre, two rings turning
+     * around it, and small related icons travelling on the rings.
+     */
+    private void orbit(Canvas c, Line l, float s, float top, float h) {
+        float cx = W / 2f, cy = top + h / 2f;
+        float a = rise(s, 0);
+        float t = s;
+        glow(c, cx, cy, 260, dark ? 0x5522C55E : 0x3316765A);
+        // Rings
+        stroke.setStrokeWidth(2);
+        stroke.setPathEffect(new android.graphics.DashPathEffect(new float[]{6, 10}, t * 20));
+        stroke.setColor(withAlpha(dark ? 0x55FFFFFF : 0x440C1310, a));
+        c.drawCircle(cx, cy, 150 * (0.8f + 0.2f * a), stroke);
+        stroke.setPathEffect(null);
+        stroke.setColor(withAlpha(dark ? 0x26FFFFFF : 0x1F0C1310, a));
+        c.drawCircle(cx, cy, 215 * (0.8f + 0.2f * a), stroke);
+        // Satellites: the scene's item icons, or icons picked from the main icon
+        String[] sats = new String[3];
+        for (int i = 0; i < 3; i++) sats[i] = i < l.items.size() ? l.items.get(i).icon : SAT[(Math.abs((l.icon + l.main).hashCode()) + i) % SAT.length];
+        for (int i = 0; i < 3; i++) {
+            float k = rise(s, 0.25f + i * 0.12f);
+            double ang = t * (i % 2 == 0 ? 0.45 : -0.35) + i * 2.1;
+            float rad = i == 1 ? 215 : 150;
+            float x = cx + (float) Math.cos(ang) * rad, y = cy + (float) Math.sin(ang) * rad * 0.92f;
+            p.setShadowLayer(12, 0, 6, withAlpha(0x55000000, k));
+            p.setColor(withAlpha(dark ? 0xFF15201C : 0xFFFFFFFF, k));
+            c.drawCircle(x, y, 38, p);
+            p.clearShadowLayer();
+            icon(c, sats[i], x - 20, y - 20, 40, withAlpha(i == 1 ? accent2 : accent, k));
+        }
+        // Sparks drifting up
+        p.setColor(withAlpha(dark ? 0x99B6F36B : 0x8816765A, a));
+        for (int i = 0; i < 8; i++) {
+            float ph = (t * 0.25f + i * 0.13f) % 1f;
+            c.drawCircle(cx - 200 + i * 57, cy + 150 - ph * 300, 3 * (1 - ph) + 1, p);
+        }
+        // Centre tile pops in
+        float k = easeBack(clamp((s - 0.05f) / 0.4f));
+        float size = 150 * k;
+        if (size > 1) {
+            float bob = 6 * (float) Math.sin(t * 2);
+            tileColored(c, cx - size / 2, cy - size / 2 + bob, size, l.icon.isEmpty() ? "sparkle" : l.icon, clamp(k), 0xFF46C994, 0xFF11684F);
+        }
+    }
+
+    private static final String[] SAT = {"sparkle", "chart", "bulb", "target", "rocket", "users", "star", "heart"};
 
     private void quote(Canvas c, Line l, float s) {
         String main = l.main.isEmpty() ? l.say : l.main;
@@ -375,7 +427,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         String plain = main;
         int words = plain.split("\\s+").length;
         int shown = Math.min(words, 1 + (int) (s / 0.12f));
-        CharSequence styled = rich(main, 88);
+        CharSequence styled = rich(main, 80);
         SpannableStringBuilder sb = new SpannableStringBuilder(styled);
         int count = 0;
         for (int i = 0; i < sb.length(); i++) {
@@ -385,9 +437,10 @@ final class KeynoteRenderer extends BitmapOverlay {
                 break;
             }
         }
-        float size = plain.length() > 42 ? 70 : 88;
-        StaticLayout lay = layout(sb, size, black, W - 2 * M, Layout.Alignment.ALIGN_CENTER, 6, -0.035f, ink);
-        new Stack().tag(l.kicker, rise(s, 0), Layout.Alignment.ALIGN_CENTER)
+        float size = fitBlock(plain, black, plain.length() > 42 ? 64 : 80, 4);
+        StaticLayout lay = layout(sb, size, black, W - 2 * M, Layout.Alignment.ALIGN_CENTER, 4, -0.035f, ink);
+        new Stack().add(330, 0, (cc, y) -> orbit(cc, l, s, y, 330))
+            .tag(l.kicker, rise(s, 0.1f), Layout.Alignment.ALIGN_CENTER)
             .add(lay.getHeight(), 30, (cc, y) -> draw(cc, lay, M, y, 1))
             .text(l.sub, 40, medium, soft, Layout.Alignment.ALIGN_CENTER, 2, rise(s, 0.5f), 36)
             .draw(c);
@@ -924,6 +977,25 @@ final class KeynoteRenderer extends BitmapOverlay {
         tp.setLetterSpacing(-0.045f);
         float w = tp.measureText(s == null ? "" : s.replace("*", ""));
         return w > maxW ? Math.max(40, size * maxW / w) : size;
+    }
+
+    /** Largest size (up to max) at which no word is split and the text fits in maxLines */
+    private float fitBlock(String s, Typeface tf, float max, int maxLines) {
+        String plain = s == null ? "" : s.replace("*", "");
+        float size = max;
+        while (size > 34) {
+            tp.setTypeface(tf);
+            tp.setTextSize(size);
+            tp.setLetterSpacing(size > 70 ? -0.04f : -0.015f);
+            float widest = 0;
+            for (String w : plain.split("\\s+")) widest = Math.max(widest, tp.measureText(w) * 1.12f);
+            if (widest <= W - 2 * M) {
+                StaticLayout l = StaticLayout.Builder.obtain(plain, 0, plain.length(), new TextPaint(tp), (int) (W - 2 * M)).build();
+                if (l.getLineCount() <= maxLines) return size;
+            }
+            size -= 6;
+        }
+        return size;
     }
 
     private float measure(String s, Typeface tf, float size) {

@@ -98,7 +98,7 @@ public class ClipsPlugin extends Plugin {
             call.reject("That file can't be read. Choose a video or audio file.");
             return;
         }
-        call.resolve(ret);
+        job.done(ret);
     }
 
     /** Checks a saved video is still readable (it may have been deleted or moved). */
@@ -164,36 +164,34 @@ public class ClipsPlugin extends Plugin {
             call.reject("Missing video or times.");
             return;
         }
-        if (transformer != null || analysing) {
-            call.reject("Another clip is still being made.");
-            return;
-        }
-        analysing = true;
-        Uri uri = Uri.parse(uriString);
-        // AI framing runs off the main thread; the encoder then runs on the main thread
-        new Thread(() -> {
-            float aspect = SmartFrame.aspect(getContext(), uri);
-            List<SmartFrame.Shot> shots = SmartFrame.analyse(getContext(), uri, startMs, endMs, aspect, pct -> {
-                JSObject p = new JSObject();
-                p.put("percent", pct);
-                p.put("stage", "framing");
-                notifyListeners("progress", p);
-            });
-            handler.post(() -> {
-                analysing = false;
-                makeOnMain(call, uri, startMs, endMs, aspect, shots);
-            });
-        }).start();
+        Args args = new Args(call.getData());
+        Job job = newJob("clip", call);
+        call.resolve(job.toJs());
+        enqueue(job, () -> {
+            Uri uri = Uri.parse(uriString);
+            job.stage = "framing";
+            // AI framing runs off the main thread; the encoder then runs on the main thread
+            new Thread(() -> {
+                float aspect = SmartFrame.aspect(getContext(), uri);
+                List<SmartFrame.Shot> shots = SmartFrame.analyse(getContext(), uri, startMs, endMs, aspect, pct -> {
+                    job.percent = pct;
+                    publishJobs(false);
+                });
+                handler.post(() -> {
+                    job.stage = "rendering";
+                    job.percent = 0;
+                    makeOnMain(job, args, uri, startMs, endMs, aspect, shots);
+                });
+            }).start();
+        });
     }
 
-    private volatile boolean analysing = false;
-
-    private void makeOnMain(PluginCall call, Uri uri, long startMs, long endMs, float aspect, List<SmartFrame.Shot> shots) {
+    private void makeOnMain(Job job, Args call, Uri uri, long startMs, long endMs, float aspect, List<SmartFrame.Shot> shots) {
         try {
             File dir = new File(getContext().getCacheDir(), "clips");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
-            File out = new File(dir, "rupantar-" + System.currentTimeMillis() + ".mp4");
+            File out = new File(videosDir(), "rupantar-" + System.currentTimeMillis() + ".mp4");
             List<Caption> captions = timed(call.getArray("captions"));
             String title = call.getString("title", "");
             // Share of the source width a 9:16 crop shows
@@ -258,13 +256,13 @@ public class ClipsPlugin extends Plugin {
                         for (SmartFrame.Shot s : shots) if (s.fit) fits++;
                         ret.put("shots", shots.size());
                         ret.put("fullFrameShots", fits);
-                        call.resolve(ret);
+                        job.done(ret);
                     }
 
                     @Override
                     public void onError(Composition c, ExportResult r, ExportException e) {
                         finish();
-                        call.reject("The clip couldn't be made: " + e.getMessage());
+                        job.fail("The clip couldn't be made: " + e.getMessage());
                     }
                 })
                 .build();
@@ -272,7 +270,7 @@ public class ClipsPlugin extends Plugin {
             reportProgress();
         } catch (Throwable e) {
             finish();
-            call.reject("The clip couldn't be made: " + e.getMessage());
+            job.fail("The clip couldn't be made: " + e.getMessage());
         }
     }
 
@@ -336,20 +334,26 @@ public class ClipsPlugin extends Plugin {
      */
     @PluginMethod
     public void makeAi(PluginCall call) {
-        handler.post(() -> makeAiOnMain(call));
-    }
-
-    private void makeAiOnMain(PluginCall call) {
-        if (transformer != null) {
-            call.reject("Another clip is still being made.");
+        if (call.getString("audioBase64") == null || call.getArray("lines") == null) {
+            call.reject("Missing voice or script.");
             return;
         }
+        Args args = new Args(call.getData());
+        Job job = newJob("ai", call);
+        call.resolve(job.toJs());
+        enqueue(job, () -> {
+            job.stage = "rendering";
+            makeAiOnMain(job, args);
+        });
+    }
+
+    private void makeAiOnMain(Job job, Args call) {
         String audioBase64 = call.getString("audioBase64");
         String hook = call.getString("hook", "Rupantar");
         String format = call.getString("format", "mp3");
         JSArray linesJs = call.getArray("lines");
         if (audioBase64 == null || linesJs == null || linesJs.length() == 0) {
-            call.reject("Missing voice or script.");
+            job.fail("Missing voice or script.");
             return;
         }
         File voice = null;
@@ -359,7 +363,7 @@ public class ClipsPlugin extends Plugin {
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             long stamp = System.currentTimeMillis();
-            File out = new File(dir, "rupantar-ai-" + stamp + ".mp4");
+            File out = new File(videosDir(), "rupantar-ai-" + stamp + ".mp4");
             voice = new File(dir, "voice-" + stamp + ("wav".equals(format) ? ".wav" : ".mp3"));
             try (OutputStream os = new FileOutputStream(voice)) {
                 os.write(Base64.decode(audioBase64, Base64.DEFAULT));
@@ -408,14 +412,14 @@ public class ClipsPlugin extends Plugin {
                         ret.put("path", out.getAbsolutePath());
                         ret.put("durationMs", r.durationMs);
                         ret.put("savedToGallery", saveToGallery(out, hook));
-                        call.resolve(ret);
+                        job.done(ret);
                     }
 
                     @Override
                     public void onError(Composition c, ExportResult r, ExportException e) {
                         finish();
                         delete(voiceFile, baseFile);
-                        call.reject("The AI video couldn't be made: " + e.getMessage());
+                        job.fail("The AI video couldn't be made: " + e.getMessage());
                     }
                 })
                 .build();
@@ -424,13 +428,18 @@ public class ClipsPlugin extends Plugin {
         } catch (Throwable e) {
             finish();
             delete(voice, blank);
-            call.reject("The AI video couldn't be made: " + e.getMessage());
+            job.fail("The AI video couldn't be made: " + e.getMessage());
         }
     }
 
     private static void delete(File... files) {
         for (File f : files) if (f != null) //noinspection ResultOfMethodCallIgnored
             f.delete();
+    }
+
+    private static Long number(Args a, String key) {
+        Object v = a.d.opt(key);
+        return v instanceof Number ? ((Number) v).longValue() : null;
     }
 
     /** Reads a number from JS whether it arrives as an int, a long or a double (0 arrives as an int) */
@@ -444,8 +453,266 @@ public class ClipsPlugin extends Plugin {
         handler.post(() -> {
             if (transformer != null) transformer.cancel();
             finish();
+            if (current != null) current.fail("Cancelled");
             call.resolve();
         });
+    }
+
+    /* ---------- the Videos list: a queue of clips and AI videos, kept on the phone ---------- */
+
+    /** Plugin arguments kept after the call has been answered */
+    static final class Args {
+        final JSObject d;
+        Args(JSObject d) { this.d = d; }
+        String getString(String k) { return d.has(k) && !d.isNull(k) ? d.optString(k) : null; }
+        String getString(String k, String def) { String v = getString(k); return v == null ? def : v; }
+        JSArray getArray(String k) {
+            try {
+                org.json.JSONArray a = d.optJSONArray(k);
+                return a == null ? null : new JSArray(a.toString());
+            } catch (Exception e) {
+                return null;
+            }
+        }
+    }
+
+    final class Job {
+        String id, kind, title, projectId, projectTitle, stage = "queued", path, thumb, error;
+        int shortIndex, percent;
+        long createdAt, durationMs;
+        boolean savedToGallery;
+
+        void done(JSObject r) {
+            stage = "ready";
+            percent = 100;
+            path = r.optString("path");
+            durationMs = r.optLong("durationMs");
+            savedToGallery = r.optBoolean("savedToGallery");
+            thumb = thumbnail(path);
+            end();
+        }
+
+        void fail(String message) {
+            stage = "failed";
+            error = message;
+            end();
+        }
+
+        private void end() {
+            if (current == this) {
+                current = null;
+                busy = false;
+            }
+            publishJobs(true);
+            pump();
+        }
+
+        JSObject toJs() {
+            JSObject o = new JSObject();
+            o.put("id", id);
+            o.put("kind", kind);
+            o.put("title", title);
+            o.put("projectId", projectId);
+            o.put("projectTitle", projectTitle);
+            o.put("shortIndex", shortIndex);
+            o.put("stage", stage);
+            o.put("percent", percent);
+            o.put("path", path);
+            o.put("thumb", thumb);
+            o.put("error", error);
+            o.put("createdAt", createdAt);
+            o.put("durationMs", durationMs);
+            o.put("savedToGallery", savedToGallery);
+            return o;
+        }
+    }
+
+    private final List<Job> jobs = new ArrayList<>();
+    private final java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
+    private Job current;
+    private boolean busy;
+    private long lastPublish;
+
+    @Override
+    public void load() {
+        loadJobs();
+    }
+
+    private Job newJob(String kind, PluginCall call) {
+        Job j = new Job();
+        j.id = java.util.UUID.randomUUID().toString();
+        j.kind = kind;
+        j.title = call.getString("title", call.getString("hook", "Video"));
+        j.projectId = call.getString("projectId", "");
+        j.projectTitle = call.getString("projectTitle", "");
+        Long idx = number(call, "shortIndex");
+        j.shortIndex = idx == null ? 0 : idx.intValue();
+        j.createdAt = System.currentTimeMillis();
+        synchronized (jobs) {
+            jobs.add(0, j);
+            while (jobs.size() > 60) {
+                Job old = jobs.remove(jobs.size() - 1);
+                if (old.path != null) //noinspection ResultOfMethodCallIgnored
+                    new File(old.path).delete();
+            }
+        }
+        publishJobs(true);
+        return j;
+    }
+
+    private void enqueue(Job job, Runnable work) {
+        handler.post(() -> {
+            queue.add(() -> {
+                current = job;
+                try {
+                    work.run();
+                } catch (Throwable e) {
+                    job.fail("Couldn't start: " + e.getMessage());
+                }
+            });
+            pump();
+        });
+    }
+
+    private void pump() {
+        handler.post(() -> {
+            if (busy || queue.isEmpty()) return;
+            busy = true;
+            queue.poll().run();
+        });
+    }
+
+    private File videosDir() {
+        File d = new File(getContext().getFilesDir(), "videos");
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
+        return d;
+    }
+
+    private String thumbnail(String path) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(path);
+            Bitmap b = r.getFrameAtTime(1_200_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (b == null) return null;
+            Bitmap small = Bitmap.createScaledBitmap(b, 180, Math.round(180f * b.getHeight() / b.getWidth()), true);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            small.compress(Bitmap.CompressFormat.JPEG, 72, bos);
+            return "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+        }
+    }
+
+    /** Sends the list to the page (progress at most 4 times a second) and saves it */
+    private void publishJobs(boolean save) {
+        long now = System.currentTimeMillis();
+        if (!save && now - lastPublish < 250) return;
+        lastPublish = now;
+        JSObject o = new JSObject();
+        o.put("jobs", jobsJs());
+        notifyListeners("jobs", o);
+        if (save) saveJobs();
+    }
+
+    private JSArray jobsJs() {
+        JSArray a = new JSArray();
+        synchronized (jobs) {
+            for (Job j : jobs) a.put(j.toJs());
+        }
+        return a;
+    }
+
+    private void saveJobs() {
+        try (OutputStream os = new FileOutputStream(new File(getContext().getFilesDir(), "jobs.json"))) {
+            os.write(jobsJs().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) { }
+    }
+
+    private void loadJobs() {
+        File f = new File(getContext().getFilesDir(), "jobs.json");
+        if (!f.exists()) return;
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] b = new byte[(int) f.length()];
+            int n = in.read(b);
+            org.json.JSONArray a = new org.json.JSONArray(new String(b, 0, Math.max(0, n), java.nio.charset.StandardCharsets.UTF_8));
+            synchronized (jobs) {
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    Job j = new Job();
+                    j.id = o.optString("id");
+                    j.kind = o.optString("kind");
+                    j.title = o.optString("title");
+                    j.projectId = o.optString("projectId");
+                    j.projectTitle = o.optString("projectTitle");
+                    j.shortIndex = o.optInt("shortIndex");
+                    j.stage = o.optString("stage");
+                    j.percent = o.optInt("percent");
+                    j.path = o.optString("path", null);
+                    j.thumb = o.optString("thumb", null);
+                    j.error = o.optString("error", null);
+                    j.createdAt = o.optLong("createdAt");
+                    j.durationMs = o.optLong("durationMs");
+                    j.savedToGallery = o.optBoolean("savedToGallery");
+                    // Work that was running when the app closed didn't finish
+                    if (!"ready".equals(j.stage) && !"failed".equals(j.stage)) {
+                        j.stage = "failed";
+                        j.error = "Stopped when the app closed. Make it again.";
+                    }
+                    if ("ready".equals(j.stage) && (j.path == null || !new File(j.path).exists())) continue;
+                    jobs.add(j);
+                }
+            }
+        } catch (Exception ignored) { }
+    }
+
+    @PluginMethod
+    public void listJobs(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("jobs", jobsJs());
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void deleteJob(PluginCall call) {
+        String id = call.getString("id");
+        synchronized (jobs) {
+            for (int i = 0; i < jobs.size(); i++) {
+                Job j = jobs.get(i);
+                if (!j.id.equals(id)) continue;
+                if (j == current) {
+                    call.reject("This one is being made right now.");
+                    return;
+                }
+                if (j.path != null) //noinspection ResultOfMethodCallIgnored
+                    new File(j.path).delete();
+                jobs.remove(i);
+                break;
+            }
+        }
+        publishJobs(true);
+        call.resolve();
+    }
+
+    /** Opens a finished video in the phone's player */
+    @PluginMethod
+    public void play(PluginCall call) {
+        String path = call.getString("path");
+        if (path == null || !new File(path).exists()) {
+            call.reject("The video file is gone. Make it again.");
+            return;
+        }
+        Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", new File(path));
+        Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(view);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("No video player found on this phone.");
+        }
     }
 
     /** Returns (and clears) the last crash report, if the app crashed last time */
@@ -462,7 +729,7 @@ public class ClipsPlugin extends Plugin {
             //noinspection ResultOfMethodCallIgnored
             f.delete();
         }
-        call.resolve(ret);
+        job.done(ret);
     }
 
     /** Opens the share sheet for a finished clip (YouTube, Instagram, WhatsApp…). */
@@ -498,10 +765,9 @@ public class ClipsPlugin extends Plugin {
             if (t == null) return;
             try {
                 ProgressHolder holder = new ProgressHolder();
-                if (t.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
-                    JSObject p = new JSObject();
-                    p.put("percent", holder.progress);
-                    notifyListeners("progress", p);
+                if (t.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE && current != null) {
+                    current.percent = holder.progress;
+                    publishJobs(false);
                 }
             } catch (Throwable ignored) {
                 // progress is only for display

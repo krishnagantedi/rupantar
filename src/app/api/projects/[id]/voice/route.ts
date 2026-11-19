@@ -73,6 +73,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
 const SceneSchema = z.object({
   template: z.string(),
+  icon: z.string().optional().default(""),
   kicker: z.string().optional().default(""),
   main: z.string().optional().default(""),
   sub: z.string().optional().default(""),
