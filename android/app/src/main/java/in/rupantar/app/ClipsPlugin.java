@@ -98,7 +98,7 @@ public class ClipsPlugin extends Plugin {
             call.reject("That file can't be read. Choose a video or audio file.");
             return;
         }
-        job.done(ret);
+        call.resolve(ret);
     }
 
     /** Checks a saved video is still readable (it may have been deleted or moved). */
@@ -729,7 +729,7 @@ public class ClipsPlugin extends Plugin {
             //noinspection ResultOfMethodCallIgnored
             f.delete();
         }
-        job.done(ret);
+        call.resolve(ret);
     }
 
     /** Opens the share sheet for a finished clip (YouTube, Instagram, WhatsApp…). */
