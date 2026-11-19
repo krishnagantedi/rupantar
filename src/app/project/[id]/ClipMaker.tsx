@@ -9,7 +9,8 @@ import { isApp } from "@/lib/native";
 type Stage =
   | { kind: "idle" }
   | { kind: "choose" }
-  | { kind: "need-video"; then: Voice | null }
+  | { kind: "length" }
+  | { kind: "need-video"; seconds: number }
   | { kind: "working"; label: string; percent: number }
   | { kind: "done"; path: string; savedToGallery: boolean; ai: boolean }
   | { kind: "error"; message: string };
@@ -71,49 +72,66 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
     }
   }
 
-  async function run(ai: Voice | null, pick = false) {
+  const sectionSec = Math.max(5, Math.round((last.end || last.start + 10) - first.start));
+  const lengths = [15, 30, 45, 60].filter((n) => n < sectionSec - 2);
+
+  /* Make clip: the chosen length of the creator's own video, from where this Short starts */
+  async function makeClip(seconds: number, pick = false) {
     const { Clips, captionsFor } = await import("@/lib/native/clips");
     const uri = pick ? await chooseVideo() : await knownVideo();
     if (!uri) {
-      if (!pick) setStage({ kind: "need-video", then: ai });
+      if (!pick) setStage({ kind: "need-video", seconds });
       return;
     }
-
-    let audioBase64: string | undefined;
-    let chunks: string[] | undefined;
-    if (ai) {
-      setStage({ kind: "working", label: "Recording the AI voice", percent: 0 });
-      const res = await fetch(`/api/projects/${projectId}/voice/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ index, voice: ai }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setStage({ kind: "error", message: body.error ?? "The AI voice didn't work. Try again." });
-        return;
-      }
-      audioBase64 = body.audio;
-      chunks = body.chunks;
-    }
-
-    setStage({ kind: "working", label: ai ? "Making the AI video" : "Cutting your clip", percent: 0 });
+    setStage({ kind: "working", label: "Cutting your clip", percent: 0 });
     const listener = await Clips.addListener("progress", ({ percent }) =>
       setStage((s) => (s.kind === "working" ? { ...s, percent } : s)),
     );
     try {
-      const startMs = Math.round(first.start * 1000);
-      const endMs = Math.round((last.end || last.start + 10) * 1000);
+      const startSec = first.start;
+      const endSec = startSec + seconds;
+      // Transcript lines inside the clip, trimmed to its end
+      const lines = segments!
+        .filter((x) => x.end > startSec && x.start < endSec)
+        .map((x) => ({ ...x, end: Math.min(x.end, endSec) }));
       const result = await Clips.make({
         uri,
-        startMs,
-        endMs,
+        startMs: Math.round(startSec * 1000),
+        endMs: Math.round(endSec * 1000),
         title: short.hook,
-        ...(ai ? { audioBase64, chunks } : { captions: captionsFor(segments!.slice(short.fromLine! - 1, short.toLine!), first.start) }),
+        captions: captionsFor(lines, startSec).filter((c) => c.startMs < seconds * 1000),
       });
-      setStage({ kind: "done", path: result.path, savedToGallery: result.savedToGallery, ai: !!ai });
+      setStage({ kind: "done", path: result.path, savedToGallery: result.savedToGallery, ai: false });
     } catch (e) {
       setStage({ kind: "error", message: (e as Error).message || "The clip couldn't be made." });
+    } finally {
+      listener.remove();
+    }
+  }
+
+  /* AI video: made only from this Short's script and an AI voice. No video file needed. */
+  async function makeAi(voice: Voice) {
+    const { Clips } = await import("@/lib/native/clips");
+    setStage({ kind: "working", label: "Recording the AI voice", percent: 0 });
+    const res = await fetch(`/api/projects/${projectId}/voice/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ index, voice }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setStage({ kind: "error", message: body.error ?? "The AI voice didn't work. Try again." });
+      return;
+    }
+    setStage({ kind: "working", label: "Making the AI video", percent: 0 });
+    const listener = await Clips.addListener("progress", ({ percent }) =>
+      setStage((s) => (s.kind === "working" ? { ...s, percent } : s)),
+    );
+    try {
+      const result = await Clips.makeAi({ audioBase64: body.audio, hook: body.hook, scenes: body.scenes, chunks: body.chunks });
+      setStage({ kind: "done", path: result.path, savedToGallery: result.savedToGallery, ai: true });
+    } catch (e) {
+      setStage({ kind: "error", message: (e as Error).message || "The AI video couldn't be made." });
     } finally {
       listener.remove();
     }
@@ -128,7 +146,7 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
     <div className="mt-3 rounded-[18px] bg-white/70 p-3">
       {stage.kind === "idle" && (
         <div className="flex gap-2">
-          <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => run(null)}>
+          <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => setStage({ kind: "length" })}>
             <IconPlay size={16} /> Make clip
           </button>
           <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => setStage({ kind: "choose" })}>
@@ -140,12 +158,26 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
       {stage.kind === "choose" && (
         <div>
           <p className="text-[13px] font-bold">AI video</p>
-          <p className="mt-0.5 text-[12px] text-ink-soft">An AI voice reads this script over your clip, with captions.</p>
+          <p className="mt-0.5 text-[12px] text-ink-soft">Made from this script: an AI voice reads it over moving scenes with big captions. Pick a voice.</p>
           <div className="mt-3 flex gap-2">
-            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => run("male")}>Male voice</button>
-            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => run("female")}>Female voice</button>
+            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => makeAi("male")}>Male voice</button>
+            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => makeAi("female")}>Female voice</button>
           </div>
           <button type="button" disabled className="btn btn-ghost btn-sm mt-2 w-full opacity-60">AI presenter (Pro) · coming soon</button>
+          <button type="button" className="btn btn-sm mt-1 w-full text-ink-soft" onClick={() => setStage({ kind: "idle" })}>Cancel</button>
+        </div>
+      )}
+
+      {stage.kind === "length" && (
+        <div>
+          <p className="text-[13px] font-bold">How long should the clip be?</p>
+          <p className="mt-0.5 text-[12px] text-ink-soft">Cut from your video, starting at {first.at}, with captions.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {lengths.map((n) => (
+              <button key={n} type="button" className="btn btn-ghost btn-sm" onClick={() => makeClip(n)}>{n}s</button>
+            ))}
+            <button type="button" className="btn btn-teal btn-sm" onClick={() => makeClip(sectionSec)}>Whole part ({sectionSec}s)</button>
+          </div>
           <button type="button" className="btn btn-sm mt-1 w-full text-ink-soft" onClick={() => setStage({ kind: "idle" })}>Cancel</button>
         </div>
       )}
@@ -157,7 +189,7 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
             Clips are cut from your video file on this phone. Pick the same video you uploaded; Rupantar remembers it for the rest of this project.
           </p>
           <div className="mt-3 flex gap-2">
-            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => run(stage.then, true)}>Choose video</button>
+            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => makeClip(stage.seconds, true)}>Choose video</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "idle" })}>Cancel</button>
           </div>
         </div>
@@ -193,7 +225,7 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
           <p role="alert" className="text-[13px] font-semibold text-[#b4462f]">{stage.message}</p>
           <div className="mt-2 flex gap-2">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "idle" })}>Try again</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "need-video", then: null })}>Choose a different video</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "need-video", seconds: sectionSec })}>Choose a different video</button>
           </div>
         </div>
       )}

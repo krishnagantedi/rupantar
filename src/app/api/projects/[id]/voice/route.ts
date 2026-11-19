@@ -45,7 +45,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const words = script.split(/\s+/).filter(Boolean);
     const chunks: string[] = [];
     for (let i = 0; i < words.length; i += 4) chunks.push(words.slice(i, i + 4).join(" "));
-    return NextResponse.json({ audio, chunks });
+    // Scenes: the hook, each sentence of the body, then the closing line
+    const sentences = short.body.split(/(?<=[.!?।])\s+/).map((x) => x.trim()).filter(Boolean);
+    const scenes = [short.hook, ...sentences, short.cta].filter(Boolean);
+    return NextResponse.json({ audio, chunks, scenes, hook: short.hook });
   } catch (e) {
     console.error("voice failed", e);
     return NextResponse.json({ error: "The AI voice didn't work. Try again." }, { status: 502 });

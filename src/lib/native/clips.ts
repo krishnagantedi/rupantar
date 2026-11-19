@@ -14,6 +14,8 @@ export interface ClipsPlugin {
     chunks?: string[];
     audioBase64?: string;
   }): Promise<{ path: string; durationMs: number; savedToGallery: boolean }>;
+  makeAi(o: { audioBase64: string; hook: string; scenes: string[]; chunks: string[] }): Promise<{ path: string; durationMs: number; savedToGallery: boolean }>;
+  lastCrash(): Promise<{ report?: string }>;
   cancel(): Promise<void>;
   share(o: { path: string; text?: string }): Promise<void>;
   addListener(event: "progress", fn: (p: { percent: number }) => void): Promise<PluginListenerHandle>;

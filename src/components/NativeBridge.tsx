@@ -9,7 +9,23 @@ export function NativeBridge() {
     if (!isApp()) return;
     let cleanup: (() => void) | undefined;
     (async () => {
-      const [{ App }, { Browser }] = await Promise.all([import("@capacitor/app"), import("@capacitor/browser")]);
+      const [{ App }, { Browser }, { Clips }] = await Promise.all([
+        import("@capacitor/app"),
+        import("@capacitor/browser"),
+        import("@/lib/native/clips"),
+      ]);
+      // Send the last crash (if any) so it can be fixed
+      Clips.lastCrash()
+        .then(async ({ report }) => {
+          if (!report) return;
+          const info = await App.getInfo().catch(() => null);
+          await fetch("/api/crash/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ report, build: info?.build }),
+          });
+        })
+        .catch(() => {});
       const open = await App.addListener("appUrlOpen", async ({ url }) => {
         const u = new URL(url);
         if (u.host !== "auth") return;
