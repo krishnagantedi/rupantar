@@ -108,6 +108,10 @@ final class KeynoteRenderer extends BitmapOverlay {
     private final boolean dark, hud;
     private boolean highlightBox;
     private float accentScale;
+    // This video's picks: chart, diagram and motion styles (sent by the server so videos don't repeat)
+    private final int vBars, vLine, vDonut, vOrg, vTimeline, vHub, vTransition, vCamera, vOrnament, vEntry;
+    private static float sTempo = 1f;
+    private static int sEase = 0;
     private final int bg, surface, ink, soft, faint, card, cardEdge;
     private final int GREEN, GREEN_DEEP, LIME, CORAL, mid, tileTop, tileBottom, tileIcon, glowA, glowB;
     private final String typeStyle;
@@ -211,6 +215,22 @@ final class KeynoteRenderer extends BitmapOverlay {
             accentScale = (float) fonts.optDouble("accentScale", 1.12);
         }
 
+        JSONObject vj = style == null ? null : style.optJSONObject("variants");
+        java.util.Random vr = new java.util.Random();
+        vBars = pickV(vj, "bars", 5, vr);
+        vLine = pickV(vj, "line", 4, vr);
+        vDonut = pickV(vj, "donut", 4, vr);
+        vOrg = pickV(vj, "org", 4, vr);
+        vTimeline = pickV(vj, "timeline", 4, vr);
+        vHub = pickV(vj, "hub", 3, vr);
+        vTransition = pickV(vj, "transition", 5, vr);
+        vCamera = pickV(vj, "camera", 4, vr);
+        vOrnament = pickV(vj, "ornament", 6, vr);
+        vEntry = pickV(vj, "entry", 4, vr);
+        int tempo = pickV(vj, "tempo", 3, vr);
+        sTempo = tempo == 0 ? 1f : tempo == 1 ? 0.75f : 1.25f;
+        sEase = pickV(vj, "ease", 3, vr);
+
         frames[0] = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888);
         frames[1] = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888);
         stroke.setStyle(Paint.Style.STROKE);
@@ -263,6 +283,11 @@ final class KeynoteRenderer extends BitmapOverlay {
         String extra = spec.optString("axes", "");
         if (!extra.isEmpty()) sb.append(sb.length() > 0 ? ", " : "").append(extra);
         return sb.toString();
+    }
+
+    private static int pickV(JSONObject vj, String key, int count, java.util.Random r) {
+        int v = vj == null ? -1 : vj.optInt(key, -1);
+        return v >= 0 && v < count ? v : r.nextInt(count);
     }
 
     private static Typeface asset(AssetManager a, String file, Typeface fallback) {
@@ -320,10 +345,38 @@ final class KeynoteRenderer extends BitmapOverlay {
 
         drawBackground(c, t, li);
         int save = c.save();
-        // Gentle push-in through each scene, quick fade between scenes
-        float zoom = 1f + 0.025f * clamp(local / Math.max(1f, sceneLen));
-        c.scale(zoom, zoom, W / 2f, H * 0.42f);
+        // Camera: each video moves its own way
+        switch (vCamera) {
+            case 1: c.translate(14 * (float) Math.sin(t * 0.5), 10 * (float) Math.cos(t * 0.4)); break;
+            case 2: c.rotate(1.1f * (float) Math.sin(t * 0.35), W / 2f, H / 2f); break;
+            case 3: break;
+            default: {
+                float zoom = 1f + 0.025f * clamp(local / Math.max(1f, sceneLen));
+                c.scale(zoom, zoom, W / 2f, H * 0.42f);
+            }
+        }
+        // Scene change: each video has its own transition
+        float in = ease(clamp(local / 0.32f)), out = clamp(exit / 0.22f);
         float fade = clamp(exit / 0.15f) * clamp(local / 0.08f + 0.2f);
+        switch (vTransition) {
+            case 1: c.translate(0, (1 - in) * H * 0.18f - (1 - out) * H * 0.14f); break;
+            case 2: c.translate((1 - in) * W * 0.55f - (1 - out) * W * 0.5f, 0); break;
+            case 3: {
+                float sc = (1.18f - 0.18f * in) * (1f - 0.08f * (1 - out));
+                c.scale(sc, sc, W / 2f, H / 2f);
+                break;
+            }
+            case 4: {
+                if (in < 1) {
+                    Path iris = new Path();
+                    iris.addCircle(W / 2f, H * 0.47f, Math.max(1, in * H * 0.9f), Path.Direction.CW);
+                    c.clipPath(iris);
+                }
+                fade = clamp(exit / 0.15f);
+                break;
+            }
+            default:
+        }
         int layer = fade < 1 ? c.saveLayerAlpha(0, 0, W, H, (int) (255 * fade)) : -1;
         try {
             scene(c, l, local, t);
@@ -349,18 +402,18 @@ final class KeynoteRenderer extends BitmapOverlay {
             case "calendar": calendar(c, l, s); break;
             case "bucket": bucket(c, l, s, t); break;
             case "dots": dots(c, l, s, t); break;
-            case "bars": bars(c, l, s); break;
+            case "bars": barsVariant(c, l, s); break;
             case "tiles": tiles(c, l, s); break;
             case "cta": cta(c, l, s, t); break;
             case "bento": bento(c, l, s); break;
             case "numbered": numbered(c, l, s); break;
             case "radial": radial(c, l, s); break;
-            case "hub": hub(c, l, s); break;
-            case "timeline": timeline(c, l, s); break;
-            case "line_chart": lineChart(c, l, s, false); break;
-            case "area_chart": lineChart(c, l, s, true); break;
-            case "donut": donut(c, l, s); break;
-            case "org": org(c, l, s); break;
+            case "hub": hubVariant(c, l, s, t); break;
+            case "timeline": timelineVariant(c, l, s); break;
+            case "line_chart": lineVariant(c, l, s, false); break;
+            case "area_chart": lineVariant(c, l, s, true); break;
+            case "donut": donutVariant(c, l, s); break;
+            case "org": orgVariant(c, l, s); break;
             case "kinetic": kinetic(c, l, s); break;
             case "glow": glowWord(c, l, s, t); break;
             case "frame": frameTitle(c, l, s); break;
@@ -380,9 +433,7 @@ final class KeynoteRenderer extends BitmapOverlay {
             float side = li % 2 == 0 ? 1 : -1;
             glow(c, W * (0.5f + 0.28f * side) + 60 * (float) Math.sin(t * 0.35), H * 0.3f + 50 * (float) Math.cos(t * 0.3), 560, glowA);
             glow(c, W * (0.5f - 0.3f * side) + 50 * (float) Math.cos(t * 0.28), H * 0.74f + 40 * (float) Math.sin(t * 0.4), 520, glowB);
-            // Fine dot grid fading towards the edges
-            p.setColor(0x0FFFFFFF);
-            for (float y = 24; y < H; y += 32) for (float x = 24; x < W; x += 32) c.drawCircle(x, y, 1.3f, p);
+            ornament(c, t);
             // Vignette
             p.setShader(new RadialGradient(W / 2f, H * 0.48f, H * 0.75f, 0x00000000, 0xCC000000, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, p);
@@ -390,12 +441,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         } else {
             glow(c, W * 0.8f + 40 * (float) Math.sin(t * 0.3), H * 0.2f, 520, glowA);
             glow(c, W * 0.15f, H * 0.82f + 40 * (float) Math.cos(t * 0.3), 480, glowB);
-            p.setColor(withAlpha(GREEN, 0.12f));
-            for (float y = 18; y < H; y += 18)
-                for (float x = 18; x < W; x += 18) {
-                    float edge = Math.min(Math.min(x, W - x), Math.min(y, H - y));
-                    if (edge < 60) c.drawCircle(x, y, 1.5f, p);
-                }
+            ornament(c, t);
         }
     }
 
@@ -1656,6 +1702,724 @@ final class KeynoteRenderer extends BitmapOverlay {
         // Only grain and faint scanlines: no readouts, ticks or curves crossing the content
     }
 
+    /* ---------- variants: each video gets its own chart, diagram and motion styles ---------- */
+
+    private double[] values(Line l, int n, boolean fillMissing) {
+        double[] v = new double[n];
+        for (int i = 0; i < n; i++) {
+            Item it = i < l.items.size() ? l.items.get(i) : null;
+            v[i] = it == null ? 0 : numberOf(it.number.isEmpty() ? it.label : it.number);
+            if (v[i] == 0 && fillMissing) v[i] = 20 + 60 * Math.abs(Math.sin(i * 1.7 + 0.5));
+        }
+        return v;
+    }
+
+    private static double maxOf(double[] v) {
+        double m = 0;
+        for (double x : v) m = Math.max(m, x);
+        return m;
+    }
+
+    private Stack heading(Line l, float s, Layout.Alignment align, float size) {
+        return new Stack().tag(l.kicker, rise(s, 0), align).text(l.main, size, black, ink, align, 2, rise(s, 0.05f), 20);
+    }
+
+    private void barsVariant(Canvas c, Line l, float s) {
+        switch (vBars) {
+            case 1: barsHorizontal(c, l, s); break;
+            case 2: lollipop(c, l, s); break;
+            case 3: pictogram(c, l, s); break;
+            case 4: blocks3d(c, l, s); break;
+            default: bars(c, l, s);
+        }
+    }
+
+    /** Horizontal bars: label above, value at the end */
+    private void barsHorizontal(Canvas c, Line l, float s) {
+        int n = Math.max(1, Math.min(5, l.items.size()));
+        double[] v = values(l, n, false);
+        double mx = Math.max(1e-9, maxOf(v));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 66)
+            .add(n * 118, 40, (cc, top) -> {
+                float full = W - 2 * M - 150;
+                for (int i = 0; i < n; i++) {
+                    float k = ease(clamp((s - 0.25f - i * 0.15f) / 0.6f));
+                    float y = top + i * 118;
+                    Item it = l.items.get(i);
+                    text(cc, it.label.replace("*", ""), M, y + 30, 28, medium, soft, rise(s, 0.2f + i * 0.15f), Paint.Align.LEFT, W - 2 * M);
+                    p.setColor(faint);
+                    r.set(M, y + 46, M + full, y + 92);
+                    cc.drawRoundRect(r, 23, 23, p);
+                    float w = Math.max(46, (float) (v[i] / mx) * full * k);
+                    p.setColor(i == 0 ? GREEN : mix(GREEN, bg, 0.25f + 0.12f * i));
+                    r.set(M, y + 46, M + w, y + 92);
+                    cc.drawRoundRect(r, 23, 23, p);
+                    if (!it.number.isEmpty()) text(cc, countUp(it.number, k), M + w + 18, y + 84, 40, black, ink, k, Paint.Align.LEFT, 150);
+                }
+            }).draw(c);
+    }
+
+    /** Lollipops: thin stems with big round heads carrying the numbers */
+    private void lollipop(Canvas c, Line l, float s) {
+        int n = Math.max(1, Math.min(4, l.items.size()));
+        double[] v = values(l, n, false);
+        double mx = Math.max(1e-9, maxOf(v));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 66)
+            .add(600, 40, (cc, top) -> {
+                float base = top + 520, maxH = 400, slot = (W - 2 * M) / n;
+                stroke.setStrokeWidth(3);
+                stroke.setColor(soft);
+                cc.drawLine(M, base, W - M, base, stroke);
+                for (int i = 0; i < n; i++) {
+                    float k = easeBack(clamp((s - 0.25f - i * 0.16f) / 0.55f));
+                    float x = M + slot * (i + 0.5f);
+                    float h = (float) Math.max(0.15, v[i] / mx) * maxH * clamp(k);
+                    int col = tone(i);
+                    stroke.setStrokeWidth(8);
+                    stroke.setColor(col);
+                    cc.drawLine(x, base, x, base - h, stroke);
+                    float rad = Math.min(62, slot * 0.42f) * Math.max(0, k);
+                    p.setShadowLayer(18, 0, 8, withAlpha(0x44000000, clamp(k)));
+                    p.setColor(col);
+                    cc.drawCircle(x, base - h, rad, p);
+                    p.clearShadowLayer();
+                    Item it = l.items.get(i);
+                    if (!it.number.isEmpty()) text(cc, countUp(it.number, clamp(k)), x, base - h + 14, Math.min(36, rad * 0.6f), black, on(col), clamp(k), Paint.Align.CENTER, rad * 1.9f);
+                    text(cc, it.label.replace("*", ""), x, base + 50, 26, medium, soft, clamp(k), Paint.Align.CENTER, slot - 8);
+                }
+            }).draw(c);
+    }
+
+    /** Columns of dots: each dot is a unit */
+    private void pictogram(Canvas c, Line l, float s) {
+        int n = Math.max(1, Math.min(4, l.items.size()));
+        double[] v = values(l, n, false);
+        double mx = Math.max(1e-9, maxOf(v));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 66)
+            .add(600, 40, (cc, top) -> {
+                float base = top + 520, slot = (W - 2 * M) / n;
+                for (int i = 0; i < n; i++) {
+                    int units = Math.max(1, (int) Math.round(v[i] / mx * 10));
+                    float x = M + slot * (i + 0.5f);
+                    int col = tone(i);
+                    for (int u = 0; u < units; u++) {
+                        float k = easeBack(clamp((s - 0.2f - i * 0.12f - u * 0.05f) / 0.3f));
+                        if (k <= 0) continue;
+                        p.setColor(withAlpha(col, clamp(k)));
+                        cc.drawCircle(x, base - 20 - u * 40, 16 * k, p);
+                    }
+                    float k = rise(s, 0.4f + i * 0.15f);
+                    Item it = l.items.get(i);
+                    if (!it.number.isEmpty()) text(cc, it.number, x, base - 40 - units * 40 - 6, 40, black, ink, k, Paint.Align.CENTER, slot);
+                    text(cc, it.label.replace("*", ""), x, base + 40, 26, medium, soft, k, Paint.Align.CENTER, slot - 8);
+                }
+            }).draw(c);
+    }
+
+    /** Isometric blocks with a lit top and shaded side */
+    private void blocks3d(Canvas c, Line l, float s) {
+        int n = Math.max(1, Math.min(4, l.items.size()));
+        double[] v = values(l, n, false);
+        double mx = Math.max(1e-9, maxOf(v));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 66)
+            .add(600, 40, (cc, top) -> {
+                float base = top + 540, maxH = 380, slot = (W - 2 * M - 40) / n, bw = slot * 0.62f;
+                for (int i = 0; i < n; i++) {
+                    float k = ease(clamp((s - 0.25f - i * 0.16f) / 0.6f));
+                    float h = (float) Math.max(0.1, v[i] / mx) * maxH * k;
+                    float x = M + slot * i + (slot - bw) / 2f, dx = bw * 0.38f, dy = bw * 0.26f;
+                    int col = i == n - 1 ? GREEN : mid;
+                    Path side = new Path();
+                    side.moveTo(x + bw, base - h);
+                    side.lineTo(x + bw + dx, base - h - dy);
+                    side.lineTo(x + bw + dx, base - dy);
+                    side.lineTo(x + bw, base);
+                    side.close();
+                    p.setColor(mix(col, 0xFF000000, 0.35f));
+                    cc.drawPath(side, p);
+                    p.setColor(col);
+                    cc.drawRect(x, base - h, x + bw, base, p);
+                    Path topFace = new Path();
+                    topFace.moveTo(x, base - h);
+                    topFace.lineTo(x + dx, base - h - dy);
+                    topFace.lineTo(x + bw + dx, base - h - dy);
+                    topFace.lineTo(x + bw, base - h);
+                    topFace.close();
+                    p.setColor(mix(col, 0xFFFFFFFF, 0.3f));
+                    cc.drawPath(topFace, p);
+                    Item it = l.items.get(i);
+                    if (!it.number.isEmpty()) text(cc, countUp(it.number, k), x + bw / 2 + dx / 2, base - h - dy - 20, Math.min(46, bw * 0.4f), black, ink, k, Paint.Align.CENTER, slot + 20);
+                    text(cc, it.label.replace("*", ""), x + bw / 2, base + 46, 26, medium, soft, k, Paint.Align.CENTER, slot);
+                }
+            }).draw(c);
+    }
+
+    private void lineVariant(Canvas c, Line l, float s, boolean area) {
+        switch (vLine) {
+            case 1: stepChart(c, l, s, area); break;
+            case 2: sparkGlow(c, l, s); break;
+            case 3: candles(c, l, s); break;
+            default: lineChart(c, l, s, area);
+        }
+    }
+
+    /** Stepped line with square markers */
+    private void stepChart(Canvas c, Line l, float s, boolean area) {
+        int n = Math.max(3, Math.min(7, l.items.size()));
+        double[] v = values(l, n, true);
+        double mx = Math.max(1e-9, maxOf(v));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 66)
+            .add(560, 40, (cc, top) -> {
+                float x0 = M + 10, x1 = W - M - 10, y0 = top + 20, y1 = top + 470;
+                stroke.setStrokeWidth(2);
+                stroke.setColor(faint);
+                for (int i = 0; i <= 4; i++) cc.drawLine(x0, y0 + (y1 - y0) * i / 4f, x1, y0 + (y1 - y0) * i / 4f, stroke);
+                float step = (x1 - x0) / n;
+                Path pth = new Path();
+                float prog = ease(clamp((s - 0.25f) / 1.0f));
+                int shown = (int) Math.ceil(n * prog);
+                for (int i = 0; i < shown; i++) {
+                    float y = y1 - (float) (v[i] / mx) * (y1 - y0 - 30);
+                    if (i == 0) pth.moveTo(x0, y);
+                    else pth.lineTo(x0 + step * i, y);
+                    pth.lineTo(x0 + step * (i + 1), y);
+                }
+                if (area && shown > 0) {
+                    Path fill = new Path(pth);
+                    fill.lineTo(x0 + step * shown, y1);
+                    fill.lineTo(x0, y1);
+                    fill.close();
+                    p.setColor(withAlpha(GREEN, 0.25f));
+                    cc.drawPath(fill, p);
+                }
+                stroke.setStrokeWidth(6);
+                stroke.setColor(GREEN);
+                cc.drawPath(pth, stroke);
+                for (int i = 0; i < shown; i++) {
+                    float y = y1 - (float) (v[i] / mx) * (y1 - y0 - 30), x = x0 + step * (i + 0.5f);
+                    p.setColor(i == n - 1 ? CORAL : LIME);
+                    cc.drawRect(x - 10, y - 10, x + 10, y + 10, p);
+                    Item it = i < l.items.size() ? l.items.get(i) : null;
+                    if (it != null && n <= 6) text(cc, it.label.replace("*", ""), x, y1 + 46, 22, medium, soft, 1, Paint.Align.CENTER, step + 6);
+                }
+            }).draw(c);
+    }
+
+    /** A glowing line with no frame and a callout on the last point */
+    private void sparkGlow(Canvas c, Line l, float s) {
+        int n = Math.max(3, Math.min(8, l.items.size()));
+        double[] v = values(l, n, true);
+        double mx = Math.max(1e-9, maxOf(v));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 66)
+            .add(560, 40, (cc, top) -> {
+                float x0 = M, x1 = W - M - 40, y0 = top + 120, y1 = top + 500;
+                Path line = new Path();
+                float[] xs = new float[n], ys = new float[n];
+                for (int i = 0; i < n; i++) {
+                    xs[i] = x0 + (x1 - x0) * i / (n - 1f);
+                    ys[i] = y1 - (float) (v[i] / mx) * (y1 - y0);
+                    if (i == 0) line.moveTo(xs[i], ys[i]);
+                    else {
+                        float cxm = (xs[i - 1] + xs[i]) / 2;
+                        line.cubicTo(cxm, ys[i - 1], cxm, ys[i], xs[i], ys[i]);
+                    }
+                }
+                float prog = ease(clamp((s - 0.2f) / 1.1f));
+                PathMeasure pm = new PathMeasure(line, false);
+                Path seg = new Path();
+                pm.getSegment(0, pm.getLength() * prog, seg, true);
+                Paint g = new Paint(stroke);
+                g.setStrokeWidth(26);
+                g.setColor(withAlpha(GREEN, 0.35f));
+                g.setMaskFilter(new android.graphics.BlurMaskFilter(18, android.graphics.BlurMaskFilter.Blur.NORMAL));
+                cc.drawPath(seg, g);
+                stroke.setStrokeWidth(8);
+                stroke.setColor(LIME);
+                cc.drawPath(seg, stroke);
+                float[] end = new float[2];
+                pm.getPosTan(pm.getLength() * prog, end, null);
+                float pulse = 1 + 0.25f * (float) Math.abs(Math.sin(s * 4));
+                p.setColor(withAlpha(LIME, 0.3f));
+                cc.drawCircle(end[0], end[1], 26 * pulse, p);
+                p.setColor(LIME);
+                cc.drawCircle(end[0], end[1], 12, p);
+                Item last = l.items.isEmpty() ? null : l.items.get(Math.min(l.items.size(), n) - 1);
+                String val = last == null ? "" : (last.number.isEmpty() ? last.label : last.number);
+                if (prog > 0.95f && !val.isEmpty()) {
+                    float k = rise(s, 1.2f);
+                    tp.setTypeface(black);
+                    tp.setTextSize(40);
+                    float w = Math.min(W - 2 * M, tp.measureText(val) + 50);
+                    float bx = Math.max(M, Math.min(W - M - w, end[0] - w / 2)), by = end[1] - 110;
+                    p.setColor(withAlpha(surface, k));
+                    r.set(bx, by, bx + w, by + 70);
+                    cc.drawRoundRect(r, 20, 20, p);
+                    text(cc, val, bx + w / 2, by + 50, 40, black, luminance(surface) < 0.5f ? ink : 0xFF15161A, k, Paint.Align.CENTER, w - 20);
+                }
+            }).draw(c);
+    }
+
+    /** Candlesticks: each value as a rise or fall from the one before */
+    private void candles(Canvas c, Line l, float s) {
+        int n = Math.max(3, Math.min(7, l.items.size()));
+        double[] v = values(l, n, true);
+        double mx = Math.max(1e-9, maxOf(v));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 66)
+            .add(560, 40, (cc, top) -> {
+                float x0 = M, x1 = W - M, y0 = top + 30, y1 = top + 470, slot = (x1 - x0) / n;
+                p.setColor(withAlpha(surface, dark ? 0.08f : 0.9f));
+                r.set(x0 - 10, y0 - 20, x1 + 10, y1 + 20);
+                cc.drawRoundRect(r, 28, 28, p);
+                for (int i = 0; i < n; i++) {
+                    float k = easeBack(clamp((s - 0.25f - i * 0.12f) / 0.4f));
+                    if (k <= 0) continue;
+                    double prev = i == 0 ? v[0] * 0.8 : v[i - 1];
+                    float yA = y1 - (float) (prev / mx) * (y1 - y0 - 40), yB = y1 - (float) (v[i] / mx) * (y1 - y0 - 40);
+                    boolean up = v[i] >= prev;
+                    int col = up ? GREEN : CORAL;
+                    float x = x0 + slot * (i + 0.5f), mid0 = (yA + yB) / 2, half = Math.max(8, Math.abs(yA - yB) / 2) * clamp(k);
+                    stroke.setStrokeWidth(3);
+                    stroke.setColor(col);
+                    cc.drawLine(x, Math.min(yA, yB) - 26 * clamp(k), x, Math.max(yA, yB) + 26 * clamp(k), stroke);
+                    p.setColor(col);
+                    r.set(x - slot * 0.28f, mid0 - half, x + slot * 0.28f, mid0 + half);
+                    cc.drawRoundRect(r, 6, 6, p);
+                    Item it = i < l.items.size() ? l.items.get(i) : null;
+                    if (it != null && n <= 6) text(cc, it.label.replace("*", ""), x, y1 + 56, 22, medium, soft, clamp(k), Paint.Align.CENTER, slot + 4);
+                }
+            }).draw(c);
+    }
+
+    private void donutVariant(Canvas c, Line l, float s) {
+        if (vDonut == 0) {
+            donut(c, l, s);
+            return;
+        }
+        int n = Math.max(1, Math.min(4, l.items.size()));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 64)
+            .add(vDonut == 3 ? 520 : 440, 40, (cc, top) -> {
+                if (vDonut == 1) pie(cc, l, s, n, top);
+                else if (vDonut == 2) semi(cc, l, s, n, top);
+                else waffle(cc, l, s, top);
+            })
+            .add(n * 76, 30, (cc, top) -> {
+                for (int i = 0; i < n; i++) {
+                    float k = rise(s, 0.5f + i * 0.15f), y = top + i * 76;
+                    p.setColor(withAlpha(tone(i), k));
+                    r.set(M, y + 6, M + 44, y + 50);
+                    cc.drawRoundRect(r, vDonut == 3 ? 6 : 22, vDonut == 3 ? 6 : 22, p);
+                    text(cc, l.items.get(i).number, M + 66, y + 42, 40, black, ink, k, Paint.Align.LEFT, 170);
+                    text(cc, l.items.get(i).label.replace("*", ""), M + 230, y + 40, 30, medium, soft, k, Paint.Align.LEFT, W - M - 250);
+                }
+            }).draw(c);
+    }
+
+    private float[] shares(Line l, int n) {
+        double[] v = values(l, n, false);
+        double sum = 0;
+        for (double x : v) sum += x;
+        float[] f = new float[n];
+        boolean pct = sum > 0 && sum <= 100.5;
+        for (int i = 0; i < n; i++) f[i] = (float) (sum <= 0 ? 1.0 / n : pct ? v[i] / 100 : v[i] / sum);
+        return f;
+    }
+
+    /** Pie with slices pulled apart */
+    private void pie(Canvas cc, Line l, float s, int n, float top) {
+        float[] f = shares(l, n);
+        float cx = W / 2f, cy = top + 220, rad = 190, start = -90;
+        float prog = ease(clamp((s - 0.2f) / 0.9f));
+        for (int i = 0; i < n; i++) {
+            float sweep = 360 * f[i] * prog;
+            double mid0 = Math.toRadians(start + sweep / 2);
+            float off = 16 * prog;
+            float ox = (float) Math.cos(mid0) * off, oy = (float) Math.sin(mid0) * off;
+            r.set(cx - rad + ox, cy - rad + oy, cx + rad + ox, cy + rad + oy);
+            p.setShadowLayer(16, 0, 8, withAlpha(0x44000000, prog));
+            p.setColor(tone(i));
+            cc.drawArc(r, start, sweep, true, p);
+            p.clearShadowLayer();
+            start += 360 * f[i] * prog;
+        }
+        if (!l.items.isEmpty() && f.length > 0) {
+            float filled = 0;
+            for (float x : f) filled += x;
+            if (filled < 0.999f) {
+                stroke.setStrokeWidth(3);
+                stroke.setColor(faint);
+                r.set(cx - rad, cy - rad, cx + rad, cy + rad);
+                cc.drawArc(r, start, 360 * (1 - filled) * prog, true, stroke);
+            }
+        }
+    }
+
+    /** Half ring split into segments, headline number in the middle */
+    private void semi(Canvas cc, Line l, float s, int n, float top) {
+        float[] f = shares(l, n);
+        float cx = W / 2f, cy = top + 330, rad = 250;
+        r.set(cx - rad, cy - rad, cx + rad, cy + rad);
+        stroke.setStrokeCap(Paint.Cap.BUTT);
+        stroke.setStrokeWidth(70);
+        stroke.setColor(faint);
+        cc.drawArc(r, 180, 180, false, stroke);
+        float start = 180, prog = ease(clamp((s - 0.2f) / 1.0f));
+        for (int i = 0; i < n; i++) {
+            float sweep = 180 * f[i] * prog;
+            stroke.setColor(tone(i));
+            cc.drawArc(r, start + 1.5f, Math.max(0, sweep - 3), false, stroke);
+            start += 180 * f[i] * prog;
+        }
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        if (!l.items.isEmpty()) text(cc, countUp(l.items.get(0).number, prog), cx, cy - 20, 84, black, ink, rise(s, 0.2f), Paint.Align.CENTER, rad * 1.5f);
+    }
+
+    /** 10 x 10 squares filling up to the first value */
+    private void waffle(Canvas cc, Line l, float s, float top) {
+        int n = Math.max(1, Math.min(4, l.items.size()));
+        float[] f = shares(l, n);
+        int[] owner = new int[100];
+        int at = 0;
+        for (int i = 0; i < n; i++) {
+            int cells = Math.round(f[i] * 100);
+            for (int j = 0; j < cells && at < 100; j++) owner[at++] = i + 1;
+        }
+        float size = Math.min(44, (W - 2 * M) / 10f - 6), gap = 6, gridW = 10 * size + 9 * gap, x0 = (W - gridW) / 2f;
+        for (int idx = 0; idx < 100; idx++) {
+            int row = 9 - idx / 10, col = idx % 10;
+            float k = easeBack(clamp((s - 0.2f - idx * 0.012f) / 0.25f));
+            float x = x0 + col * (size + gap), y = top + 20 + row * (size + gap);
+            float sz = size * Math.max(0, k);
+            p.setColor(owner[idx] == 0 ? faint : tone(owner[idx] - 1));
+            r.set(x + (size - sz) / 2, y + (size - sz) / 2, x + (size + sz) / 2, y + (size + sz) / 2);
+            cc.drawRoundRect(r, 8, 8, p);
+        }
+    }
+
+    private void orgVariant(Canvas c, Line l, float s) {
+        switch (vOrg) {
+            case 1: orgTree(c, l, s); break;
+            case 2: pyramid(c, l, s); break;
+            case 3: orgRadial(c, l, s); break;
+            default: org(c, l, s);
+        }
+    }
+
+    /** File-tree style: root on top, branches down a spine to cards */
+    private void orgTree(Canvas c, Line l, float s) {
+        int n = Math.max(2, Math.min(5, l.items.size()));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 64)
+            .add(120 + (n - 1) * 124, 40, (cc, top) -> {
+                float k0 = rise(s, 0.1f);
+                p.setColor(withAlpha(GREEN, k0));
+                r.set(M, top, W - M, top + 96);
+                cc.drawRoundRect(r, 48, 48, p);
+                icon(cc, l.items.get(0).icon.isEmpty() ? "users" : l.items.get(0).icon, M + 26, top + 24, 48, withAlpha(on(GREEN), k0));
+                text(cc, l.items.get(0).label.replace("*", ""), M + 94, top + 62, 36, bold, on(GREEN), k0, Paint.Align.LEFT, W - 2 * M - 120);
+                float spineX = M + 50;
+                float prog = clamp((s - 0.3f) / 0.9f);
+                stroke.setStrokeWidth(4);
+                stroke.setColor(soft);
+                float endY = top + 96 + (n - 1) * 124 * prog - 60;
+                if (endY > top + 96) cc.drawLine(spineX, top + 96, spineX, endY, stroke);
+                for (int i = 1; i < n; i++) {
+                    float k = rise(s, 0.35f + i * 0.18f);
+                    float y = top + 96 + 30 + (i - 1) * 124;
+                    stroke.setColor(withAlpha(soft, k));
+                    cc.drawLine(spineX, y + 40, spineX + 50 * k, y + 40, stroke);
+                    p.setColor(withAlpha(card, k));
+                    r.set(spineX + 60, y, W - M, y + 84);
+                    cc.drawRoundRect(r, 22, 22, p);
+                    stroke.setStrokeWidth(2);
+                    stroke.setColor(withAlpha(cardEdge, k));
+                    cc.drawRoundRect(r, 22, 22, stroke);
+                    stroke.setStrokeWidth(4);
+                    Item it = l.items.get(i);
+                    icon(cc, it.icon.isEmpty() ? "user" : it.icon, spineX + 82, y + 20, 44, withAlpha(GREEN, k));
+                    text(cc, it.label.replace("*", ""), spineX + 146, y + 54, 30, bold, ink, k, Paint.Align.LEFT, W - M - spineX - 170);
+                }
+            }).draw(c);
+    }
+
+    /** Pyramid of bands: the first item at the top */
+    private void pyramid(Canvas c, Line l, float s) {
+        int n = Math.max(2, Math.min(5, l.items.size()));
+        heading(l, s, Layout.Alignment.ALIGN_CENTER, 64)
+            .add(560, 40, (cc, top) -> {
+                float apexX = W / 2f, h = 540, bandH = h / n, halfBase = (W - 2 * M) / 2f;
+                for (int i = 0; i < n; i++) {
+                    float k = ease(clamp((s - 0.2f - i * 0.15f) / 0.45f));
+                    if (k <= 0) continue;
+                    float yt = top + bandH * i + 6, yb = top + bandH * (i + 1) - 6;
+                    float wt = halfBase * (yt - top) / h, wb = halfBase * (yb - top) / h;
+                    Path band = new Path();
+                    float sx = (1 - k) * 80;
+                    band.moveTo(apexX - wt + sx, yt);
+                    band.lineTo(apexX + wt + sx, yt);
+                    band.lineTo(apexX + wb + sx, yb);
+                    band.lineTo(apexX - wb + sx, yb);
+                    band.close();
+                    int col = mix(GREEN, i % 2 == 0 ? LIME : bg, 0.15f * i);
+                    p.setColor(withAlpha(col, k));
+                    cc.drawPath(band, p);
+                    float textW = Math.max(120, (wt + wb) - 30);
+                    float size = i == 0 ? 22 : 28;
+                    draw(cc, layout(l.items.get(i).label.replace("*", ""), size, bold, textW, Layout.Alignment.ALIGN_CENTER, 2, 0, on(col)), apexX - textW / 2 + sx, (yt + yb) / 2 - size * 0.7f, k);
+                }
+            }).draw(c);
+    }
+
+    /** The first item in the middle, the rest around it */
+    private void orgRadial(Canvas c, Line l, float s) {
+        int n = Math.max(2, Math.min(7, l.items.size()));
+        heading(l, s, Layout.Alignment.ALIGN_CENTER, 64)
+            .add(620, 30, (cc, top) -> {
+                float cx = W / 2f, cy = top + 300, rad = 230;
+                int kids = n - 1;
+                for (int i = 0; i < kids; i++) {
+                    double a = Math.toRadians(-90 + 360.0 * i / kids);
+                    float k = rise(s, 0.35f + i * 0.12f);
+                    float kx = cx + (float) Math.cos(a) * rad * k, ky = cy + (float) Math.sin(a) * rad * k;
+                    stroke.setStrokeWidth(3);
+                    stroke.setColor(withAlpha(soft, k));
+                    stroke.setPathEffect(new android.graphics.DashPathEffect(new float[]{10, 10}, s * 30));
+                    cc.drawLine(cx, cy, kx, ky, stroke);
+                    stroke.setPathEffect(null);
+                    node(cc, kx, ky - 20, l.items.get(i + 1), k, false);
+                }
+                node(cc, cx, cy - 20, l.items.get(0), rise(s, 0.1f), true);
+            }).draw(c);
+    }
+
+    private void timelineVariant(Canvas c, Line l, float s) {
+        switch (vTimeline) {
+            case 1: spine(c, l, s); break;
+            case 2: staircase(c, l, s); break;
+            case 3: road(c, l, s); break;
+            default: timeline(c, l, s);
+        }
+    }
+
+    /** Centre spine, cards alternating left and right */
+    private void spine(Canvas c, Line l, float s) {
+        int n = Math.max(2, Math.min(5, l.items.size()));
+        float gap = 140;
+        heading(l, s, Layout.Alignment.ALIGN_CENTER, 62)
+            .add(gap * n, 40, (cc, top) -> {
+                float cx = W / 2f;
+                float prog = clamp((s - 0.2f) / (0.3f * n));
+                stroke.setStrokeWidth(4);
+                stroke.setColor(soft);
+                cc.drawLine(cx, top, cx, top + gap * n * prog, stroke);
+                for (int i = 0; i < n; i++) {
+                    float k = rise(s, 0.3f + i * 0.22f), y = top + gap * i + 20;
+                    boolean left = i % 2 == 0;
+                    float cw = cx - M - 40, x = left ? M : cx + 40;
+                    float slide = (1 - k) * (left ? -60 : 60);
+                    p.setColor(withAlpha(i % 2 == 0 ? GREEN : card, k));
+                    r.set(x + slide, y, x + cw + slide, y + 104);
+                    cc.drawRoundRect(r, 24, 24, p);
+                    int fg = i % 2 == 0 ? on(GREEN) : ink;
+                    draw(cc, layout(l.items.get(i).label.replace("*", ""), 26, bold, cw - 30, Layout.Alignment.ALIGN_NORMAL, 3, 0, fg), x + 16 + slide, y + 16, k);
+                    p.setColor(withAlpha(bg, k));
+                    cc.drawCircle(cx, y + 52, 18, p);
+                    stroke.setColor(withAlpha(GREEN, k));
+                    cc.drawCircle(cx, y + 52, 16, stroke);
+                    p.setColor(withAlpha(CORAL, k));
+                    cc.drawCircle(cx, y + 52, 7, p);
+                }
+            }).draw(c);
+    }
+
+    /** Steps climbing up to the right */
+    private void staircase(Canvas c, Line l, float s) {
+        int n = Math.max(2, Math.min(5, l.items.size()));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 62)
+            .add(600, 40, (cc, top) -> {
+                float base = top + 580, stepW = (W - 2 * M) / n, stepH = 480f / n;
+                for (int i = 0; i < n; i++) {
+                    float k = easeBack(clamp((s - 0.2f - i * 0.18f) / 0.4f));
+                    if (k <= 0) continue;
+                    float x = M + stepW * i, h = stepH * (i + 1) * clamp(k);
+                    int col = mix(GREEN, LIME, i / (float) Math.max(1, n - 1));
+                    p.setColor(col);
+                    r.set(x + 4, base - h, x + stepW - 4, base);
+                    cc.drawRoundRect(r, 14, 14, p);
+                    text(cc, String.format(Locale.US, "%02d", i + 1), x + stepW / 2, base - h + 56, 40, black, on(col), clamp(k), Paint.Align.CENTER, stepW);
+                    StaticLayout lab = layout(l.items.get(i).label.replace("*", ""), 22, bold, stepW - 8, Layout.Alignment.ALIGN_CENTER, 3, 0, ink);
+                    draw(cc, lab, x + 4, base - h - lab.getHeight() - 12, clamp(k));
+                }
+            }).draw(c);
+    }
+
+    /** A winding road with milestone flags */
+    private void road(Canvas c, Line l, float s) {
+        int n = Math.max(2, Math.min(5, l.items.size()));
+        heading(l, s, Layout.Alignment.ALIGN_NORMAL, 62)
+            .add(640, 30, (cc, top) -> {
+                Path roadPath = new Path();
+                float y0 = top + 20, y1 = top + 620;
+                roadPath.moveTo(W - M - 40, y1);
+                roadPath.cubicTo(M - 60, y1 - 120, W + 40, y0 + 330, W / 2f, y0 + 260);
+                roadPath.cubicTo(M - 40, y0 + 200, M + 120, y0, W - M - 60, y0);
+                PathMeasure pm = new PathMeasure(roadPath, false);
+                float prog = ease(clamp((s - 0.15f) / 1.0f));
+                Path seg = new Path();
+                pm.getSegment(0, pm.getLength() * prog, seg, true);
+                stroke.setStrokeWidth(46);
+                stroke.setColor(mix(bg, ink, dark ? 0.16f : 0.12f));
+                cc.drawPath(seg, stroke);
+                stroke.setStrokeWidth(4);
+                stroke.setColor(withAlpha(ink, 0.6f));
+                stroke.setPathEffect(new android.graphics.DashPathEffect(new float[]{18, 16}, 0));
+                cc.drawPath(seg, stroke);
+                stroke.setPathEffect(null);
+                float[] pos = new float[2];
+                for (int i = 0; i < n; i++) {
+                    float f = (i + 0.6f) / (n + 0.2f);
+                    if (f > prog) break;
+                    pm.getPosTan(pm.getLength() * f, pos, null);
+                    float k = easeBack(clamp((prog - f) / 0.15f));
+                    stroke.setStrokeWidth(4);
+                    stroke.setColor(ink);
+                    cc.drawLine(pos[0], pos[1], pos[0], pos[1] - 70 * k, stroke);
+                    Path flag = new Path();
+                    flag.moveTo(pos[0], pos[1] - 70 * k);
+                    flag.lineTo(pos[0] + 44 * k, pos[1] - 56 * k);
+                    flag.lineTo(pos[0], pos[1] - 42 * k);
+                    flag.close();
+                    p.setColor(tone(i));
+                    cc.drawPath(flag, p);
+                    boolean right = pos[0] < W / 2f;
+                    float lw = 230;
+                    float lx = right ? pos[0] + 54 : pos[0] - 54 - lw;
+                    lx = Math.max(16, Math.min(W - 16 - lw, lx));
+                    draw(cc, layout(l.items.get(i).label.replace("*", ""), 24, bold, lw, right ? Layout.Alignment.ALIGN_NORMAL : Layout.Alignment.ALIGN_OPPOSITE, 3, 0, ink), lx, pos[1] - 70, clamp(k));
+                }
+            }).draw(c);
+    }
+
+    private void hubVariant(Canvas c, Line l, float s, float t) {
+        switch (vHub) {
+            case 1: orbitHub(c, l, s, t); break;
+            case 2: venn(c, l, s); break;
+            default: hub(c, l, s);
+        }
+    }
+
+    /** Items circling a centre on a tilted orbit */
+    private void orbitHub(Canvas c, Line l, float s, float t) {
+        int n = Math.max(2, Math.min(6, l.items.size()));
+        new Stack().tag(l.kicker, rise(s, 0), Layout.Alignment.ALIGN_CENTER)
+            .add(720, 20, (cc, top) -> {
+                float cx = W / 2f, cy = top + 360, rx = 270, ry = 300;
+                float k0 = easeBack(clamp(s / 0.45f));
+                stroke.setStrokeWidth(2);
+                stroke.setColor(faint);
+                r.set(cx - rx, cy - ry, cx + rx, cy + ry);
+                cc.drawOval(r, stroke);
+                p.setShadowLayer(30, 0, 12, withAlpha(0x44000000, clamp(k0)));
+                p.setColor(withAlpha(GREEN, clamp(k0)));
+                cc.drawCircle(cx, cy, 150 * Math.max(0, k0), p);
+                p.clearShadowLayer();
+                StaticLayout title = layout(rich(l.main, 36), fitBlock(l.main, black, 38, 4), black, 240, Layout.Alignment.ALIGN_CENTER, 4, headSpacing, on(GREEN));
+                draw(cc, title, cx - 120, cy - title.getHeight() / 2f, rise(s, 0.2f));
+                float spin = t * 0.12f;
+                for (int i = 0; i < n; i++) {
+                    float k = easeBack(clamp((s - 0.3f - i * 0.12f) / 0.4f));
+                    if (k <= 0) continue;
+                    double a = Math.toRadians(-90 + 360.0 * i / n) + spin;
+                    float x = cx + (float) Math.cos(a) * rx, y = cy + (float) Math.sin(a) * ry;
+                    p.setColor(surface);
+                    p.setShadowLayer(16, 0, 6, 0x33000000);
+                    cc.drawCircle(x, y, 54 * clamp(k), p);
+                    p.clearShadowLayer();
+                    icon(cc, l.items.get(i).icon.isEmpty() ? "spark" : l.items.get(i).icon, x - 24, y - 24, 48, withAlpha(GREEN, clamp(k)));
+                    draw(cc, layout(l.items.get(i).label.replace("*", ""), 22, bold, 170, Layout.Alignment.ALIGN_CENTER, 2, 0, ink), x - 85, y + 60, clamp(k));
+                }
+            }).draw(c);
+    }
+
+    /** Two or three overlapping circles */
+    private void venn(Canvas c, Line l, float s) {
+        int n = Math.max(2, Math.min(3, l.items.size()));
+        heading(l, s, Layout.Alignment.ALIGN_CENTER, 62)
+            .add(560, 30, (cc, top) -> {
+                float cx = W / 2f, cy = top + 280, rad = 175, d = n == 2 ? 110 : 120;
+                for (int i = 0; i < n; i++) {
+                    float k = easeBack(clamp((s - 0.2f - i * 0.18f) / 0.45f));
+                    if (k <= 0) continue;
+                    double a = n == 2 ? Math.toRadians(i == 0 ? 180 : 0) : Math.toRadians(-90 + 120 * i);
+                    float x = cx + (float) Math.cos(a) * d, y = cy + (float) Math.sin(a) * d;
+                    p.setColor(withAlpha(tone(i), 0.55f));
+                    cc.drawCircle(x, y, rad * k, p);
+                    float lx = cx + (float) Math.cos(a) * d * 1.75f, ly = cy + (float) Math.sin(a) * d * 1.75f;
+                    draw(cc, layout(l.items.get(i).label.replace("*", ""), 26, bold, 190, Layout.Alignment.ALIGN_CENTER, 3, 0, ink), lx - 95, ly - 26, clamp(k));
+                }
+                String mid0 = l.sub.isEmpty() ? "" : l.sub.replace("*", "");
+                if (!mid0.isEmpty()) {
+                    float k = rise(s, 0.8f);
+                    p.setColor(withAlpha(surface, k));
+                    cc.drawCircle(cx, cy, 62 * k, p);
+                    draw(cc, layout(mid0, 20, bold, 110, Layout.Alignment.ALIGN_CENTER, 3, 0, luminance(surface) < 0.5f ? ink : 0xFF15161A), cx - 55, cy - 24, k);
+                }
+            }).draw(c);
+    }
+
+    /* ---------- background ornaments, one per video ---------- */
+
+    private void ornament(Canvas c, float t) {
+        int col = dark ? 0x14FFFFFF : withAlpha(GREEN, 0.10f);
+        switch (vOrnament) {
+            case 1: { // slow concentric rings off the corner
+                stroke.setStrokeWidth(2);
+                stroke.setColor(col);
+                for (int i = 1; i <= 7; i++) {
+                    float rr = 120 * i + 20 * (float) Math.sin(t * 0.4 + i);
+                    c.drawCircle(W * 1.05f, H * 0.12f, rr, stroke);
+                }
+                break;
+            }
+            case 2: { // diagonal hatching drifting
+                stroke.setStrokeWidth(2);
+                stroke.setColor(col);
+                float off = (t * 12) % 48;
+                for (float x = -H; x < W + H; x += 48) c.drawLine(x + off, 0, x + off + H * 0.6f, H, stroke);
+                break;
+            }
+            case 3: { // graph paper
+                stroke.setStrokeWidth(1);
+                stroke.setColor(col);
+                for (float x = 0; x <= W; x += 40) c.drawLine(x, 0, x, H, stroke);
+                for (float y = 0; y <= H; y += 40) c.drawLine(0, y, W, y, stroke);
+                break;
+            }
+            case 4: { // floating bokeh
+                java.util.Random rnd = new java.util.Random(7);
+                for (int i = 0; i < 16; i++) {
+                    float x = rnd.nextFloat() * W, sp = 10 + rnd.nextFloat() * 20, rr = 12 + rnd.nextFloat() * 46;
+                    float y = (rnd.nextFloat() * H - t * sp) % H;
+                    if (y < 0) y += H;
+                    p.setColor(withAlpha(i % 3 == 0 ? LIME : GREEN, dark ? 0.10f : 0.08f));
+                    c.drawCircle(x, y, rr, p);
+                }
+                break;
+            }
+            case 5: { // one big outline shape turning slowly
+                c.save();
+                c.rotate(t * 4, W * 0.75f, H * 0.3f);
+                stroke.setStrokeWidth(3);
+                stroke.setColor(col);
+                r.set(W * 0.75f - 260, H * 0.3f - 260, W * 0.75f + 260, H * 0.3f + 260);
+                c.drawRoundRect(r, 90, 90, stroke);
+                c.restore();
+                break;
+            }
+            default: // fine dot grid
+                p.setColor(dark ? 0x0FFFFFFF : withAlpha(GREEN, 0.10f));
+                for (float y = 24; y < H; y += 32) for (float x = 24; x < W; x += 32) c.drawCircle(x, y, 1.3f, p);
+        }
+    }
+
     /* ---------- drawing helpers ---------- */
 
     private void tile(Canvas c, float x, float y, float size, String icon, float a) {
@@ -1748,7 +2512,10 @@ final class KeynoteRenderer extends BitmapOverlay {
         tp.setColor(withAlpha(color, a));
         tp.setTextAlign(align);
         String shown = TextUtils.ellipsize(s, tp, maxW, TextUtils.TruncateAt.END).toString();
+        int save = a < 1 ? c.save() : -1;
+        if (a < 1) enter(c, x, y, a);
         c.drawText(shown, x, y + (1 - a) * 24, tp);
+        if (save >= 0) c.restoreToCount(save);
         tp.setTextAlign(Paint.Align.LEFT);
     }
 
@@ -1775,9 +2542,24 @@ final class KeynoteRenderer extends BitmapOverlay {
     private void draw(Canvas c, StaticLayout l, float x, float y, float a) {
         if (a <= 0) return;
         int save = a < 1 ? c.saveLayerAlpha(0, 0, W, H, (int) (255 * a)) : c.save();
+        if (a < 1) enter(c, x + l.getWidth() / 2f, y + l.getHeight() / 2f, a);
         c.translate(x, y);
         l.draw(c);
         c.restoreToCount(save);
+    }
+
+    /** How text arrives in this video: rise (default), slide from the left or right, or pop */
+    private void enter(Canvas c, float cx, float cy, float a) {
+        switch (vEntry) {
+            case 1: c.translate(-(1 - a) * 70, 0); break;
+            case 2: c.translate((1 - a) * 70, 0); break;
+            case 3: {
+                float sc = 0.82f + 0.18f * a;
+                c.scale(sc, sc, cx, cy);
+                break;
+            }
+            default:
+        }
     }
 
     private float fit(String s, Typeface tf, float size, float maxW) {
@@ -1847,7 +2629,7 @@ final class KeynoteRenderer extends BitmapOverlay {
     }
 
     private static float rise(float s, float delay) {
-        return ease(clamp((s - delay * 0.7f) / 0.3f));
+        return ease(clamp((s - delay * 0.7f * sTempo) / (0.3f * sTempo)));
     }
 
     private static float clamp(float v) {
@@ -1855,7 +2637,11 @@ final class KeynoteRenderer extends BitmapOverlay {
     }
 
     private static float ease(float x) {
-        return 1 - (1 - x) * (1 - x) * (1 - x);
+        switch (sEase) {
+            case 1: return 1 - (float) Math.pow(1 - x, 5); // snappy
+            case 2: return x >= 1 ? 1 : 1 - (float) Math.pow(2, -10 * x); // expo
+            default: return 1 - (1 - x) * (1 - x) * (1 - x);
+        }
     }
 
     private static float easeBack(float x) {

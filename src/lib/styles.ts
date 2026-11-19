@@ -239,5 +239,28 @@ export function pickStyle(preset?: string | null, type?: string | null, language
   const indic = set.indic[language as "te" | "hi" | "ta"] ?? null;
   const { indic: _all, ...fonts } = set;
   void _all;
-  return { palette, type: t, fonts: { ...fonts, indic } };
+  return { palette, type: t, fonts: { ...fonts, indic }, variants: pickVariants() };
+}
+
+/* ---------- per-video variants: chart, diagram and motion styles ---------- */
+
+// How many styles the app can draw for each kind of illustration or motion
+const VARIANT_COUNTS = { bars: 5, line: 4, donut: 4, org: 4, timeline: 4, hub: 3, transition: 5, camera: 4, ornament: 6, entry: 4, tempo: 3, ease: 3 } as const;
+type VariantKey = keyof typeof VARIANT_COUNTS;
+const recentVariants: Partial<Record<VariantKey, number[]>> = {};
+
+/** One style per kind for this video, avoiding the ones used in recent videos */
+export function pickVariants() {
+  const out = {} as Record<VariantKey, number>;
+  for (const key of Object.keys(VARIANT_COUNTS) as VariantKey[]) {
+    const count = VARIANT_COUNTS[key];
+    const recent = recentVariants[key] ?? [];
+    const fresh = Array.from({ length: count }, (_, i) => i).filter((i) => !recent.includes(i));
+    const pool = fresh.length ? fresh : Array.from({ length: count }, (_, i) => i);
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    out[key] = pick;
+    // Remember all but one of the options, so each new video gets one it hasn't had lately
+    recentVariants[key] = [...recent, pick].slice(-(count - 1));
+  }
+  return out;
 }
