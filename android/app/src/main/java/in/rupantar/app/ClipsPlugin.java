@@ -76,7 +76,12 @@ public class ClipsPlugin extends Plugin {
     public void pickVideo(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("video/*");
+        if (Boolean.TRUE.equals(call.getBoolean("allowAudio", false))) {
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "audio/*"});
+        } else {
+            intent.setType("video/*");
+        }
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(call, intent, "picked");
     }
@@ -94,9 +99,9 @@ public class ClipsPlugin extends Plugin {
         } catch (SecurityException ignored) {
             // Some providers don't offer lasting access; the clip still works this session
         }
-        JSObject ret = describe(uri);
+        JSObject ret = describe(uri, Boolean.TRUE.equals(call.getBoolean("allowAudio", false)));
         if (ret == null) {
-            call.reject("That file can't be read as a video.");
+            call.reject("That file can't be read. Choose a video or audio file.");
             return;
         }
         call.resolve(ret);
@@ -106,30 +111,40 @@ public class ClipsPlugin extends Plugin {
     @PluginMethod
     public void check(PluginCall call) {
         String uri = call.getString("uri");
-        JSObject ret = uri == null ? null : describe(Uri.parse(uri));
+        JSObject ret = uri == null ? null : describe(Uri.parse(uri), false);
         JSObject out = new JSObject();
         out.put("ok", ret != null);
         if (ret != null) out.put("durationMs", ret.optLong("durationMs"));
         call.resolve(out);
     }
 
-    private JSObject describe(Uri uri) {
+    private JSObject describe(Uri uri, boolean allowAudio) {
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try {
             r.setDataSource(getContext(), uri);
             String d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
             String hasVideo = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO);
-            if (d == null || !"yes".equals(hasVideo)) return null;
+            if (d == null || (!allowAudio && !"yes".equals(hasVideo))) return null;
             JSObject ret = new JSObject();
             ret.put("uri", uri.toString());
             ret.put("durationMs", Long.parseLong(d));
             ret.put("name", displayName(uri));
+            ret.put("size", sizeOf(uri));
+            ret.put("mimeType", getContext().getContentResolver().getType(uri));
+            ret.put("hasVideo", "yes".equals(hasVideo));
             return ret;
         } catch (Exception e) {
             return null;
         } finally {
             try { r.release(); } catch (Exception ignored) { }
         }
+    }
+
+    private long sizeOf(Uri uri) {
+        try (Cursor c = getContext().getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getLong(0);
+        } catch (Exception ignored) { }
+        return -1;
     }
 
     private String displayName(Uri uri) {
@@ -153,8 +168,8 @@ public class ClipsPlugin extends Plugin {
             return;
         }
         String uriString = call.getString("uri");
-        Long startMs = call.getLong("startMs");
-        Long endMs = call.getLong("endMs");
+        Long startMs = number(call, "startMs");
+        Long endMs = number(call, "endMs");
         if (uriString == null || startMs == null || endMs == null || endMs <= startMs) {
             call.reject("Missing video or times.");
             return;
@@ -252,6 +267,12 @@ public class ClipsPlugin extends Plugin {
             finish();
             call.reject("The clip couldn't be made: " + e.getMessage(), e);
         }
+    }
+
+    /** Reads a number from JS whether it arrives as an int, a long or a double (0 arrives as an int) */
+    private static Long number(PluginCall call, String key) {
+        Object v = call.getData().opt(key);
+        return v instanceof Number ? ((Number) v).longValue() : null;
     }
 
     @PluginMethod

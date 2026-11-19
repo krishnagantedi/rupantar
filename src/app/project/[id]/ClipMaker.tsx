@@ -9,6 +9,7 @@ import { isApp } from "@/lib/native";
 type Stage =
   | { kind: "idle" }
   | { kind: "choose" }
+  | { kind: "need-video"; then: Voice | null }
   | { kind: "working"; label: string; percent: number }
   | { kind: "done"; path: string; savedToGallery: boolean; ai: boolean }
   | { kind: "error"; message: string };
@@ -41,14 +42,19 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
   const last = segments[short.toLine - 1];
   if (!first || !last) return null;
 
-  async function originalVideo(): Promise<string | null> {
-    const { Clips, savedVideo, rememberVideo, forgetVideo } = await import("@/lib/native/clips");
+  /* The original video, if this phone already has access to it */
+  async function knownVideo(): Promise<string | null> {
+    const { Clips, savedVideo, forgetVideo } = await import("@/lib/native/clips");
     const saved = savedVideo(projectId);
-    if (saved) {
-      const { ok } = await Clips.check({ uri: saved });
-      if (ok) return saved;
-      forgetVideo(projectId);
-    }
+    if (!saved) return null;
+    const { ok } = await Clips.check({ uri: saved });
+    if (ok) return saved;
+    forgetVideo(projectId);
+    return null;
+  }
+
+  async function chooseVideo(): Promise<string | null> {
+    const { Clips, rememberVideo } = await import("@/lib/native/clips");
     try {
       const picked = await Clips.pickVideo();
       const minutes = picked.durationMs / 60000;
@@ -58,16 +64,20 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
       }
       rememberVideo(projectId, picked.uri);
       return picked.uri;
-    } catch {
-      setStage({ kind: "idle" });
+    } catch (e) {
+      if ((e as { code?: string }).code === "CANCELLED") setStage({ kind: "idle" });
+      else setStage({ kind: "error", message: (e as Error).message || "That file can't be used." });
       return null;
     }
   }
 
-  async function run(ai: Voice | null) {
+  async function run(ai: Voice | null, pick = false) {
     const { Clips, captionsFor } = await import("@/lib/native/clips");
-    const uri = await originalVideo();
-    if (!uri) return;
+    const uri = pick ? await chooseVideo() : await knownVideo();
+    if (!uri) {
+      if (!pick) setStage({ kind: "need-video", then: ai });
+      return;
+    }
 
     let audioBase64: string | undefined;
     let chunks: string[] | undefined;
@@ -140,6 +150,19 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
         </div>
       )}
 
+      {stage.kind === "need-video" && (
+        <div>
+          <p className="text-[13px] font-bold">Choose the original video</p>
+          <p className="mt-0.5 text-[12px] text-ink-soft">
+            Clips are cut from your video file on this phone. Pick the same video you uploaded; Rupantar remembers it for the rest of this project.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => run(stage.then, true)}>Choose video</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "idle" })}>Cancel</button>
+          </div>
+        </div>
+      )}
+
       {stage.kind === "working" && (
         <div role="status">
           <p className="text-[13px] font-semibold">{stage.label}… {stage.percent > 0 ? `${stage.percent}%` : ""}</p>
@@ -168,7 +191,10 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
       {stage.kind === "error" && (
         <div>
           <p role="alert" className="text-[13px] font-semibold text-[#b4462f]">{stage.message}</p>
-          <button type="button" className="btn btn-ghost btn-sm mt-2" onClick={() => setStage({ kind: "idle" })}>Try again</button>
+          <div className="mt-2 flex gap-2">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "idle" })}>Try again</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "need-video", then: null })}>Choose a different video</button>
+          </div>
         </div>
       )}
     </div>

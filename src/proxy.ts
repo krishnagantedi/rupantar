@@ -24,10 +24,10 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  // Refreshes the session cookie when needed. Keep this call directly after creating the client.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Refreshes the session cookie when needed and checks the sign-in token locally (no network
+  // round trip when the token is still valid). Keep this call directly after creating the client.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ? { id: data.claims.sub } : null;
 
   const path = request.nextUrl.pathname;
   const needsUser = PROTECTED.some((p) => path === p || path.startsWith(`${p}/`));

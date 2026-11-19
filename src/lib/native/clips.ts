@@ -3,7 +3,7 @@ import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 type Caption = { text: string; startMs: number; endMs: number };
 
 export interface ClipsPlugin {
-  pickVideo(): Promise<{ uri: string; durationMs: number; name: string }>;
+  pickVideo(o?: { allowAudio?: boolean }): Promise<{ uri: string; durationMs: number; name: string; size: number; mimeType?: string; hasVideo: boolean }>;
   check(o: { uri: string }): Promise<{ ok: boolean; durationMs?: number }>;
   make(o: {
     uri: string;

@@ -18,6 +18,7 @@ import {
 } from "@/components/icons";
 import { ProjectMenu, shareText } from "@/components/ProjectMenu";
 import { ClipMaker } from "./ClipMaker";
+import { isApp } from "@/lib/native";
 import { IconWell, ScreenHeader, Thumb } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import type { Segment } from "@/lib/data";
@@ -297,6 +298,41 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
   );
 }
 
+/* Live progress of the Android app's background upload; on the website, just a note */
+function UploadProgress({ projectId }: { projectId: string }) {
+  const [state, setState] = useState<{ percent: number; state: string } | null>(null);
+  useEffect(() => {
+    if (!isApp()) return;
+    let handle: { remove: () => void } | undefined;
+    (async () => {
+      const { Uploads } = await import("@/lib/native/uploads");
+      const s = await Uploads.status();
+      if (s.projectId === projectId) setState(s);
+      handle = await Uploads.addListener("upload", (u) => {
+        if (u.projectId === projectId) setState(u);
+      });
+    })();
+    return () => handle?.remove();
+  }, [projectId]);
+
+  if (!state || state.state === "idle") {
+    return <p className="mt-1 text-[13px] text-ink-soft">If the upload stopped, start again from New video.</p>;
+  }
+  if (state.state === "failed") {
+    return <p className="mt-1 text-[13px] font-semibold text-[#b4462f]">The upload failed. Check your connection and upload the video again from New video.</p>;
+  }
+  return (
+    <div className="mt-2 w-full">
+      <p className="text-[13px] text-ink-soft">
+        {state.state === "done" ? "Uploaded. Starting transcription…" : `Uploading… ${state.percent}%. You can close the app; it keeps going.`}
+      </p>
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-teal-tint" aria-hidden="true">
+        <div className="h-full rounded-full bg-teal transition-[width]" style={{ width: `${Math.max(4, state.percent)}%` }} />
+      </div>
+    </div>
+  );
+}
+
 /* Fixes to the transcript are saved and used by every later Rewrite and Write again */
 function TranscriptEditor({ projectId, segments, sc, notify }: { projectId: string; segments: Segment[]; sc: string; notify: (m: string) => void }) {
   const [lines, setLines] = useState(() => segments.map((s) => s.text));
@@ -456,11 +492,11 @@ function Working({ project }: { project: Project }) {
           <span className="text-[13px] font-bold text-teal">{project.status === "generating" ? "Writing" : "Working"}</span>
         </div>
         <h2 className="mt-4 text-[17px] font-extrabold">{project.status === "generating" ? "Writing your week" : project.status === "uploading" ? "Waiting for the upload" : "Transcribing your video"}</h2>
-        <p className="mt-1 text-[13px] text-ink-soft">
-          {project.status === "uploading"
-            ? "If the upload stopped, start again from New video."
-            : "Usually a few minutes. You can leave this screen; it keeps going without you."}
-        </p>
+        {project.status === "uploading" ? (
+          <UploadProgress projectId={project.id} />
+        ) : (
+          <p className="mt-1 text-[13px] text-ink-soft">Usually a few minutes. You can leave this screen; it keeps going without you.</p>
+        )}
         <ol className="mt-5 w-full space-y-3 text-left text-[13px]">
           {steps.map((s) => (
             <li key={s.label} className="flex items-center gap-3">

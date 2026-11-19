@@ -7,6 +7,12 @@ import { IconGlobe, IconLink, IconUpload } from "@/components/icons";
 import { ScreenHeader } from "@/components/ui";
 import { languageOf, usePrefs } from "@/lib/prefs";
 import { upload } from "@vercel/blob/client";
+import { isApp } from "@/lib/native";
+
+/* A file chosen on the website (File) or in the Android app (a content uri the app can read later) */
+type Picked = { name: string; size: number; durationSec: number | null; file?: File; uri?: string; hasVideo?: boolean };
+const EXT_BY_TYPE: Record<string, string> = { "video/mp4": "mp4", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/aac": "aac", "audio/ogg": "ogg", "video/webm": "webm", "audio/webm": "webm" };
+const noop = () => () => {};
 
 const STYLE_LABEL = { mixed: "as you speak", native: "in its own script", roman: "in Roman letters" };
 const MAX_BYTES = 1536 * 1024 * 1024; // 1.5 GB, matches /api/blob-upload
@@ -50,7 +56,8 @@ export default function NewVideo() {
   );
   const [choice, setSource] = useState<"link" | "upload" | null>(null);
   const source = choice ?? (hashIsLink ? "link" : "upload");
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<Picked | null>(null);
+  const app = useSyncExternalStore(noop, isApp, () => false);
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [limitHit, setLimitHit] = useState(false);
@@ -73,7 +80,7 @@ export default function NewVideo() {
     setLimitHit(false);
     setStage("preparing");
 
-    const durationSec = await readDuration(file);
+    const durationSec = file.durationSec ?? (file.file ? await readDuration(file.file) : null);
     const res = await fetch("/api/projects/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -88,14 +95,40 @@ export default function NewVideo() {
     }
     const { projectId, uploadPath } = body as { projectId: string; uploadPath: string };
 
+    if (file.uri) {
+      // Android app: the phone uploads in the background with a notification, then starts transcription
+      const direct = await fetch(`/api/projects/${projectId}/direct-upload/`, { method: "POST" });
+      const d = await direct.json().catch(() => ({}));
+      if (!direct.ok) {
+        setError(d.error ?? "Couldn't start the upload. Try again.");
+        setStage("idle");
+        return;
+      }
+      try {
+        const { Uploads } = await import("@/lib/native/uploads");
+        await Uploads.start({ uri: file.uri, url: d.url, contentType: d.contentType, startUrl: d.startUrl, projectId, title: title || file.name });
+        if (file.hasVideo) {
+          const { rememberVideo } = await import("@/lib/native/clips");
+          rememberVideo(projectId, file.uri);
+        }
+      } catch (e) {
+        setError((e as Error).message || "Couldn't start the upload. Try again.");
+        setStage("idle");
+        return;
+      }
+      router.push(`/project/${projectId}/`);
+      return;
+    }
+    if (!file.file) return;
+
     setStage("uploading");
     setProgress(0);
     try {
-      await upload(uploadPath, file, {
+      await upload(uploadPath, file.file, {
         access: "private",
         handleUploadUrl: "/api/blob-upload/",
         clientPayload: projectId,
-        contentType: file.type || "application/octet-stream",
+        contentType: file.file.type || "application/octet-stream",
         multipart: file.size > 50 * 1024 * 1024,
         onUploadProgress: (e) => setProgress(e.percentage / 100),
       });
@@ -161,7 +194,20 @@ export default function NewVideo() {
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => fileInput.current?.click()}
+                onClick={async () => {
+                  if (!app) return fileInput.current?.click();
+                  // Android app: the phone's own picker, so the file can upload in the background and be reused for clips
+                  try {
+                    const { Clips } = await import("@/lib/native/clips");
+                    const p = await Clips.pickVideo({ allowAudio: true });
+                    const ext = /\.[a-z0-9]+$/i.test(p.name) ? "" : `.${EXT_BY_TYPE[p.mimeType ?? ""] ?? "mp4"}`;
+                    setFile({ name: p.name + ext, size: p.size, durationSec: p.durationMs / 1000, uri: p.uri, hasVideo: p.hasVideo });
+                    setError(null);
+                    if (!title) setTitle(p.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 120));
+                  } catch (e) {
+                    if ((e as { code?: string }).code !== "CANCELLED") setError((e as Error).message);
+                  }
+                }}
                 className="glass flex w-full flex-col items-center gap-2 border-2 !border-dashed !border-teal/40 px-6 py-8 text-center hover:bg-white/80"
               >
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-tint text-teal-deep">
@@ -179,7 +225,7 @@ export default function NewVideo() {
                 className="sr-only"
                 onChange={(e) => {
                   const f = e.target.files?.[0] ?? null;
-                  setFile(f);
+                  setFile(f ? { name: f.name, size: f.size, durationSec: null, file: f } : null);
                   setError(null);
                   if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 120));
                 }}
@@ -223,7 +269,7 @@ export default function NewVideo() {
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-teal-tint" aria-hidden="true">
               <div className="h-full rounded-full bg-teal transition-[width]" style={{ width: `${stage === "uploading" ? progress * 100 : stage === "starting" ? 100 : 6}%` }} />
             </div>
-            <p className="mt-2 text-[12px] text-ink-faint">Keep this screen open until the upload finishes.</p>
+            <p className="mt-2 text-[12px] text-ink-faint">Keep this screen open until the upload finishes. The Android app uploads in the background.</p>
           </div>
         )}
 
