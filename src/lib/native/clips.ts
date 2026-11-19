@@ -17,6 +17,10 @@ export type VideoJob = {
   createdAt: number;
   durationMs?: number;
   savedToGallery?: boolean;
+  ytState?: "" | "uploading" | "posted" | "failed";
+  ytPercent?: number;
+  ytId?: string;
+  ytError?: string;
 };
 
 type JobInfo = { projectId: string; projectTitle: string; shortIndex: number; title: string };
@@ -41,6 +45,7 @@ export interface ClipsPlugin {
   lastCrash(): Promise<{ report?: string }>;
   cancel(): Promise<void>;
   share(o: { path: string; text?: string }): Promise<void>;
+  postYouTube(o: { id: string; accessToken: string; title: string; description: string; tags: string[]; privacy: "public" | "unlisted" | "private"; synthetic: boolean }): Promise<void>;
   addListener(event: "progress", fn: (p: { percent: number; stage?: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: "jobs", fn: (p: { jobs: VideoJob[] }) => void): Promise<PluginListenerHandle>;
 }

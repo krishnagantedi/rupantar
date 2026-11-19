@@ -28,6 +28,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="in.rupantar.app" android:host="auth" />
+                <data android:scheme="in.rupantar.app" android:host="youtube" />
             </intent-filter>
 
         </activity>

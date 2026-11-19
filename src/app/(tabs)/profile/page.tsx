@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IconChevron, IconDoor, IconGlobe, IconRupee, IconScript, IconWave, IconChart } from "@/components/icons";
 import { IconWell } from "@/components/ui";
+import { YouTubeCard } from "@/components/YouTubeCard";
 import { languageOf, usePrefs } from "@/lib/prefs";
 
 const STYLE_LABEL = { mixed: "As I speak", native: "Own script only", roman: "Roman letters" };
@@ -66,6 +67,8 @@ export default function Profile() {
           </li>
         ))}
       </ul>
+
+      <YouTubeCard />
 
       <div className="mt-6 flex flex-col gap-2 px-1">
         <form action="/auth/sign-out" method="post">

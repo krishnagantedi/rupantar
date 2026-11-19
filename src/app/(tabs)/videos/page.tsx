@@ -31,6 +31,7 @@ export default function VideosPage() {
   const [jobs, setJobs] = useState<VideoJob[] | null>(null);
   const [filter, setFilter] = useState<"all" | "clip" | "ai">("all");
   const [note, setNote] = useState<string | null>(null);
+  const [posting, setPosting] = useState<VideoJob | null>(null);
 
   useEffect(() => {
     if (!isApp()) return;
@@ -153,12 +154,29 @@ export default function VideosPage() {
                   </div>
                 )}
                 {j.stage === "failed" && <p className="mt-2 text-[12px] font-semibold text-[#b4462f]">{j.error || STAGE.failed}</p>}
+                {j.ytState === "uploading" && (
+                  <p className="mt-2 text-[12px] font-semibold text-teal" role="status">Posting to YouTube… {j.ytPercent ?? 0}%</p>
+                )}
+                {j.ytState === "posted" && (
+                  <p className="mt-2 text-[12px] font-semibold text-teal-deep">Posted to YouTube. New apps post as private until Google approves them; make it public in YouTube Studio.</p>
+                )}
+                {j.ytState === "failed" && <p className="mt-2 text-[12px] font-semibold text-[#b4462f]">{j.ytError || "Couldn't post to YouTube."}</p>}
 
                 <div className="mt-2 flex flex-wrap gap-2">
                   {j.stage === "ready" && (
                     <button type="button" className="btn btn-teal btn-sm" onClick={() => act(j, "share")}>
                       <IconUpload size={15} /> Share
                     </button>
+                  )}
+                  {j.stage === "ready" && j.ytState !== "uploading" && j.ytState !== "posted" && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPosting(j)}>
+                      Post to YouTube
+                    </button>
+                  )}
+                  {j.ytState === "posted" && j.ytId && (
+                    <a href={`https://youtube.com/shorts/${j.ytId}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+                      On YouTube
+                    </a>
                   )}
                   {j.projectId && (
                     <Link href={`/project/${j.projectId}/`} className="btn btn-ghost btn-sm">Open Short</Link>
@@ -172,6 +190,94 @@ export default function VideosPage() {
           );
         })}
       </ul>
+      {posting && <PostSheet job={posting} onClose={() => setPosting(null)} />}
     </main>
+  );
+}
+
+/** Title, description and visibility for a YouTube post, prefilled from the Short */
+function PostSheet({ job, onClose }: { job: VideoJob; onClose: () => void }) {
+  const [state, setState] = useState<"loading" | "ready" | "sending" | "connect" | "error">("loading");
+  const [error, setError] = useState("");
+  const [token, setToken] = useState("");
+  const [channel, setChannel] = useState("");
+  const [title, setTitle] = useState(job.title);
+  const [description, setDescription] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [privacy, setPrivacy] = useState<"public" | "unlisted" | "private">("public");
+
+  useEffect(() => {
+    (async () => {
+      const res = await fetch("/api/youtube/token/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId: job.projectId, shortIndex: job.shortIndex }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 409 || res.status === 503) return setState("connect");
+      if (!res.ok) {
+        setError(body.error ?? "Couldn't reach YouTube.");
+        return setState("error");
+      }
+      setToken(body.accessToken);
+      setChannel(body.channel ?? "");
+      setTitle(body.title || job.title);
+      setDescription(body.description ?? "");
+      setTags(body.tags ?? []);
+      setState("ready");
+    })();
+  }, [job]);
+
+  async function post() {
+    setState("sending");
+    try {
+      const { Clips } = await import("@/lib/native/clips");
+      await Clips.postYouTube({ id: job.id, accessToken: token, title: title.trim() || job.title, description, tags, privacy, synthetic: job.kind === "ai" });
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setState("error");
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-black/40" role="dialog" aria-modal="true" aria-label="Post to YouTube" onClick={onClose}>
+      <div className="glass w-full rounded-b-none p-5 pb-8" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-[17px] font-bold">Post to YouTube</h2>
+        {state === "loading" && <p className="mt-3 text-[13px] text-ink-soft">Getting your channel ready…</p>}
+        {state === "connect" && (
+          <div className="mt-3">
+            <p className="text-[13px] text-ink-soft">Connect your YouTube channel once, then post any video with one tap.</p>
+            <Link href="/profile/" className="btn btn-teal btn-sm mt-3">Connect YouTube</Link>
+          </div>
+        )}
+        {state === "error" && <p className="mt-3 text-[13px] font-semibold text-[#b4462f]">{error}</p>}
+        {(state === "ready" || state === "sending") && (
+          <div className="mt-3 space-y-3">
+            {channel && <p className="text-[12px] text-ink-soft">To <span className="font-bold text-ink">{channel}</span></p>}
+            <label className="block text-[12px] font-bold">
+              Title
+              <input className="mt-1 w-full rounded-xl border border-ink/15 bg-white/80 px-3 py-2 text-[14px] font-normal" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <label className="block text-[12px] font-bold">
+              Description
+              <textarea className="mt-1 h-24 w-full rounded-xl border border-ink/15 bg-white/80 px-3 py-2 text-[13px] font-normal" value={description} onChange={(e) => setDescription(e.target.value)} />
+            </label>
+            <div className="flex gap-1.5" role="radiogroup" aria-label="Who can watch">
+              {(["public", "unlisted", "private"] as const).map((p) => (
+                <button key={p} type="button" role="radio" aria-checked={privacy === p} onClick={() => setPrivacy(p)}
+                  className={`rounded-full px-3 py-1.5 text-[12px] font-bold capitalize ${privacy === p ? "bg-ink text-white" : "bg-ink/5 text-ink-soft"}`}>
+                  {p}
+                </button>
+              ))}
+            </div>
+            {job.kind === "ai" && <p className="text-[11.5px] text-ink-faint">Marked as AI-made, as YouTube requires.</p>}
+            <button type="button" className="btn btn-teal w-full" disabled={state === "sending"} onClick={post}>
+              {state === "sending" ? "Starting…" : "Post"}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

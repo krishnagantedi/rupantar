@@ -491,6 +491,9 @@ public class ClipsPlugin extends Plugin {
 
     final class Job {
         String id, kind, title, projectId, projectTitle, stage = "queued", path, thumb, error;
+        // Posting to YouTube: "" | uploading | posted | failed
+        String ytState = "", ytId, ytError;
+        int ytPercent;
         int shortIndex, percent;
         long createdAt, durationMs;
         boolean savedToGallery;
@@ -536,6 +539,10 @@ public class ClipsPlugin extends Plugin {
             o.put("createdAt", createdAt);
             o.put("durationMs", durationMs);
             o.put("savedToGallery", savedToGallery);
+            o.put("ytState", ytState);
+            o.put("ytPercent", ytPercent);
+            o.put("ytId", ytId);
+            o.put("ytError", ytError);
             return o;
         }
     }
@@ -669,6 +676,13 @@ public class ClipsPlugin extends Plugin {
                     j.createdAt = o.optLong("createdAt");
                     j.durationMs = o.optLong("durationMs");
                     j.savedToGallery = o.optBoolean("savedToGallery");
+                    j.ytState = o.optString("ytState", "");
+                    j.ytId = o.optString("ytId", null);
+                    j.ytError = o.optString("ytError", null);
+                    if ("uploading".equals(j.ytState)) {
+                        j.ytState = "failed";
+                        j.ytError = "Stopped when the app closed. Try again.";
+                    }
                     // Work that was running when the app closed didn't finish
                     if (!"ready".equals(j.stage) && !"failed".equals(j.stage)) {
                         j.stage = "failed";
@@ -709,7 +723,144 @@ public class ClipsPlugin extends Plugin {
         call.resolve();
     }
 
-    /** Opens a finished video in the phone's player */
+
+    /**
+     * Posts a finished video to the user's YouTube channel (resumable upload straight from the phone).
+     * The server gives a short-lived access token; progress shows on the video's card.
+     */
+    @PluginMethod
+    public void postYouTube(PluginCall call) {
+        String id = call.getString("id");
+        String token = call.getString("accessToken");
+        Job found = null;
+        synchronized (jobs) {
+            for (Job j : jobs) if (j.id.equals(id)) found = j;
+        }
+        if (found == null || found.path == null || !new File(found.path).exists()) {
+            call.reject("The video file is gone. Make it again.");
+            return;
+        }
+        if (token == null || token.isEmpty()) {
+            call.reject("Connect YouTube first.");
+            return;
+        }
+        if ("uploading".equals(found.ytState)) {
+            call.reject("It's already being posted.");
+            return;
+        }
+        final Job job = found;
+        job.ytState = "uploading";
+        job.ytPercent = 0;
+        job.ytError = null;
+        publishJobs(true);
+        call.resolve();
+
+        final String title = call.getString("title", job.title);
+        final String description = call.getString("description", "");
+        final String privacy = call.getString("privacy", "public");
+        final boolean synthetic = Boolean.TRUE.equals(call.getBoolean("synthetic", "ai".equals(job.kind)));
+        JSArray tagsJs = call.getArray("tags");
+        new Thread(() -> {
+            java.net.HttpURLConnection start = null, put = null;
+            try {
+                File file = new File(job.path);
+                JSONObject meta = new JSONObject();
+                JSONObject snippet = new JSONObject();
+                snippet.put("title", title.length() > 100 ? title.substring(0, 100) : title);
+                snippet.put("description", description.length() > 4900 ? description.substring(0, 4900) : description);
+                snippet.put("categoryId", "22");
+                if (tagsJs != null) snippet.put("tags", new org.json.JSONArray(tagsJs.toString()));
+                JSONObject status = new JSONObject();
+                status.put("privacyStatus", privacy);
+                status.put("selfDeclaredMadeForKids", false);
+                status.put("containsSyntheticMedia", synthetic);
+                meta.put("snippet", snippet);
+                meta.put("status", status);
+                byte[] metaBytes = meta.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+                // 1. Start a resumable session
+                start = (java.net.HttpURLConnection) new java.net.URL("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status").openConnection();
+                start.setRequestMethod("POST");
+                start.setDoOutput(true);
+                start.setConnectTimeout(20000);
+                start.setReadTimeout(30000);
+                start.setRequestProperty("Authorization", "Bearer " + token);
+                start.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                start.setRequestProperty("X-Upload-Content-Type", "video/mp4");
+                start.setRequestProperty("X-Upload-Content-Length", String.valueOf(file.length()));
+                try (OutputStream os = start.getOutputStream()) {
+                    os.write(metaBytes);
+                }
+                int code = start.getResponseCode();
+                String session = start.getHeaderField("Location");
+                if (code != 200 || session == null) throw new IllegalStateException(youtubeError(start, code));
+
+                // 2. Send the file
+                put = (java.net.HttpURLConnection) new java.net.URL(session).openConnection();
+                put.setRequestMethod("PUT");
+                put.setDoOutput(true);
+                put.setConnectTimeout(20000);
+                put.setReadTimeout(120000);
+                put.setFixedLengthStreamingMode(file.length());
+                put.setRequestProperty("Content-Type", "video/mp4");
+                long total = file.length(), sent = 0;
+                try (InputStream in = new FileInputStream(file); OutputStream os = put.getOutputStream()) {
+                    byte[] buf = new byte[256 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        os.write(buf, 0, n);
+                        sent += n;
+                        job.ytPercent = (int) (sent * 99 / Math.max(1, total));
+                        publishJobs(false);
+                    }
+                }
+                code = put.getResponseCode();
+                if (code != 200 && code != 201) throw new IllegalStateException(youtubeError(put, code));
+                String body;
+                try (InputStream in = put.getInputStream()) {
+                    body = new String(readAll(in), java.nio.charset.StandardCharsets.UTF_8);
+                }
+                job.ytId = new JSONObject(body).optString("id", null);
+                job.ytState = "posted";
+                job.ytPercent = 100;
+            } catch (Exception e) {
+                job.ytState = "failed";
+                job.ytError = e.getMessage() == null ? "Couldn't post it. Try again." : e.getMessage();
+            } finally {
+                if (start != null) start.disconnect();
+                if (put != null) put.disconnect();
+                publishJobs(true);
+            }
+        }).start();
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[16 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        return out.toByteArray();
+    }
+
+    /** A plain-language reason from YouTube's error reply */
+    private static String youtubeError(java.net.HttpURLConnection c, int code) {
+        String reason = "";
+        try (InputStream in = c.getErrorStream()) {
+            if (in != null) {
+                JSONObject err = new JSONObject(new String(readAll(in), java.nio.charset.StandardCharsets.UTF_8)).optJSONObject("error");
+                if (err != null) {
+                    org.json.JSONArray errs = err.optJSONArray("errors");
+                    reason = errs != null && errs.length() > 0 ? errs.getJSONObject(0).optString("reason", "") : err.optString("status", "");
+                }
+            }
+        } catch (Exception ignored) { }
+        if ("quotaExceeded".equals(reason) || "uploadLimitExceeded".equals(reason)) return "YouTube's daily upload limit is reached. Try again tomorrow.";
+        if (code == 401) return "YouTube sign-in expired. Try again.";
+        if ("youtubeSignupRequired".equals(reason)) return "This Google account has no YouTube channel yet.";
+        return "YouTube didn't accept it (" + code + (reason.isEmpty() ? "" : ", " + reason) + ").";
+    }
+
+    /** Opens the video's playback screen */
     @PluginMethod
     public void play(PluginCall call) {
         String path = call.getString("path");
