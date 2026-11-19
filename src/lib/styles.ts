@@ -1,4 +1,3 @@
-import "server-only";
 
 // Palettes taken from the creator's reference designs. One per video, used throughout it.
 export type Palette = { name: string; bg: string; surface: string; ink: string; soft: string; a1: string; a2: string; a3: string; dark: boolean; hud?: boolean };
@@ -33,11 +32,22 @@ const TYPES: Record<string, TypeStyle[]> = {
   berry: ["editorial", "script", "keynote"],
 };
 
-/** Picks a look for one video. Different every time, consistent within the video. */
-export function pickStyle(avoid?: string) {
-  const pool = PALETTES.filter((p) => p.name !== avoid);
-  const palette = pool[Math.floor(Math.random() * pool.length)];
-  const types = TYPES[palette.name] ?? ["keynote"];
-  const type = types[Math.floor(Math.random() * types.length)];
-  return { palette, type };
+export const TYPE_STYLES: { id: TypeStyle; label: string }[] = [
+  { id: "keynote", label: "Keynote" },
+  { id: "poster", label: "Poster" },
+  { id: "editorial", label: "Editorial" },
+  { id: "script", label: "Script" },
+  { id: "hud", label: "HUD" },
+];
+
+/**
+ * The look for one video: the chosen preset and font style, or a surprise.
+ * Different every time when left to chance, consistent within the video.
+ */
+export function pickStyle(preset?: string | null, type?: string | null) {
+  const chosen = PALETTES.find((p) => p.name === preset);
+  const palette = chosen ?? PALETTES[Math.floor(Math.random() * PALETTES.length)];
+  const fits = TYPES[palette.name] ?? ["keynote"];
+  const t = TYPE_STYLES.some((x) => x.id === type) ? (type as TypeStyle) : fits[Math.floor(Math.random() * fits.length)];
+  return { palette, type: t };
 }

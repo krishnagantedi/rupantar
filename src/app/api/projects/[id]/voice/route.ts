@@ -4,7 +4,7 @@ import { z } from "zod";
 import { DIRECTOR_VERSION, directorPrompt, TEMPLATES } from "@/prompts/director.v1";
 import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
-import { pickStyle } from "@/lib/server/styles";
+import { pickStyle } from "@/lib/styles";
 import { performLines, VOICES, type VoiceId } from "@/lib/server/tts";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 import type { LangId, WritingStyle } from "@/lib/prefs";
@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: project } = await supabase.from("projects").select("id, status, content_language").eq("id", id).maybeSingle();
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string } | null;
+  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string } | null;
   const voice = (body?.voice ?? "male") as VoiceId | "mine";
   if (typeof body?.index !== "number" || !(voice === "mine" || voice in VOICES)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   let myVoice: string | null = null;
@@ -61,7 +61,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       audio: performed.wav,
       format: "wav",
       theme: plan.theme,
-      style: pickStyle(),
+      style: pickStyle(body.preset, body.type),
       durationMs: performed.durationMs,
       hook: short.hook,
       lines: plan.lines.map((l, i) => ({ say: l.say, ...performed.timings[i], scene: l.scene })),

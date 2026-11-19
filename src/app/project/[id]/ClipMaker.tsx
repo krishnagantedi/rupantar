@@ -6,6 +6,16 @@ import { IconCheck, IconPlay, IconWave } from "@/components/icons";
 import type { Segment } from "@/lib/data";
 import type { ShortScript } from "@/lib/mock";
 import { isApp } from "@/lib/native";
+import { PALETTES, TYPE_STYLES } from "@/lib/styles";
+
+const LOOK_KEY = "rupantar.look";
+function savedLook(): { preset: string; type: string } {
+  try {
+    return JSON.parse(localStorage.getItem(LOOK_KEY) ?? "") as { preset: string; type: string };
+  } catch {
+    return { preset: "", type: "" };
+  }
+}
 
 type Stage =
   | { kind: "idle" }
@@ -31,6 +41,15 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   const router = useRouter();
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [smartCrop, setSmartCrop] = useState(false);
+  const [look, setLookState] = useState<{ preset: string; type: string }>(() => (typeof window === "undefined" ? { preset: "", type: "" } : savedLook()));
+  const setLook = (l: { preset: string; type: string }) => {
+    setLookState(l);
+    try {
+      localStorage.setItem(LOOK_KEY, JSON.stringify(l));
+    } catch {
+      /* remembered for this session only */
+    }
+  };
   // false while rendering on the server, true on the phone app once it loads
   const app = useSyncExternalStore(noop, isApp, () => false);
 
@@ -119,7 +138,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     const res = await fetch(`/api/projects/${projectId}/voice/`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ index, voice }),
+      body: JSON.stringify({ index, voice, preset: look.preset || null, type: look.type || null }),
     });
     const body = await res.json().catch(() => ({}));
     if (body.needsVoice) {
@@ -166,8 +185,61 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       {stage.kind === "choose" && (
         <div>
           <p className="text-[13px] font-bold">AI video</p>
-          <p className="mt-0.5 text-[12px] text-ink-soft">Made from this script: animated scenes, captions, and a voice reading it. Pick the voice.</p>
-          <button type="button" className="btn btn-teal btn-sm mt-3 w-full" onClick={() => makeAi("mine")}>My voice</button>
+          <p className="mt-0.5 text-[12px] text-ink-soft">Made from this script: animated scenes and a voice reading it.</p>
+
+          <p className="mt-3 text-[12px] font-bold">Look</p>
+          <div className="-mx-1 mt-1.5 flex gap-2 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Look">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!look.preset}
+              onClick={() => setLook({ ...look, preset: "" })}
+              className={`flex h-[74px] w-[64px] shrink-0 flex-col items-center justify-center rounded-[16px] border-2 bg-gradient-to-br from-[#F07A2B] via-[#2BB673] to-[#4E8B95] text-[11px] font-bold text-white ${!look.preset ? "border-ink" : "border-transparent"}`}
+            >
+              Surprise
+              <span className="text-[10px] font-semibold opacity-80">me</span>
+            </button>
+            {PALETTES.map((p) => (
+              <button
+                key={p.name}
+                type="button"
+                role="radio"
+                aria-checked={look.preset === p.name}
+                aria-label={p.name}
+                onClick={() => setLook({ ...look, preset: p.name })}
+                className={`flex h-[74px] w-[64px] shrink-0 flex-col justify-between rounded-[16px] border-2 p-2 ${look.preset === p.name ? "border-ink" : "border-transparent"}`}
+                style={{ background: p.bg }}
+              >
+                <span className="flex gap-1">
+                  <span className="h-3 w-3 rounded-full" style={{ background: p.a1 }} />
+                  <span className="h-3 w-3 rounded-full" style={{ background: p.a2 }} />
+                  <span className="h-3 w-3 rounded-full" style={{ background: p.a3 }} />
+                </span>
+                <span className="text-left text-[10.5px] font-bold capitalize" style={{ color: p.ink }}>{p.name}</span>
+              </button>
+            ))}
+          </div>
+
+          <p className="mt-3 text-[12px] font-bold">Fonts</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Fonts">
+            {[{ id: "", label: "Auto" }, ...TYPE_STYLES].map((t) => (
+              <button
+                key={t.id || "auto"}
+                type="button"
+                role="radio"
+                aria-checked={look.type === t.id}
+                onClick={() => setLook({ ...look, type: t.id })}
+                className={`rounded-full px-3 py-1.5 text-[12px] font-bold ${look.type === t.id ? "bg-teal text-white" : "bg-white text-ink-soft"} ${
+                  t.id === "poster" ? "uppercase tracking-wide" : t.id === "editorial" ? "font-serif italic" : t.id === "script" ? "italic" : t.id === "hud" ? "font-mono" : ""
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <p className="mt-3 text-[12px] font-bold">Voice</p>
+          <button type="button" className="btn btn-teal btn-sm mt-1.5 w-full" onClick={() => makeAi("mine")}>My voice</button>
           <div className="mt-2 flex gap-2">
             <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("male")}>AI male voice</button>
             <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("female")}>AI female voice</button>
