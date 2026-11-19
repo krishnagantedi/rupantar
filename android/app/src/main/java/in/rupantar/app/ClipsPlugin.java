@@ -349,13 +349,40 @@ public class ClipsPlugin extends Plugin {
         Args args = new Args(call.getData());
         Job job = newJob("ai", call);
         call.resolve(job.toJs());
+        String presenterUrl = call.getString("presenterUrl");
         enqueue(job, () -> {
             job.stage = "rendering";
-            makeAiOnMain(job, args);
+            if (presenterUrl == null || presenterUrl.isEmpty()) {
+                makeAiOnMain(job, args, null);
+                return;
+            }
+            // Download the presenter video off the main thread, then render
+            new Thread(() -> {
+                File f = new File(new File(getContext().getCacheDir(), "clips"), "presenter-" + System.currentTimeMillis() + ".mp4");
+                try {
+                    //noinspection ResultOfMethodCallIgnored
+                    f.getParentFile().mkdirs();
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(presenterUrl).openConnection();
+                    c.setConnectTimeout(20000);
+                    c.setReadTimeout(60000);
+                    try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(f)) {
+                        byte[] buf = new byte[128 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                    } finally {
+                        c.disconnect();
+                    }
+                } catch (Exception e) {
+                    //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                }
+                final File got = f.exists() && f.length() > 0 ? f : null;
+                handler.post(() -> makeAiOnMain(job, args, got));
+            }).start();
         });
     }
 
-    private void makeAiOnMain(Job job, Args call) {
+    private void makeAiOnMain(Job job, Args call, File presenter) {
         String audioBase64 = call.getString("audioBase64");
         String hook = call.getString("hook", "Rupantar");
         String format = call.getString("format", "mp3");
@@ -398,21 +425,46 @@ public class ClipsPlugin extends Plugin {
             }
             base.recycle();
 
-            EditedMediaItem picture = new EditedMediaItem.Builder(
-                new MediaItem.Builder().setUri(Uri.fromFile(blank)).setImageDurationMs(voiceMs).build())
-                .setFrameRate(60)
-                .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
-                    Presentation.createForWidthAndHeight(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
-                    new OverlayEffect(ImmutableList.of(new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, style)))
-                )))
-                .build();
+            EditedMediaItem picture;
+            if (presenter != null) {
+                // The presenter's video is the base: scaled so their head and shoulders sit in the circle
+                // the renderer leaves open at the bottom (see KeynoteRenderer presenter mode)
+                final float sc = KeynoteRenderer.PRESENTER_SCALE;
+                final float tx = 0f, ty = KeynoteRenderer.PRESENTER_NDC_Y - sc * KeynoteRenderer.PRESENTER_FACE_NDC_Y;
+                picture = new EditedMediaItem.Builder(
+                    new MediaItem.Builder().setUri(Uri.fromFile(presenter))
+                        .setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder().setEndPositionMs(voiceMs).build())
+                        .build())
+                    .setRemoveAudio(true)
+                    .setFrameRate(60)
+                    .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
+                        Presentation.createForWidthAndHeight(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
+                        (androidx.media3.effect.MatrixTransformation) t -> {
+                            android.graphics.Matrix m = new android.graphics.Matrix();
+                            m.postScale(sc, sc);
+                            m.postTranslate(tx, ty);
+                            return m;
+                        },
+                        new OverlayEffect(ImmutableList.of(new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, style)))
+                    )))
+                    .build();
+            } else {
+                picture = new EditedMediaItem.Builder(
+                    new MediaItem.Builder().setUri(Uri.fromFile(blank)).setImageDurationMs(voiceMs).build())
+                    .setFrameRate(60)
+                    .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
+                        Presentation.createForWidthAndHeight(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
+                        new OverlayEffect(ImmutableList.of(new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, style)))
+                    )))
+                    .build();
+            }
             EditedMediaItem audioItem = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(voice))).build();
             Composition composition = new Composition.Builder(ImmutableList.of(
                 new EditedMediaItemSequence(ImmutableList.of(picture)),
                 new EditedMediaItemSequence(ImmutableList.of(audioItem))
             )).build();
 
-            final File voiceFile = voice, baseFile = blank;
+            final File voiceFile = voice, baseFile = blank, presenterFile = presenter;
             transformer = new Transformer.Builder(getContext())
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
@@ -420,7 +472,7 @@ public class ClipsPlugin extends Plugin {
                     @Override
                     public void onCompleted(Composition c, ExportResult r) {
                         finish();
-                        delete(voiceFile, baseFile);
+                        delete(voiceFile, baseFile, presenterFile);
                         JSObject ret = new JSObject();
                         ret.put("path", out.getAbsolutePath());
                         ret.put("durationMs", r.durationMs);
@@ -431,7 +483,7 @@ public class ClipsPlugin extends Plugin {
                     @Override
                     public void onError(Composition c, ExportResult r, ExportException e) {
                         finish();
-                        delete(voiceFile, baseFile);
+                        delete(voiceFile, baseFile, presenterFile);
                         job.fail("The AI video couldn't be made: " + e.getMessage());
                     }
                 })

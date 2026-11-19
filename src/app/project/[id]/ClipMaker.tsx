@@ -41,6 +41,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   const router = useRouter();
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [smartCrop, setSmartCrop] = useState(false);
+  const [presenter, setPresenter] = useState(false);
   const [look, setLookState] = useState<{ preset: string; type: string }>(() => (typeof window === "undefined" ? { preset: "", type: "" } : savedLook()));
   const setLook = (l: { preset: string; type: string }) => {
     setLookState(l);
@@ -138,7 +139,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     const res = await fetch(`/api/projects/${projectId}/voice/`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ index, voice, preset: look.preset || null, type: look.type || null }),
+      body: JSON.stringify({ index, voice, preset: look.preset || null, type: look.type || null, presenter }),
       signal: AbortSignal.timeout(190_000),
     }).catch(() => null);
     if (!res) {
@@ -182,21 +183,45 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         }),
       );
     }
+    // The AI presenter renders on HeyGen; wait for it, then the phone puts it under the motion graphics
+    let presenterUrl: string | undefined;
+    let note = typeof body.voiceNote === "string" ? body.voiceNote : "";
+    if (body.presenter?.error) note = `${body.presenter.error} The video was made without it.`;
+    if (body.presenter?.id) {
+      const started = Date.now();
+      while (Date.now() - started < 9 * 60_000) {
+        const mins = Math.floor((Date.now() - started) / 60_000);
+        setStage({ kind: "working", label: `Recording your AI presenter (usually 1–4 minutes${mins ? `, ${mins} min so far` : ""})`, percent: Math.min(95, ((Date.now() - started) / 240_000) * 100) });
+        await new Promise((r) => setTimeout(r, 6000));
+        const r = await fetch(`/api/presenter/${body.presenter.id}/`, { cache: "no-store" }).catch(() => null);
+        const st = r?.ok ? await r.json().catch(() => null) : null;
+        if (st?.status === "ready") {
+          presenterUrl = st.url;
+          break;
+        }
+        if (st?.status === "failed") {
+          note = "The presenter didn't render, so the video was made without it.";
+          break;
+        }
+      }
+      if (!presenterUrl && !note) note = "The presenter took too long, so the video was made without it.";
+    }
     try {
       await Clips.makeAi({
+        presenterUrl,
         audioBase64: body.audio,
         format: body.format,
         durationMs: body.durationMs,
         hook: body.hook,
         theme: body.theme,
-        style: body.style,
+        style: presenterUrl ? { ...body.style, presenter: true } : body.style,
         lines: body.lines,
         title: short.hook,
         projectId,
         projectTitle,
         shortIndex: index,
       });
-      setStage({ kind: "queued", ai: true, note: typeof body.voiceNote === "string" ? body.voiceNote : "" });
+      setStage({ kind: "queued", ai: true, note });
     } catch (e) {
       setStage({ kind: "error", message: (e as Error).message || "The AI video couldn't be started." });
     }
@@ -282,7 +307,12 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("xmale")}>Expressive male</button>
             <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("xfemale")}>Expressive female</button>
           </div>
-          <button type="button" disabled className="btn btn-ghost btn-sm mt-2 w-full opacity-60">AI presenter (Pro) · coming soon</button>
+          <label className="mt-3 flex items-start gap-2 rounded-xl bg-plum-tint/60 p-2.5 text-[12px]">
+            <input type="checkbox" className="mt-0.5" checked={presenter} onChange={(e) => setPresenter(e.target.checked)} />
+            <span>
+              <span className="font-bold">Add an AI presenter</span> (Pro). A presenter speaks your script in a circle under the graphics. Takes a few extra minutes.
+            </span>
+          </label>
           <button type="button" className="btn btn-sm mt-1 w-full text-ink-soft" onClick={() => setStage({ kind: "idle" })}>Cancel</button>
         </div>
       )}

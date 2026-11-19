@@ -44,6 +44,13 @@ final class KeynoteRenderer extends BitmapOverlay {
     // Scenes are laid out on a 720x1280 grid and drawn at 1080x1920 (9:16, Shorts and Reels)
     static final int W = 720, H = 1280;
     static final int OUT_W = 1080, OUT_H = 1920;
+    // Presenter mode: graphics shrink into the top of the frame and the presenter shows in a circle below.
+    // Circle centre is at 88.5% of the height; the presenter's video is scaled and moved (in -1..1 units) so
+    // their face, about 35% from the top of HeyGen's frame, lands in it.
+    static final float PRESENTER_AREA = 0.76f, PRESENTER_CY = 0.885f, PRESENTER_R = 140f;
+    static final float PRESENTER_SCALE = 0.62f, PRESENTER_NDC_Y = 1f - 2f * PRESENTER_CY, PRESENTER_FACE_NDC_Y = 0.3f;
+    private final boolean presenter;
+    private final Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final float SCALE = OUT_W / (float) W;
     private static final float M = 60; // side margin
 
@@ -241,6 +248,8 @@ final class KeynoteRenderer extends BitmapOverlay {
         vOrnament = pickV(vj, "ornament", 6, vr);
         vEntry = pickV(vj, "entry", 4, vr);
         vIllus = pickV(vj, "illus", 4, vr);
+        presenter = style != null && style.optBoolean("presenter", false);
+        clear.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
         int tempo = pickV(vj, "tempo", 3, vr);
         sTempo = tempo == 0 ? 1f : tempo == 1 ? 0.75f : 1.25f;
         sEase = pickV(vj, "ease", 3, vr);
@@ -359,6 +368,7 @@ final class KeynoteRenderer extends BitmapOverlay {
 
         drawBackground(c, t, li);
         int save = c.save();
+        if (presenter) c.scale(PRESENTER_AREA, PRESENTER_AREA, W / 2f, 0);
         // Camera: each video moves its own way
         switch (vCamera) {
             case 1: c.translate(14 * (float) Math.sin(t * 0.5), 10 * (float) Math.cos(t * 0.4)); break;
@@ -400,6 +410,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         if (layer >= 0) c.restoreToCount(layer);
         c.restoreToCount(save);
         if (hud) drawHud(c, t, li);
+        if (presenter) presenterWindow(c, t);
 
         return bmp;
     }
@@ -2380,6 +2391,19 @@ final class KeynoteRenderer extends BitmapOverlay {
             }).draw(c);
     }
 
+
+    /** Opens the circle the presenter shows through, with a ring and a soft halo */
+    private void presenterWindow(Canvas c, float t) {
+        float cx = W / 2f, cy = H * PRESENTER_CY;
+        float k = easeBack(clamp(t / 0.6f));
+        float rad = PRESENTER_R * Math.max(0, k);
+        p.setColor(withAlpha(GREEN, 0.18f));
+        c.drawCircle(cx, cy, rad + 22 + 4 * (float) Math.sin(t * 2), p);
+        c.drawCircle(cx, cy, rad, clear);
+        stroke.setStrokeWidth(6);
+        stroke.setColor(GREEN);
+        c.drawCircle(cx, cy, rad + 3, stroke);
+    }
 
     /* ---------- topic illustrations (drawn by AI in the video's colours) ---------- */
 

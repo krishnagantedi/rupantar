@@ -6,6 +6,7 @@ import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
 import { pickStyle } from "@/lib/styles";
 import { geminiAllowed } from "@/lib/server/spend";
+import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
 
 // Text-only layouts that read better with a picture; the app swaps a few of them for illustrations
 const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial"]);
@@ -41,7 +42,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: project } = await supabase.from("projects").select("id, status, content_language").eq("id", id).maybeSingle();
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string } | null;
+  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean } | null;
   const voice = (body?.voice ?? "male") as VoiceId | ExpressiveId | "mine";
   if (typeof body?.index !== "number" || !(voice === "mine" || voice in VOICES || voice in EXPRESSIVE)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   let myVoice: string | null = null;
@@ -49,6 +50,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { data: profile } = await supabase.from("profiles").select("voice_id").single();
     myVoice = profile?.voice_id ?? null;
     if (!myVoice) return NextResponse.json({ error: "Set up your voice first.", needsVoice: true }, { status: 409 });
+  }
+
+  // The AI presenter (HeyGen) is a paid extra: check before spending anything
+  let presenterFor: string | null = null;
+  if (body.presenter) {
+    const { data: claims } = await supabase.auth.getClaims();
+    const userId = claims?.claims?.sub as string | undefined;
+    const email = claims?.claims?.email as string | undefined;
+    if (!userId || !presenterReady()) return NextResponse.json({ error: "The presenter isn't available yet." }, { status: 503 });
+    if (!(await presenterAllowed(userId, email))) return NextResponse.json({ error: "The AI presenter is part of the Pro plan.", needsPro: true }, { status: 402 });
+    if ((await presentersLeft(userId)) <= 0) return NextResponse.json({ error: "You've used this month's presenter videos." }, { status: 429 });
+    presenterFor = userId;
   }
 
   const admin = createAdmin();
@@ -97,6 +110,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       plan.lines[i].scene.alt = plan.lines[i].scene.template;
       plan.lines[i].scene.template = "illustration";
     }
+    // The presenter lip-syncs to this same voice track; it renders on HeyGen while the app waits
+    let presenter: { id?: string; error?: string } | null = null;
+    if (presenterFor) {
+      const female = voice === "female" || voice === "xfemale";
+      presenter = await startPresenter({ userId: presenterFor, projectId: id, wavBase64: performed.wav, gender: female ? "female" : "male", bg: lookStyle.palette.bg }).catch((e) => {
+        console.error("presenter", e);
+        return { error: "The presenter couldn't be started." };
+      });
+    }
     output.voices = (output.voices ?? 0) + 1;
     await admin.from("generations").update({ output }).eq("id", gen.id);
     const chars = plan.lines.reduce((n, l) => n + l.say.length, 0);
@@ -108,6 +130,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       style: lookStyle,
       topic: plan.topic,
       voiceNote,
+      presenter,
       illustrations: illustrations.map((i) => ({ index: i, visual: plan.lines[i].visual })),
       durationMs: performed.durationMs,
       hook: short.hook,
