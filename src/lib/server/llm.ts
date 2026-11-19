@@ -4,6 +4,9 @@ import "server-only";
   One interface for the writing model, so the provider can be swapped with an env var:
     LLM_PROVIDER=sarvam (default)  uses SARVAM_API_KEY, model sarvam-105b
     LLM_PROVIDER=claude            uses ANTHROPIC_API_KEY, model from CLAUDE_MODEL (default claude-haiku-5-5)
+    LLM_PROVIDER=gemini            uses GEMINI_API_KEY, model from GEMINI_MODEL (default gemini-3.8-flash)
+  With no LLM_PROVIDER set, Gemini is used whenever GEMINI_API_KEY exists, else Sarvam.
+  If Gemini fails, the request falls back to Sarvam so writing never stops.
 */
 
 export type LlmResult = { text: string; model: string; tokensIn: number; tokensOut: number; costUsd: number };
@@ -66,8 +69,54 @@ async function claude({ system, user, maxTokens }: Message): Promise<LlmResult> 
   return { text: data.content.filter((c) => c.type === "text").map((c) => c.text).join(""), model, tokensIn, tokensOut, costUsd: (tokensIn * rin + tokensOut * rout) / 1e6 };
 }
 
-export function complete(msg: Message): Promise<LlmResult> {
-  return process.env.LLM_PROVIDER === "claude" ? claude(msg) : sarvam(msg);
+async function gemini({ system, user, maxTokens }: Message): Promise<LlmResult> {
+  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const send = (json: boolean) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: {
+          temperature: 0.8,
+          maxOutputTokens: maxTokens + 4000, // room for its thinking as well as the answer
+          thinkingConfig: { thinkingLevel: "low" },
+          ...(json ? { responseMimeType: "application/json" } : {}),
+        },
+      }),
+      cache: "no-store",
+    });
+  let res = await send(true);
+  if (res.status === 400) {
+    console.warn("Gemini rejected JSON mode, retrying plainly:", (await res.text()).slice(0, 300));
+    res = await send(false);
+  }
+  if (!res.ok) throw new Error(`Gemini failed: ${res.status} ${(await res.text()).slice(0, 800)}`);
+  const data = (await res.json()) as {
+    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+  };
+  const text = (data.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("");
+  if (!text.trim()) throw new Error("Gemini returned no text");
+  const tokensIn = data.usageMetadata?.promptTokenCount ?? 0;
+  const tokensOut = (data.usageMetadata?.candidatesTokenCount ?? 0) + (data.usageMetadata?.thoughtsTokenCount ?? 0);
+  // Gemini 3.8 Flash introductory rate (to 31 Dec 2026): $0.75 in / $3.75 out per million tokens
+  return { text, model, tokensIn, tokensOut, costUsd: (tokensIn * 0.75 + tokensOut * 3.75) / 1e6 };
+}
+
+export async function complete(msg: Message): Promise<LlmResult> {
+  const provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
+  if (provider === "claude") return claude(msg);
+  if (provider === "gemini") {
+    try {
+      return await gemini(msg);
+    } catch (e) {
+      console.error("Gemini failed, using Sarvam:", e);
+      return sarvam(msg);
+    }
+  }
+  return sarvam(msg);
 }
 
 /** Pulls the first JSON object out of a model reply (some models wrap it in prose or fences). */

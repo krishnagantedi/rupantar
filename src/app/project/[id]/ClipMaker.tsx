@@ -26,7 +26,7 @@ type Stage =
   | { kind: "queued"; ai: boolean }
   | { kind: "error"; message: string };
 
-type Voice = "male" | "female" | "mine";
+type Voice = "male" | "female" | "xmale" | "xfemale" | "mine";
 const noop = () => () => {};
 
 /** Make clip (cut from the creator's video) or AI video (AI voice over the clip), made on the phone */
@@ -243,6 +243,11 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           <div className="mt-2 flex gap-2">
             <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("male")}>AI male voice</button>
             <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("female")}>AI female voice</button>
+          </div>
+          <p className="mt-2 text-[11px] text-ink-soft">Expressive (new, more emotion and pitch)</p>
+          <div className="mt-1 flex gap-2">
+            <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("xmale")}>Expressive male</button>
+            <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("xfemale")}>Expressive female</button>
           </div>
           <button type="button" disabled className="btn btn-ghost btn-sm mt-2 w-full opacity-60">AI presenter (Pro) · coming soon</button>
           <button type="button" className="btn btn-sm mt-1 w-full text-ink-soft" onClick={() => setStage({ kind: "idle" })}>Cancel</button>

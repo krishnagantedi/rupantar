@@ -5,6 +5,10 @@ const LANG: Record<LangId, string> = { te: "te-IN", hi: "hi-IN", ta: "ta-IN", en
 // Bulbul v3 voices offered in the app
 export const VOICES = { male: "shubh", female: "priya" } as const;
 export type VoiceId = keyof typeof VOICES;
+// Gemini TTS voices, steered line by line with a style ("excited", "curious"...)
+export const EXPRESSIVE = { xmale: "Puck", xfemale: "Laomedeia" } as const;
+export type ExpressiveId = keyof typeof EXPRESSIVE;
+type Speaker = { stock?: VoiceId; cloneId?: string; gemini?: string };
 
 /** Reads a script aloud with Sarvam Bulbul. Returns mp3 as base64 and the cost in rupees. */
 export async function speak(text: string, language: LangId, voice: VoiceId) {
@@ -127,7 +131,8 @@ function wavFile(pcm: Buffer, rate: number) {
 const RATE = 24000;
 
 /** One line as WAV, in a stock voice or the creator's cloned voice, at its own pace */
-async function lineWav(text: string, language: LangId, pace: number, voice: { stock?: VoiceId; cloneId?: string }) {
+async function lineWav(text: string, language: LangId, pace: number, voice: Speaker, style = "") {
+  if (voice.gemini) return geminiWav(text, voice.gemini, pace, style);
   if (voice.cloneId) {
     const form = new FormData();
     form.append("text", text.slice(0, 1000));
@@ -161,13 +166,48 @@ async function lineWav(text: string, language: LangId, pace: number, voice: { st
   return Buffer.from(((JSON.parse(body) as { audios?: string[] }).audios ?? [])[0] ?? "", "base64");
 }
 
-export type SpokenLine = { say: string; pace: number; pause: number };
+/** One line from Gemini TTS, told how to sound. Returns WAV (24 kHz mono 16-bit). */
+async function geminiWav(text: string, voiceName: string, pace: number, style: string) {
+  const model = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
+  const tempo = pace >= 1.15 ? "quick, punchy pace" : pace <= 1 ? "unhurried pace" : "brisk pace";
+  const how = `${style || "engaging, natural"}; ${tempo}; like a confident Indian creator talking to camera, varied pitch, not reading`;
+  const send = (body: object) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  let res = await send({
+    contents: [{ role: "user", parts: [{ text: text.slice(0, 1500), speech_metadata: { style: how } }] }],
+    generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice: voiceName } } },
+  });
+  if (res.status === 400) {
+    // Older request shape: style as a spoken-direction prefix, prebuilt voice config
+    console.warn("Gemini TTS rejected new shape:", (await res.text()).slice(0, 300));
+    res = await send({
+      contents: [{ parts: [{ text: `Say this (${how}): ${text.slice(0, 1500)}` }] }],
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } },
+    });
+  }
+  const body = await res.text();
+  if (!res.ok) throw new VoiceError(res.status, `gemini ${body.slice(0, 300)}`);
+  const part = (JSON.parse(body) as { candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[] })
+    .candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+  if (!part?.data) throw new VoiceError(502, "gemini: no audio");
+  const bytes = Buffer.from(part.data, "base64");
+  if (bytes.toString("ascii", 0, 4) === "RIFF") return bytes;
+  // Raw PCM (audio/L16;rate=24000): wrap it so it reads like the others
+  const rate = Number((part.mimeType ?? "").match(/rate=(\d+)/)?.[1] ?? RATE);
+  return wavFile(bytes, rate);
+}
+
+export type SpokenLine = { say: string; pace: number; pause: number; style?: string };
 
 /**
  * Voices each line separately (its own pace), joins them with real pauses, and reports
  * exactly when each line starts and ends so the visuals can land on it.
  */
-export async function performLines(lines: SpokenLine[], language: LangId, voice: { stock?: VoiceId; cloneId?: string }) {
+export async function performLines(lines: SpokenLine[], language: LangId, voice: Speaker) {
   const wavs: Buffer[] = new Array(lines.length);
   // A few lines at a time keeps it quick without tripping rate limits
   for (let i = 0; i < lines.length; i += 4) {
@@ -175,7 +215,7 @@ export async function performLines(lines: SpokenLine[], language: LangId, voice:
       lines.slice(i, i + 4).map(async (l, j) => {
         // A touch quicker than the director asked: Shorts need energy
         const pace = Math.min(1.3, Math.max(0.95, (l.pace || 1) * 1.08));
-        wavs[i + j] = await lineWav(l.say, language, pace, voice);
+        wavs[i + j] = await lineWav(l.say, language, pace, voice, l.style);
       }),
     );
   }

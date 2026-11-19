@@ -5,7 +5,7 @@ import { DIRECTOR_VERSION, directorPrompt, KINDS } from "@/prompts/director.v3";
 import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
 import { pickStyle } from "@/lib/styles";
-import { performLines, VOICES, type VoiceId } from "@/lib/server/tts";
+import { EXPRESSIVE, performLines, VOICES, type ExpressiveId, type VoiceId } from "@/lib/server/tts";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 import type { LangId, WritingStyle } from "@/lib/prefs";
 
@@ -22,8 +22,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
   const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string } | null;
-  const voice = (body?.voice ?? "male") as VoiceId | "mine";
-  if (typeof body?.index !== "number" || !(voice === "mine" || voice in VOICES)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
+  const voice = (body?.voice ?? "male") as VoiceId | ExpressiveId | "mine";
+  if (typeof body?.index !== "number" || !(voice === "mine" || voice in VOICES || voice in EXPRESSIVE)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   let myVoice: string | null = null;
   if (voice === "mine") {
     const { data: profile } = await supabase.from("profiles").select("voice_id").single();
@@ -52,7 +52,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // 1. The director turns the script into spoken lines, each with its own animated scene
     const plan = await direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short);
     // 2. Each line is voiced separately with its own pace, then joined with real pauses
-    const performed = await performLines(plan.lines, language, myVoice ? { cloneId: myVoice } : { stock: voice as VoiceId });
+    // Expressive voices need the Gemini key; without it they fall back to the Sarvam voice of the same kind
+    const speaker = myVoice
+      ? { cloneId: myVoice }
+      : voice in EXPRESSIVE
+        ? process.env.GEMINI_API_KEY
+          ? { gemini: EXPRESSIVE[voice as ExpressiveId] }
+          : { stock: (voice === "xfemale" ? "female" : "male") as VoiceId }
+        : { stock: voice as VoiceId };
+    const performed = await performLines(plan.lines, language, speaker);
     output.voices = (output.voices ?? 0) + 1;
     await admin.from("generations").update({ output }).eq("id", gen.id);
     const chars = plan.lines.reduce((n, l) => n + l.say.length, 0);
@@ -124,7 +132,22 @@ const PlanSchema = z.object({
     .transform((ls) => ls.map((l) => LineSchema.safeParse(l)).filter((r) => r.success).map((r) => r.data as DirectedLine))
     .refine((ls) => ls.length >= 2, "too few usable lines"),
 });
-type PlannedLine = { say: string; pace: number; pause: number; scene: z.infer<typeof SceneSchema> };
+type PlannedLine = { say: string; pace: number; pause: number; style: string; scene: z.infer<typeof SceneSchema> };
+
+// How each kind of line should sound (used by the expressive voices)
+const DELIVERY: Record<string, string> = {
+  hook: "excited and intriguing, grabs attention, rising energy",
+  number: "impressed, emphasise the number",
+  percent: "surprised, lean on the figure",
+  compare: "contrasting, slightly sceptical then confident",
+  trend: "building momentum",
+  list: "crisp and rhythmic",
+  process: "clear and encouraging",
+  hierarchy: "explanatory, calm authority",
+  idea: "warm, conversational, a little playful",
+  question: "curious, genuinely asking",
+  cta: "warm and persuasive, a friendly push",
+};
 type Plan = { theme: "dark" | "light"; lines: PlannedLine[]; source: string };
 
 async function direct(language: LangId, style: WritingStyle, short: { hook: string; body: string; cta: string }): Promise<Plan> {
@@ -210,6 +233,7 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
       say: l.say,
       pace: l.pace,
       pause: l.pause,
+      style: DELIVERY[kind] ?? DELIVERY.idea,
       scene: SceneSchema.parse({
         template: pick,
         icon: l.icon,
