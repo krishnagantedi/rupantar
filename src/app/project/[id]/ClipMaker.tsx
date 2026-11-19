@@ -85,9 +85,11 @@ export function ClipMaker({ projectId, index, short, segments, durationMin }: {
       if (!pick) setStage({ kind: "need-video", seconds });
       return;
     }
-    setStage({ kind: "working", label: "Cutting your clip", percent: 0 });
-    const listener = await Clips.addListener("progress", ({ percent }) =>
-      setStage((s) => (s.kind === "working" ? { ...s, percent } : s)),
+    setStage({ kind: "working", label: "Finding the best framing", percent: 0 });
+    const listener = await Clips.addListener("progress", ({ percent, stage }) =>
+      setStage((s) =>
+        s.kind === "working" ? { ...s, percent, label: stage === "framing" ? "Finding the best framing" : "Cutting your clip" } : s,
+      ),
     );
     try {
       const startSec = first.start;

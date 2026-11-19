@@ -13,12 +13,12 @@ export interface ClipsPlugin {
     captions?: Caption[];
     chunks?: string[];
     audioBase64?: string;
-  }): Promise<{ path: string; durationMs: number; savedToGallery: boolean }>;
+  }): Promise<{ path: string; durationMs: number; savedToGallery: boolean; shots?: number; fullFrameShots?: number }>;
   makeAi(o: { audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; lines: unknown[] }): Promise<{ path: string; durationMs: number; savedToGallery: boolean }>;
   lastCrash(): Promise<{ report?: string }>;
   cancel(): Promise<void>;
   share(o: { path: string; text?: string }): Promise<void>;
-  addListener(event: "progress", fn: (p: { percent: number }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "progress", fn: (p: { percent: number; stage?: string }) => void): Promise<PluginListenerHandle>;
 }
 
 export const Clips = registerPlugin<ClipsPlugin>("Clips");

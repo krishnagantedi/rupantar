@@ -53,6 +53,9 @@ dependencies {
     implementation "androidx.media3:media3-transformer:1.8.0"
     implementation "androidx.media3:media3-effect:1.8.0"
     implementation "androidx.media3:media3-common:1.8.0"
+    // On-device AI framing: where the speaker and the on-screen text are
+    implementation "com.google.mlkit:face-detection:16.1.7"
+    implementation "com.google.mlkit:text-recognition:16.0.1"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

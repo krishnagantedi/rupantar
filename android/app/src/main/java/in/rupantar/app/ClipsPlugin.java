@@ -157,15 +157,6 @@ public class ClipsPlugin extends Plugin {
      */
     @PluginMethod
     public void make(PluginCall call) {
-        // Transformer must be created, polled and cancelled on one thread: the main thread
-        handler.post(() -> makeOnMain(call));
-    }
-
-    private void makeOnMain(PluginCall call) {
-        if (transformer != null) {
-            call.reject("Another clip is still being made.");
-            return;
-        }
         String uriString = call.getString("uri");
         Long startMs = number(call, "startMs");
         Long endMs = number(call, "endMs");
@@ -173,98 +164,168 @@ public class ClipsPlugin extends Plugin {
             call.reject("Missing video or times.");
             return;
         }
+        if (transformer != null || analysing) {
+            call.reject("Another clip is still being made.");
+            return;
+        }
+        analysing = true;
         Uri uri = Uri.parse(uriString);
-        String audioBase64 = call.getString("audioBase64");
+        // AI framing runs off the main thread; the encoder then runs on the main thread
+        new Thread(() -> {
+            float aspect = SmartFrame.aspect(getContext(), uri);
+            List<SmartFrame.Shot> shots = SmartFrame.analyse(getContext(), uri, startMs, endMs, aspect, pct -> {
+                JSObject p = new JSObject();
+                p.put("percent", pct);
+                p.put("stage", "framing");
+                notifyListeners("progress", p);
+            });
+            handler.post(() -> {
+                analysing = false;
+                makeOnMain(call, uri, startMs, endMs, aspect, shots);
+            });
+        }).start();
+    }
 
+    private volatile boolean analysing = false;
+
+    private void makeOnMain(PluginCall call, Uri uri, long startMs, long endMs, float aspect, List<SmartFrame.Shot> shots) {
         try {
             File dir = new File(getContext().getCacheDir(), "clips");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             File out = new File(dir, "rupantar-" + System.currentTimeMillis() + ".mp4");
+            List<Caption> captions = timed(call.getArray("captions"));
+            String title = call.getString("title", "");
+            // Share of the source width a 9:16 crop shows
+            float window = Math.min(1f, (9f / 16f) / aspect);
+            float videoBand = Math.min(1f, (1080f / aspect) / 1920f); // height share of the frame in FIT
 
-            List<Caption> captions = new ArrayList<>();
-            File voice = null;
-            long clipEnd = endMs;
-
-            if (audioBase64 != null) {
-                voice = new File(dir, "voice-" + System.currentTimeMillis() + ".mp3");
-                try (OutputStream os = new FileOutputStream(voice)) {
-                    os.write(Base64.decode(audioBase64, Base64.DEFAULT));
+            ImmutableList.Builder<EditedMediaItem> items = ImmutableList.builder();
+            for (SmartFrame.Shot shot : shots) {
+                MediaItem part = new MediaItem.Builder()
+                    .setUri(uri)
+                    .setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(shot.startMs)
+                        .setEndPositionMs(shot.endMs)
+                        .build())
+                    .build();
+                // Captions inside this shot, timed from its start
+                List<Caption> own = new ArrayList<>();
+                long offUs = (shot.startMs - startMs) * 1000, lenUs = (shot.endMs - shot.startMs) * 1000;
+                for (Caption c : captions) {
+                    long s = c.startUs - offUs, e = c.endUs - offUs;
+                    if (e > 0 && s < lenUs) own.add(new Caption(c.text, Math.max(0, s) / 1000, Math.min(lenUs, e) / 1000));
                 }
-                long voiceMs = durationOf(voice);
-                if (voiceMs <= 0) throw new IllegalStateException("The AI voice couldn't be read.");
-                long videoMs = durationOf(uri);
-                // The picture runs as long as the voice; if the chosen part is too short, carry on into the video
-                clipEnd = Math.min(startMs + voiceMs, videoMs > 0 ? videoMs : startMs + voiceMs);
-                captions = spread(call.getArray("chunks"), clipEnd - startMs);
-            } else {
-                captions = timed(call.getArray("captions"));
+                ImmutableList.Builder<androidx.media3.common.Effect> fx = ImmutableList.builder();
+                ImmutableList.Builder<TextureOverlay> overlays = ImmutableList.builder();
+                if (shot.fit) {
+                    // Whole frame, full width, with the hook above and captions below
+                    fx.add(Presentation.createForWidthAndHeight(1080, 1920, Presentation.LAYOUT_SCALE_TO_FIT));
+                    overlays.add(new FitFrame(getContext().getAssets(), title, videoBand));
+                    if (!own.isEmpty()) overlays.add(new CaptionOverlay(own, -Math.min(0.8f, videoBand + 0.22f)));
+                } else {
+                    // Slide the picture so the chosen centre sits in the middle, then crop to 9:16
+                    float tx = (0.5f - shot.centerX) * 2f;
+                    float limit = Math.max(0f, 1f - window);
+                    final float shift = Math.max(-limit, Math.min(limit, tx));
+                    if (Math.abs(shift) > 0.001f) {
+                        fx.add((androidx.media3.effect.MatrixTransformation) t -> {
+                            android.graphics.Matrix m = new android.graphics.Matrix();
+                            m.postTranslate(shift, 0);
+                            return m;
+                        });
+                    }
+                    fx.add(Presentation.createForWidthAndHeight(1080, 1920, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
+                    if (!own.isEmpty()) overlays.add(new CaptionOverlay(own, -0.55f));
+                }
+                fx.add(new OverlayEffect(overlays.build()));
+                items.add(new EditedMediaItem.Builder(part).setEffects(new Effects(ImmutableList.of(), fx.build())).build());
             }
+            Composition composition = new Composition.Builder(ImmutableList.of(new EditedMediaItemSequence(items.build()))).build();
 
-            MediaItem video = new MediaItem.Builder()
-                .setUri(uri)
-                .setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder()
-                    .setStartPositionMs(startMs)
-                    .setEndPositionMs(clipEnd)
-                    .build())
-                .build();
-
-            ImmutableList.Builder<TextureOverlay> overlays = ImmutableList.builder();
-            if (!captions.isEmpty()) overlays.add(new CaptionOverlay(captions));
-            Effects effects = new Effects(
-                ImmutableList.of(),
-                ImmutableList.of(
-                    Presentation.createForWidthAndHeight(1080, 1920, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
-                    new OverlayEffect(overlays.build())
-                )
-            );
-
-            EditedMediaItem videoItem = new EditedMediaItem.Builder(video)
-                .setRemoveAudio(voice != null)
-                .setEffects(effects)
-                .build();
-
-            final File voiceFile = voice;
             transformer = new Transformer.Builder(getContext())
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .addListener(new Transformer.Listener() {
                     @Override
-                    public void onCompleted(Composition composition, ExportResult exportResult) {
+                    public void onCompleted(Composition c, ExportResult r) {
                         finish();
-                        if (voiceFile != null) //noinspection ResultOfMethodCallIgnored
-                            voiceFile.delete();
                         JSObject ret = new JSObject();
                         ret.put("path", out.getAbsolutePath());
-                        ret.put("durationMs", exportResult.durationMs);
-                        ret.put("savedToGallery", saveToGallery(out, call.getString("title", "Rupantar clip")));
+                        ret.put("durationMs", r.durationMs);
+                        ret.put("savedToGallery", saveToGallery(out, title.isEmpty() ? "Rupantar clip" : title));
+                        int fits = 0;
+                        for (SmartFrame.Shot s : shots) if (s.fit) fits++;
+                        ret.put("shots", shots.size());
+                        ret.put("fullFrameShots", fits);
                         call.resolve(ret);
                     }
 
                     @Override
-                    public void onError(Composition composition, ExportResult exportResult, ExportException e) {
+                    public void onError(Composition c, ExportResult r, ExportException e) {
                         finish();
-                        if (voiceFile != null) //noinspection ResultOfMethodCallIgnored
-                            voiceFile.delete();
-                        call.reject("The clip couldn't be made: " + e.getMessage(), e);
+                        call.reject("The clip couldn't be made: " + e.getMessage());
                     }
                 })
                 .build();
-
-            if (voice != null) {
-                EditedMediaItem audioItem = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(voice))).build();
-                Composition composition = new Composition.Builder(ImmutableList.of(
-                    new EditedMediaItemSequence(ImmutableList.of(videoItem)),
-                    new EditedMediaItemSequence(ImmutableList.of(audioItem))
-                )).build();
-                transformer.start(composition, out.getAbsolutePath());
-            } else {
-                transformer.start(videoItem, out.getAbsolutePath());
-            }
+            transformer.start(composition, out.getAbsolutePath());
             reportProgress();
         } catch (Throwable e) {
             finish();
             call.reject("The clip couldn't be made: " + e.getMessage());
+        }
+    }
+
+    /** Top and bottom bands around a full-width wide video: dark glow background and the hook as a headline */
+    private static final class FitFrame extends androidx.media3.effect.BitmapOverlay {
+        private final Bitmap frame;
+
+        FitFrame(android.content.res.AssetManager assets, String title, float videoBand) {
+            int w = 1080, h = 1920;
+            frame = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(frame);
+            float vh = h * videoBand, top = (h - vh) / 2f;
+            android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            p.setColor(0xFF050807);
+            c.drawRect(0, 0, w, top, p);
+            c.drawRect(0, top + vh, w, h, p);
+            p.setShader(new android.graphics.RadialGradient(w * 0.75f, top * 0.5f, 700, 0x5518A06E, 0x0018A06E, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, top, p);
+            p.setShader(new android.graphics.RadialGradient(w * 0.2f, top + vh + (h - top - vh) * 0.6f, 650, 0x402E8FA6, 0x002E8FA6, android.graphics.Shader.TileMode.CLAMP));
+            c.drawRect(0, top + vh, w, h, p);
+            p.setShader(null);
+            if (title != null && !title.isEmpty()) {
+                android.text.TextPaint tp = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                tp.setColor(Color.WHITE);
+                tp.setTextSize(78);
+                tp.setLetterSpacing(-0.02f);
+                // Bold Inter Tight for Latin; the system font covers Indian scripts
+                try {
+                    tp.setTypeface(Build.VERSION.SDK_INT >= 26
+                        ? new android.graphics.Typeface.Builder(assets, "fonts/InterTight.ttf").setFontVariationSettings("'wght' 800").build()
+                        : android.graphics.Typeface.DEFAULT_BOLD);
+                } catch (Exception e) {
+                    tp.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                }
+                android.text.StaticLayout l = android.text.StaticLayout.Builder.obtain(title, 0, title.length(), tp, w - 140)
+                    .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                    .setLineSpacing(0, 1.05f)
+                    .setMaxLines(4)
+                    .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                    .build();
+                float y = Math.max(60, (top - l.getHeight()) / 2f + 20);
+                c.save();
+                c.translate(70, y);
+                l.draw(c);
+                c.restore();
+                p.setColor(0xFF2BB673);
+                c.drawRoundRect(new android.graphics.RectF(w / 2f - 60, y + l.getHeight() + 34, w / 2f + 60, y + l.getHeight() + 44), 5, 5, p);
+            }
+        }
+
+        @Override
+        public Bitmap getBitmap(long presentationTimeUs) {
+            return frame;
         }
     }
 
@@ -541,13 +602,14 @@ public class ClipsPlugin extends Plugin {
     /** Draws the caption for the current moment near the bottom of the frame, wrapped to fit */
     private static final class CaptionOverlay extends androidx.media3.effect.BitmapOverlay {
         private final List<Caption> captions;
-        private final OverlaySettings settings = new StaticOverlaySettings.Builder().setBackgroundFrameAnchor(0f, -0.55f).build();
+        private final OverlaySettings settings;
         private final Bitmap empty = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
         private final java.util.Map<Integer, Bitmap> cache = new java.util.HashMap<>();
         private long baseUs = -1;
 
-        CaptionOverlay(List<Caption> captions) {
+        CaptionOverlay(List<Caption> captions, float anchorY) {
             this.captions = captions;
+            this.settings = new StaticOverlaySettings.Builder().setBackgroundFrameAnchor(0f, anchorY).build();
         }
 
         @Override
