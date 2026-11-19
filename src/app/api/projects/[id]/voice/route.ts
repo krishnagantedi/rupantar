@@ -75,7 +75,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       audio: performed.wav,
       format: "wav",
       theme: plan.theme,
-      style: pickStyle(body.preset, body.type),
+      style: pickStyle(body.preset, body.type, language),
       durationMs: performed.durationMs,
       hook: short.hook,
       lines: plan.lines.map((l, i) => ({ say: l.say, ...performed.timings[i], scene: l.scene })),

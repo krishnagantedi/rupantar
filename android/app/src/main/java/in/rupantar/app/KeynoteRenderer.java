@@ -105,13 +105,16 @@ final class KeynoteRenderer extends BitmapOverlay {
     /* ---------- look ---------- */
 
     /* The look of one video: a palette and a type style, chosen per video */
-    private final boolean dark, hud, highlightBox;
+    private final boolean dark, hud;
+    private boolean highlightBox;
+    private float accentScale;
     private final int bg, surface, ink, soft, faint, card, cardEdge;
     private final int GREEN, GREEN_DEEP, LIME, CORAL, mid, tileTop, tileBottom, tileIcon, glowA, glowB;
     private final String typeStyle;
-    private final float headSpacing;
+    private float headSpacing;
 
-    private final Typeface bold, black, medium, serif, mono, script;
+    private Typeface bold, black, medium, serif;
+    private final Typeface mono, script;
     private final int accent, accent2;
     private final List<Line> lines;
     private final long totalUs;
@@ -190,12 +193,76 @@ final class KeynoteRenderer extends BitmapOverlay {
         }
         medium = "hud".equals(typeStyle) ? mono : inter500;
         highlightBox = "editorial".equals(typeStyle) || "hud".equals(typeStyle);
+        accentScale = "script".equals(typeStyle) ? 1.35f : 1.12f;
+
+        // The preset library sends exact fonts, with an Indian-language font for each role
+        JSONObject fonts = style == null ? null : style.optJSONObject("fonts");
+        if (fonts != null) {
+            JSONObject indic = fonts.optJSONObject("indic");
+            JSONObject iDisplay = indic == null ? null : indic.optJSONObject("display");
+            JSONObject iBody = indic == null ? null : indic.optJSONObject("body");
+            JSONObject iAccent = indic == null ? null : indic.optJSONObject("accent");
+            black = build(assets, fonts.optJSONObject("display"), iDisplay, black);
+            bold = build(assets, fonts.optJSONObject("bold"), iDisplay, bold);
+            medium = build(assets, fonts.optJSONObject("body"), iBody, medium);
+            serif = build(assets, fonts.optJSONObject("accent"), iAccent != null ? iAccent : iDisplay, serif);
+            headSpacing = (float) fonts.optDouble("spacing", headSpacing);
+            highlightBox = fonts.optBoolean("highlight", false);
+            accentScale = (float) fonts.optDouble("accentScale", 1.12);
+        }
 
         frames[0] = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888);
         frames[1] = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    /** One font role: the Latin font (with its weight and axes) and, behind it, the Indian-language font */
+    private static Typeface build(AssetManager a, JSONObject spec, JSONObject indic, Typeface fallback) {
+        if (spec == null || spec.optString("file", "").isEmpty()) return fallback;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.graphics.fonts.Font latin = fontOf(a, spec);
+                android.graphics.fonts.FontFamily fam = new android.graphics.fonts.FontFamily.Builder(latin).build();
+                Typeface.CustomFallbackBuilder b = new Typeface.CustomFallbackBuilder(fam);
+                if (indic != null && !indic.optString("file", "").isEmpty()) {
+                    try {
+                        b.addCustomFallback(new android.graphics.fonts.FontFamily.Builder(fontOf(a, indic)).build());
+                    } catch (Exception ignored) {
+                        // fall through to the system font for Indian scripts
+                    }
+                }
+                b.setSystemFallback("sans-serif");
+                b.setStyle(latin.getStyle());
+                return b.build();
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                return new Typeface.Builder(a, "fonts/" + spec.getString("file")).setFontVariationSettings(axes(spec)).build();
+            }
+            return Typeface.createFromAsset(a, "fonts/" + spec.getString("file"));
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private static android.graphics.fonts.Font fontOf(AssetManager a, JSONObject spec) throws Exception {
+        android.graphics.fonts.Font.Builder fb = new android.graphics.fonts.Font.Builder(a, "fonts/" + spec.getString("file"));
+        String ax = axes(spec);
+        if (!ax.isEmpty()) fb.setFontVariationSettings(ax);
+        int w = spec.optInt("wght", 0);
+        if (w > 0) fb.setWeight(Math.max(1, Math.min(1000, w)));
+        return fb.build();
+    }
+
+    private static String axes(JSONObject spec) {
+        StringBuilder sb = new StringBuilder();
+        if (spec.optInt("wght", 0) > 0) sb.append("'wght' ").append(spec.optInt("wght"));
+        if (spec.optInt("wdth", 0) > 0) sb.append(sb.length() > 0 ? ", " : "").append("'wdth' ").append(spec.optInt("wdth"));
+        String extra = spec.optString("axes", "");
+        if (!extra.isEmpty()) sb.append(sb.length() > 0 ? ", " : "").append(extra);
+        return sb.toString();
     }
 
     private static Typeface asset(AssetManager a, String file, Typeface fallback) {
@@ -419,7 +486,7 @@ final class KeynoteRenderer extends BitmapOverlay {
                         sb.setSpan(new android.text.style.BackgroundColorSpan(GREEN), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         sb.setSpan(new AccentSpan(serif, tileIcon, 1.0f), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     } else
-                    sb.setSpan(new AccentSpan(serif, n % 2 == 0 ? accent : accent2, "script".equals(typeStyle) ? 1.35f : 1.12f), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sb.setSpan(new AccentSpan(serif, n % 2 == 0 ? accent : accent2, accentScale), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     n++;
                 } else start = sb.length();
                 on = !on;

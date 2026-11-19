@@ -226,7 +226,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           </div>
 
           <p className="mt-3 text-[12px] font-bold">Fonts</p>
-          <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Fonts">
+          <div className="-mx-1 mt-1.5 flex gap-1.5 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Fonts">
             {[{ id: "", label: "Auto" }, ...TYPE_STYLES].map((t) => (
               <button
                 key={t.id || "auto"}
@@ -234,7 +234,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
                 role="radio"
                 aria-checked={look.type === t.id}
                 onClick={() => setLook({ ...look, type: t.id })}
-                className={`rounded-full px-3 py-1.5 text-[12px] font-bold ${look.type === t.id ? "bg-teal text-white" : "bg-white text-ink-soft"} ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold ${look.type === t.id ? "bg-teal text-white" : "bg-white text-ink-soft"} ${
                   t.id === "poster" ? "uppercase tracking-wide" : t.id === "editorial" ? "font-serif italic" : t.id === "script" ? "italic" : t.id === "hud" ? "font-mono" : ""
                 }`}
               >
