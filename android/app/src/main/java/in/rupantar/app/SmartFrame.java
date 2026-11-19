@@ -80,7 +80,7 @@ final class SmartFrame {
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         List<boolean[]> fitAt = new ArrayList<>();
         List<Float> centreAt = new ArrayList<>();
-        long step = 1000;
+        long step = 500;
         try {
             r.setDataSource(ctx, uri);
             int n = (int) Math.max(1, (endMs - startMs) / step);
@@ -100,6 +100,8 @@ final class SmartFrame {
                     try { fs = Tasks.await(faces.process(img)); } catch (Exception ignored) { }
                     try { tx = Tasks.await(texts.process(img)); } catch (Exception ignored) { }
 
+                    // No person on screen: slides or graphics, so keep the whole frame
+                    if (fs.isEmpty()) fit = true;
                     // Where the speaker is: the biggest face
                     Face main = null;
                     for (Face f : fs) if (main == null || area(f.getBoundingBox()) > area(main.getBoundingBox())) main = f;
@@ -122,7 +124,7 @@ final class SmartFrame {
                         int big = 0;
                         for (Text.TextBlock b : tx.getTextBlocks()) {
                             Rect bb = b.getBoundingBox();
-                            if (bb == null || bb.height() < frame.getHeight() * 0.035f) continue; // ignore tiny print
+                            if (bb == null || bb.height() < frame.getHeight() * 0.025f) continue; // ignore tiny print
                             big++;
                             minX = Math.min(minX, bb.left / fw);
                             maxX = Math.max(maxX, bb.right / fw);
@@ -150,33 +152,37 @@ final class SmartFrame {
             texts.close();
         }
 
-        // Join seconds into shots; very short shots merge into their neighbours so the picture doesn't jump
-        for (int i = 0; i < fitAt.size(); i++) {
-            boolean fit = fitAt.get(i)[0];
-            long s = startMs + i * step, e = i == fitAt.size() - 1 ? endMs : s + step;
+        // Content first: a moment is cropped only if it and the half second around it are clean speaker shots
+        int n = fitAt.size();
+        boolean[] fit = new boolean[n];
+        for (int i = 0; i < n; i++)
+            fit[i] = fitAt.get(i)[0] || (i > 0 && fitAt.get(i - 1)[0]) || (i + 1 < n && fitAt.get(i + 1)[0]);
+        // Speaker moments shorter than 2.5 s between full-frame moments stay full frame (no jumping)
+        int i = 0;
+        while (i < n) {
+            if (fit[i]) { i++; continue; }
+            int j = i;
+            while (j < n && !fit[j]) j++;
+            boolean between = i > 0 || j < n;
+            if (between && (j - i) * step < 2500) for (int k = i; k < j; k++) fit[k] = true;
+            i = j;
+        }
+        for (int k = 0; k < n; k++) {
+            long s = startMs + k * step, e = k == n - 1 ? endMs : s + step;
             Shot last = out.isEmpty() ? null : out.get(out.size() - 1);
-            if (last != null && last.fit == fit && (fit || Math.abs(last.centerX - centreAt.get(i)) < window * 0.25f)) {
+            if (last != null && last.fit == fit[k] && (fit[k] || Math.abs(last.centerX - centreAt.get(k)) < window * 0.25f)) {
                 last.endMs = e;
             } else {
-                out.add(new Shot(fit, centreAt.get(i), s, e));
+                out.add(new Shot(fit[k], centreAt.get(k), s, e));
             }
         }
-        for (int pass = 0; pass < 3; pass++)
-            for (int i = 0; i < out.size(); i++) {
-                Shot sh = out.get(i);
-                if (sh.endMs - sh.startMs >= 2000 || out.size() == 1) continue;
-                Shot into = i > 0 ? out.get(i - 1) : out.get(i + 1);
-                if (i > 0) into.endMs = sh.endMs; else into.startMs = sh.startMs;
-                out.remove(i);
-                i--;
-            }
-        // Merge neighbours that ended up the same
-        for (int i = 1; i < out.size(); i++) {
-            Shot a = out.get(i - 1), b = out.get(i);
-            if (a.fit && b.fit) {
+        // Very short crop changes (speaker moved a little) join their neighbour
+        for (int k = 1; k < out.size(); k++) {
+            Shot a = out.get(k - 1), b = out.get(k);
+            if (!a.fit && !b.fit && b.endMs - b.startMs < 1500) {
                 a.endMs = b.endMs;
-                out.remove(i);
-                i--;
+                out.remove(k);
+                k--;
             }
         }
         return out;
