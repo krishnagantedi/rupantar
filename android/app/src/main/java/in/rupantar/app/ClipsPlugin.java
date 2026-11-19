@@ -171,12 +171,20 @@ public class ClipsPlugin extends Plugin {
             Uri uri = Uri.parse(uriString);
             job.stage = "framing";
             // AI framing runs off the main thread; the encoder then runs on the main thread
+            boolean smart = "smart".equals(args.getString("framing", "fit"));
             new Thread(() -> {
                 float aspect = SmartFrame.aspect(getContext(), uri);
-                List<SmartFrame.Shot> shots = SmartFrame.analyse(getContext(), uri, startMs, endMs, aspect, pct -> {
-                    job.percent = pct;
-                    publishJobs(false);
-                });
+                List<SmartFrame.Shot> shots;
+                if (smart) {
+                    shots = SmartFrame.analyse(getContext(), uri, startMs, endMs, aspect, pct -> {
+                        job.percent = pct;
+                        publishJobs(false);
+                    });
+                } else {
+                    // Full frame: nothing is ever cut (a portrait video simply fills the screen)
+                    shots = new ArrayList<>();
+                    shots.add(new SmartFrame.Shot(aspect > 0.7f, 0.5f, startMs, endMs));
+                }
                 handler.post(() -> {
                     job.stage = "rendering";
                     job.percent = 0;

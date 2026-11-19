@@ -25,6 +25,7 @@ export interface ClipsPlugin {
   pickVideo(o?: { allowAudio?: boolean }): Promise<{ uri: string; durationMs: number; name: string; size: number; mimeType?: string; hasVideo: boolean }>;
   check(o: { uri: string }): Promise<{ ok: boolean; durationMs?: number }>;
   make(o: JobInfo & {
+    framing?: "fit" | "smart";
     uri: string;
     startMs: number;
     endMs: number;

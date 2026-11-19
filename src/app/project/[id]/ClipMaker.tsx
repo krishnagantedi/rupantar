@@ -30,6 +30,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 }) {
   const router = useRouter();
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
+  const [smartCrop, setSmartCrop] = useState(false);
   // false while rendering on the server, true on the phone app once it loads
   const app = useSyncExternalStore(noop, isApp, () => false);
 
@@ -80,6 +81,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 
   /* Make clip: the chosen length of the creator's own video, from where this Short starts */
   async function makeClip(seconds: number, pick = false) {
+    const framing = smartCrop ? "smart" : "fit";
     const { Clips, captionsFor } = await import("@/lib/native/clips");
     const uri = pick ? await chooseVideo() : await knownVideo();
     if (!uri) {
@@ -101,6 +103,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         projectId,
         projectTitle,
         shortIndex: index,
+        framing,
         captions: captionsFor(lines, startSec).filter((c) => c.startMs < seconds * 1000),
       });
       setStage({ kind: "queued", ai: false });
@@ -177,6 +180,25 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         <div>
           <p className="text-[13px] font-bold">How long should the clip be?</p>
           <p className="mt-0.5 text-[12px] text-ink-soft">Cut from your video, starting at {first.at}, with captions.</p>
+          <div className="mt-3 flex gap-1 rounded-full bg-white p-1" role="group" aria-label="Framing">
+            {(
+              [
+                [false, "Full frame", "Nothing cut"],
+                [true, "Follow speaker", "AI crop"],
+              ] as const
+            ).map(([v, label, hint]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={smartCrop === v}
+                onClick={() => setSmartCrop(v)}
+                className={`flex-1 rounded-full px-2 py-1.5 text-[12px] font-bold leading-tight ${smartCrop === v ? "bg-teal text-white" : "text-ink-soft"}`}
+              >
+                {label}
+                <span className={`block text-[10.5px] font-semibold ${smartCrop === v ? "text-white/80" : "text-ink-faint"}`}>{hint}</span>
+              </button>
+            ))}
+          </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {lengths.map((n) => (
               <button key={n} type="button" className="btn btn-ghost btn-sm" onClick={() => makeClip(n)}>{n}s</button>

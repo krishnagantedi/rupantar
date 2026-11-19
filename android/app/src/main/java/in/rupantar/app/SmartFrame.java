@@ -87,12 +87,12 @@ final class SmartFrame {
             for (int i = 0; i < n; i++) {
                 long t = startMs + i * step + step / 2;
                 Bitmap frame = Build.VERSION.SDK_INT >= 27
-                    ? r.getScaledFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 640, 640)
-                    : r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    ? r.getScaledFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST, 1280, 1280)
+                    : r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST);
                 boolean fit = false;
                 float centre = 0.5f;
                 if (frame != null) {
-                    if (frame.getWidth() > 960) frame = Bitmap.createScaledBitmap(frame, 640, Math.round(640f * frame.getHeight() / frame.getWidth()), true);
+                    if (frame.getWidth() > 1280) frame = Bitmap.createScaledBitmap(frame, 1280, Math.round(1280f * frame.getHeight() / frame.getWidth()), true);
                     float fw = frame.getWidth();
                     InputImage img = InputImage.fromBitmap(frame, 0);
                     List<Face> fs = Collections.emptyList();
@@ -130,6 +130,8 @@ final class SmartFrame {
                             maxX = Math.max(maxX, bb.right / fw);
                         }
                         if (big > 0) {
+                            // Overlays on talking shots are usually the point: keep them
+                            if (main != null) fit = true;
                             if (main == null) centre = (minX + maxX) / 2;
                             float lo = clampCentre(centre, window) - window / 2, hi = lo + window;
                             if (minX < lo - 0.01f || maxX > hi + 0.01f) fit = true;
