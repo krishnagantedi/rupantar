@@ -1,5 +1,6 @@
 import "server-only";
 import type { LangId } from "@/lib/prefs";
+import { addSpend } from "@/lib/server/spend";
 
 const LANG: Record<LangId, string> = { te: "te-IN", hi: "hi-IN", ta: "ta-IN", en: "en-IN" };
 // Bulbul v3 voices offered in the app
@@ -195,6 +196,8 @@ async function geminiWav(text: string, voiceName: string, pace: number, style: s
     .candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
   if (!part?.data) throw new VoiceError(502, "gemini: no audio");
   const bytes = Buffer.from(part.data, "base64");
+  // $9 per million audio tokens at 25 tokens a second (24 kHz 16-bit = 48,000 bytes a second), plus a little for text
+  await addSpend(((bytes.length / 48000) * 25 * 9 + text.length * 0.5) / 1e6);
   if (bytes.toString("ascii", 0, 4) === "RIFF") return bytes;
   // Raw PCM (audio/L16;rate=24000): wrap it so it reads like the others
   const rate = Number((part.mimeType ?? "").match(/rate=(\d+)/)?.[1] ?? RATE);

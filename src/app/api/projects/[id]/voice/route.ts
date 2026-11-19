@@ -5,6 +5,7 @@ import { DIRECTOR_VERSION, directorPrompt, KINDS } from "@/prompts/director.v3";
 import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
 import { pickStyle } from "@/lib/styles";
+import { geminiAllowed } from "@/lib/server/spend";
 import { EXPRESSIVE, performLines, VOICES, type ExpressiveId, type VoiceId } from "@/lib/server/tts";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 import type { LangId, WritingStyle } from "@/lib/prefs";
@@ -56,7 +57,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const speaker = myVoice
       ? { cloneId: myVoice }
       : voice in EXPRESSIVE
-        ? process.env.GEMINI_API_KEY
+        ? (await geminiAllowed())
           ? { gemini: EXPRESSIVE[voice as ExpressiveId] }
           : { stock: (voice === "xfemale" ? "female" : "male") as VoiceId }
         : { stock: voice as VoiceId };

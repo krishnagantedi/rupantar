@@ -1,4 +1,5 @@
 import "server-only";
+import { addSpend, geminiAllowed } from "@/lib/server/spend";
 
 /*
   One interface for the writing model, so the provider can be swapped with an env var:
@@ -102,13 +103,15 @@ async function gemini({ system, user, maxTokens }: Message): Promise<LlmResult> 
   const tokensIn = data.usageMetadata?.promptTokenCount ?? 0;
   const tokensOut = (data.usageMetadata?.candidatesTokenCount ?? 0) + (data.usageMetadata?.thoughtsTokenCount ?? 0);
   // Gemini 3.8 Flash introductory rate (to 31 Dec 2026): $0.75 in / $3.75 out per million tokens
-  return { text, model, tokensIn, tokensOut, costUsd: (tokensIn * 0.75 + tokensOut * 3.75) / 1e6 };
+  const costUsd = (tokensIn * 0.75 + tokensOut * 3.75) / 1e6;
+  await addSpend(costUsd);
+  return { text, model, tokensIn, tokensOut, costUsd };
 }
 
 export async function complete(msg: Message): Promise<LlmResult> {
   const provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
   if (provider === "claude") return claude(msg);
-  if (provider === "gemini") {
+  if (provider === "gemini" && (await geminiAllowed())) {
     try {
       return await gemini(msg);
     } catch (e) {
