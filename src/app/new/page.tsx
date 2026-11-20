@@ -8,6 +8,7 @@ import { ScreenHeader } from "@/components/ui";
 import { languageOf, usePrefs } from "@/lib/prefs";
 import { upload } from "@vercel/blob/client";
 import { isApp } from "@/lib/native";
+import { YouTubePicker } from "@/components/YouTubePicker";
 
 /* A file chosen on the website (File) or in the Android app (a content uri the app can read later) */
 type Picked = { name: string; size: number; durationSec: number | null; file?: File; uri?: string; hasVideo?: boolean };
@@ -159,7 +160,7 @@ export default function NewVideo() {
           {(
             [
               ["upload", "Upload file", IconUpload],
-              ["link", "YouTube link", IconLink],
+              ["link", "My YouTube", IconLink],
             ] as const
           ).map(([id, label, Icon]) => (
             <button
@@ -179,15 +180,7 @@ export default function NewVideo() {
         </div>
 
         {source === "link" ? (
-          <div className="glass mt-5 p-5">
-            <p className="text-[14px] font-bold">Connect your YouTube channel: coming in the next update</p>
-            <p className="mt-1 text-[13px] text-ink-soft">
-              You&rsquo;ll pick from your own uploaded videos, with no link to paste. For now, upload the video or its audio from your phone.
-            </p>
-            <button type="button" onClick={() => setSource("upload")} className="btn btn-ghost btn-sm mt-4">
-              Upload a file instead
-            </button>
-          </div>
+          <YouTubePicker onUploadInstead={() => setSource("upload")} />
         ) : (
           <>
             <div className="mt-5">

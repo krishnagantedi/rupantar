@@ -8,7 +8,8 @@ import { createAdmin } from "@/lib/supabase/server";
 */
 
 export const REDIRECT = "https://rupantar.vercel.app/api/youtube/callback";
-const SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"];
+// upload: post Shorts. force-ssl: list your videos and read their captions (captions need it; it includes read access)
+const SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.force-ssl"];
 
 export const youtubeReady = () => !!(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET);
 const secret = () => process.env.YOUTUBE_CLIENT_SECRET!;
@@ -107,4 +108,106 @@ export async function disconnect(userId: string) {
   if (!c) return;
   await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(decrypt(c.refresh_token_enc))}`, { method: "POST" }).catch(() => {});
   await createAdmin().from("youtube_connections").delete().eq("user_id", userId);
+}
+
+/* ---------- importing your own videos via their captions ---------- */
+
+const YT = "https://www.googleapis.com/youtube/v3";
+async function yt<T>(token: string, path: string) {
+  const res = await fetch(`${YT}${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new YouTubeError(res.status, (await res.text()).slice(0, 300));
+  return (await res.json()) as T;
+}
+
+export class YouTubeError extends Error {
+  constructor(public status: number, msg: string) {
+    super(msg);
+  }
+}
+
+/** ISO 8601 duration (PT1H2M3S) to seconds */
+function seconds(iso: string) {
+  const m = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0;
+}
+
+export type ChannelVideo = { id: string; title: string; thumb: string; durationSec: number; publishedAt: string };
+
+/** The channel's latest uploads (Shorts left out: there's nothing to repurpose in them) */
+export async function listUploads(token: string): Promise<ChannelVideo[]> {
+  const ch = await yt<{ items?: { contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] }>(token, "/channels?part=contentDetails&mine=true");
+  const uploads = ch.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+  if (!uploads) return [];
+  const pl = await yt<{ items?: { contentDetails?: { videoId?: string } }[] }>(token, `/playlistItems?part=contentDetails&maxResults=40&playlistId=${uploads}`);
+  const ids = (pl.items ?? []).map((i) => i.contentDetails?.videoId).filter(Boolean) as string[];
+  if (!ids.length) return [];
+  const v = await yt<{ items?: { id: string; snippet?: { title?: string; publishedAt?: string; thumbnails?: Record<string, { url: string }> }; contentDetails?: { duration?: string } }[] }>(
+    token,
+    `/videos?part=snippet,contentDetails&id=${ids.join(",")}`,
+  );
+  return (v.items ?? [])
+    .map((x) => ({
+      id: x.id,
+      title: x.snippet?.title ?? "",
+      thumb: x.snippet?.thumbnails?.medium?.url ?? x.snippet?.thumbnails?.default?.url ?? "",
+      durationSec: seconds(x.contentDetails?.duration ?? ""),
+      publishedAt: x.snippet?.publishedAt ?? "",
+    }))
+    .filter((x) => x.durationSec > 120);
+}
+
+export type Cue = { start: number; end: number; text: string };
+
+function srtTime(t: string) {
+  const m = t.trim().match(/(\d+):(\d+):(\d+)[,.](\d+)/);
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 1000 : 0;
+}
+
+/** SRT cues joined into sentence-sized pieces, like a transcript */
+export function srtToSegments(srt: string) {
+  const cues: Cue[] = [];
+  for (const block of srt.replace(/\r/g, "").split(/\n\s*\n/)) {
+    const lines = block.split("\n").filter(Boolean);
+    const timing = lines.findIndex((l) => l.includes("-->"));
+    if (timing < 0) continue;
+    const [a, b] = lines[timing].split("-->");
+    const text = lines.slice(timing + 1).join(" ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    if (text) cues.push({ start: srtTime(a), end: srtTime(b), text });
+  }
+  const out: Cue[] = [];
+  let cur: Cue | null = null;
+  let last = "";
+  for (const raw of cues) {
+    // Automatic captions roll: each line often repeats the one before it, so keep only what's new
+    let text = raw.text;
+    if (last && text === last) continue;
+    if (last && text.startsWith(last)) text = text.slice(last.length).trim();
+    last = raw.text;
+    if (!text) continue;
+    const c = { ...raw, text };
+    if (!cur) cur = c;
+    else {
+      cur.text = `${cur.text} ${c.text}`;
+      cur.end = c.end;
+    }
+    if (cur.end - cur.start >= 9 || /[.?!।]$/.test(cur.text)) {
+      out.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** Downloads the best caption track: your language first, typed captions over automatic ones */
+export async function captionsFor(token: string, videoId: string, language: string) {
+  const list = await yt<{ items?: { id: string; snippet?: { language?: string; trackKind?: string } }[] }>(token, `/captions?part=snippet&videoId=${videoId}`);
+  const tracks = list.items ?? [];
+  if (!tracks.length) return null;
+  const score = (t: (typeof tracks)[number]) =>
+    (t.snippet?.language?.toLowerCase().startsWith(language) ? 10 : 0) + (t.snippet?.trackKind?.toLowerCase() === "asr" ? 0 : 3);
+  const best = [...tracks].sort((a, b) => score(b) - score(a))[0];
+  const res = await fetch(`${YT}/captions/${best.id}?tfmt=srt`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new YouTubeError(res.status, (await res.text()).slice(0, 300));
+  return { srt: await res.text(), language: best.snippet?.language ?? "", auto: best.snippet?.trackKind?.toLowerCase() === "asr" };
 }
