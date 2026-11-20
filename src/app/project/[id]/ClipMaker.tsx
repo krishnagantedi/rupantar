@@ -41,7 +41,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   const router = useRouter();
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [smartCrop, setSmartCrop] = useState(false);
-  const [presenter, setPresenter] = useState(false);
+  const presenter = false;
   const [look, setLookState] = useState<{ preset: string; type: string }>(() => (typeof window === "undefined" ? { preset: "", type: "" } : savedLook()));
   const setLook = (l: { preset: string; type: string }) => {
     setLookState(l);
@@ -307,12 +307,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("xmale")}>Expressive male</button>
             <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("xfemale")}>Expressive female</button>
           </div>
-          <label className="mt-3 flex items-start gap-2 rounded-xl bg-plum-tint/60 p-2.5 text-[12px]">
-            <input type="checkbox" className="mt-0.5" checked={presenter} onChange={(e) => setPresenter(e.target.checked)} />
-            <span>
-              <span className="font-bold">Add an AI presenter</span> (Pro). A presenter speaks your script in a circle under the graphics. Takes a few extra minutes.
-            </span>
-          </label>
+          {/* AI presenter (HeyGen) is built but switched off until a HeyGen key is added */}
           <button type="button" className="btn btn-sm mt-1 w-full text-ink-soft" onClick={() => setStage({ kind: "idle" })}>Cancel</button>
         </div>
       )}
