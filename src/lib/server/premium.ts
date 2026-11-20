@@ -18,6 +18,8 @@ function listed(...keys: (string | null | undefined)[]) {
 }
 
 export async function isPremiumUser(userId: string | null | undefined) {
+  // Paused: premium models cost too much while testing. Set PREMIUM_ENABLED=1 in Vercel to turn them back on.
+  if (process.env.PREMIUM_ENABLED !== "1") return false;
   if (!userId || !process.env.PREMIUM_USERS) return false;
   if (listed(userId)) return true;
   const { data } = await createAdmin().auth.admin.getUserById(userId);
