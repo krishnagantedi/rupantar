@@ -144,7 +144,7 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
 export async function complete(msg: Message): Promise<LlmResult> {
   const provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
   if (provider === "claude") return claude(msg);
-  if (provider === "gemini" && (Date.now() > busyUntil || premiumNow()) && (await geminiAllowed())) {
+  if (provider === "gemini" && (Date.now() > busyUntil || premiumNow()) && (await geminiAllowed("text"))) {
     try {
       return await gemini(msg);
     } catch (e) {

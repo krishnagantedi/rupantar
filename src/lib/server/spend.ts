@@ -13,8 +13,12 @@ function today() {
   return new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
 }
 
-/** True while today's Gemini spend is under the cap (checked at most every 30 s per server) */
-export async function geminiAllowed() {
+/**
+ * True while today's Gemini spend is under the cap (checked at most every 30 s per server).
+ * Writing and scene planning ("text") are cheap and matter most, so they get an extra ₹50 a day
+ * after illustrations and the expressive voice have stopped.
+ */
+export async function geminiAllowed(kind: "text" | "media" = "media") {
   if (!process.env.GEMINI_API_KEY) return false;
   if (Date.now() - cached.at > 30_000) {
     const { data, error } = await createAdmin().from("ai_spend").select("usd").eq("day", today()).eq("provider", "gemini").maybeSingle();
@@ -25,7 +29,7 @@ export async function geminiAllowed() {
     }
     cached = { at: Date.now(), usd: Number(data?.usd ?? 0) };
   }
-  const ok = cached.usd < cap();
+  const ok = cached.usd < cap() + (kind === "text" ? Number(process.env.GEMINI_TEXT_EXTRA_USD || 0.57) : 0);
   if (!ok) console.warn(`Gemini daily cap reached ($${cached.usd.toFixed(2)} of $${cap()}), using Sarvam`);
   return ok;
 }
