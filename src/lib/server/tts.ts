@@ -222,7 +222,7 @@ async function performWhole(lines: SpokenLine[], voiceName: string) {
   let wav: Buffer | null = null;
   for (let attempt = 0; attempt < 2 && !wav; attempt++) {
     try {
-      wav = await geminiWav(script, voiceName, 1.12, `energetic short-video narration that changes with each line (${moods}); a short natural pause between lines`);
+      wav = await geminiWav(script, voiceName, 1.12, `energetic short-video narration that changes with each line (${moods}); a clear pause of about one second after each line, short natural pauses inside lines`);
     } catch (e) {
       // One retry after Google's suggested wait when we hit a per-minute limit
       const msg = e instanceof Error ? e.message : "";
@@ -260,19 +260,54 @@ async function performWhole(lines: SpokenLine[], voiceName: string) {
     if (j - i >= 6 && i > 0 && j < quiet.length) gaps.push({ mid: Math.round((i + j) / 2) * frame, len: j - i });
     i = j;
   }
-  // Where each boundary should roughly be, by length of text; take the nearest good pause to each
+  // Choose all line breaks together: each break should sit on a long pause near where the text says it
+  // should be. Picking them one by one let a single wrong pick (a comma) push every later scene off.
   const chars = lines.map((l) => Math.max(1, l.say.length));
   const total = chars.reduce((a, b) => a + b, 0);
-  const cuts: number[] = [];
+  const expect: number[] = [];
   let acc = 0;
   for (let k = 0; k < lines.length - 1; k++) {
     acc += chars[k];
-    const expect = (acc / total) * n;
-    const window = n / lines.length / 1.6;
-    const best = gaps
-      .filter((g) => Math.abs(g.mid - expect) < window && (!cuts.length || g.mid > cuts[cuts.length - 1]))
-      .sort((a, b) => b.len * 1.5 - Math.abs(b.mid - expect) / frame - (a.len * 1.5 - Math.abs(a.mid - expect) / frame))[0];
-    cuts.push(best ? best.mid : Math.round(expect));
+    expect.push((acc / total) * n);
+  }
+  const avgLine = n / lines.length;
+  type Cand = { mid: number; len: number; only?: number };
+  // Real pauses, plus a fallback point at each expected position (used only if no pause fits)
+  const cands: Cand[] = [...gaps, ...expect.map((e, k) => ({ mid: Math.round(e), len: 0, only: k }))].sort((a, b) => a.mid - b.mid);
+  const score = (c: Cand, k: number) => {
+    if (c.only !== undefined) return c.only === k ? 2 : -1e9;
+    const off = Math.abs(c.mid - expect[k]) / avgLine; // 1 = a whole line's length away
+    if (off > 0.9) return -1e9;
+    return c.len - off * 30; // a long pause wins, but not if it's far from where the line should end
+  };
+  const K = expect.length, C = cands.length;
+  const best: number[][] = Array.from({ length: K }, () => new Array(C).fill(-Infinity));
+  const from: number[][] = Array.from({ length: K }, () => new Array(C).fill(-1));
+  for (let j = 0; j < C; j++) best[0][j] = score(cands[j], 0);
+  for (let k = 1; k < K; k++)
+    for (let j = 0; j < C; j++) {
+      const sc = score(cands[j], k);
+      if (sc <= -1e8) continue;
+      for (let i = 0; i < j; i++) {
+        if (cands[i].mid >= cands[j].mid || best[k - 1][i] === -Infinity) continue;
+        const v = best[k - 1][i] + sc;
+        if (v > best[k][j]) {
+          best[k][j] = v;
+          from[k][j] = i;
+        }
+      }
+    }
+  let cuts: number[] = expect.map((e) => Math.round(e));
+  if (K > 0) {
+    let j = best[K - 1].reduce((bi, v, i, arr) => (v > arr[bi] ? i : bi), 0);
+    if (best[K - 1][j] > -1e8) {
+      const picked: number[] = [];
+      for (let k = K - 1; k >= 0 && j >= 0; k--) {
+        picked.unshift(cands[j].mid);
+        j = from[k][j];
+      }
+      if (picked.length === K) cuts = picked;
+    }
   }
   const lead = Math.round(RATE * 0.08);
   const edges = [0, ...cuts, n];
