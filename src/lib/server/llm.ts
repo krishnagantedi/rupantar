@@ -61,14 +61,16 @@ async function claude({ system, user, maxTokens }: Message): Promise<LlmResult> 
     headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
     body: JSON.stringify({ model, max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] }),
     cache: "no-store",
+    signal: AbortSignal.timeout(Math.min(170_000, 40_000 + maxTokens * 10)),
   });
   if (!res.ok) throw new Error(`Claude failed: ${res.status} ${(await res.text()).slice(0, 800)}`);
   const data = (await res.json()) as { content: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
   const tokensIn = data.usage?.input_tokens ?? 0;
   const tokensOut = data.usage?.output_tokens ?? 0;
   // Rates per million tokens (USD); update when switching models
-  const rates: Record<string, [number, number]> = { "claude-haiku-5-5": [0.1, 0.5], "claude-sonnet-5-5": [2, 10] };
+  const rates: Record<string, [number, number]> = { "claude-haiku-5-5": [0.1, 0.5], "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20] };
   const [rin, rout] = rates[model] ?? [2, 10];
+  console.log("llm", model, tokensIn, "in", tokensOut, "out", `$${((tokensIn * rin + tokensOut * rout) / 1e6).toFixed(4)}`);
   return { text: data.content.filter((c) => c.type === "text").map((c) => c.text).join(""), model, tokensIn, tokensOut, costUsd: (tokensIn * rin + tokensOut * rout) / 1e6 };
 }
 
@@ -143,7 +145,22 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
 
 export async function complete(msg: Message): Promise<LlmResult> {
   const provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
-  if (provider === "claude") return claude(msg);
+  if (provider === "claude") {
+    try {
+      return await claude(msg);
+    } catch (e) {
+      // Claude unavailable: Gemini Flash, then Sarvam, so writing never stops
+      console.error("Claude failed, falling back:", e);
+      if (process.env.GEMINI_API_KEY && (await geminiAllowed("text"))) {
+        try {
+          return await gemini(msg);
+        } catch (g) {
+          console.error("Gemini failed too, using Sarvam:", g);
+        }
+      }
+      return sarvam(msg);
+    }
+  }
   if (provider === "gemini" && (Date.now() > busyUntil || premiumNow()) && (await geminiAllowed("text"))) {
     try {
       return await gemini(msg);
