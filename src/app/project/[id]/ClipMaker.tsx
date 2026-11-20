@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { IconCheck, IconPlay, IconWave } from "@/components/icons";
 import type { Segment } from "@/lib/data";
 import type { ShortScript } from "@/lib/mock";
 import { isApp } from "@/lib/native";
+import { WaitCard } from "@/components/WaitCard";
 import { PALETTES, TYPE_STYLES } from "@/lib/styles";
 
 const LOOK_KEY = "rupantar.look";
@@ -39,7 +40,15 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   durationMin: number;
 }) {
   const router = useRouter();
-  const [stage, setStage] = useState<Stage>({ kind: "idle" });
+  const [stage, setStageRaw] = useState<Stage>({ kind: "idle" });
+  // When the current wait began, for the timer on the waiting card
+  const [startedAt, setStartedAt] = useState(0);
+  const working = useRef(false);
+  const setStage = (next: Stage) => {
+    if (next.kind === "working" && !working.current) setStartedAt(Date.now());
+    working.current = next.kind === "working";
+    setStageRaw(next);
+  };
   const [smartCrop, setSmartCrop] = useState(false);
   const presenter = false;
   const [look, setLookState] = useState<{ preset: string; type: string }>(() => (typeof window === "undefined" ? { preset: "", type: "" } : savedLook()));
@@ -358,15 +367,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         </div>
       )}
 
-      {stage.kind === "working" && (
-        <div role="status">
-          <p className="text-[13px] font-semibold">{stage.label}… {stage.percent > 0 ? `${stage.percent}%` : ""}</p>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink/10">
-            <div className="h-full rounded-full bg-teal transition-[width]" style={{ width: `${Math.max(4, stage.percent)}%` }} />
-          </div>
-          <p className="mt-2 text-[11.5px] text-ink-faint">Keep the app open. This runs on your phone.</p>
-        </div>
-      )}
+      {stage.kind === "working" && <WaitCard label={stage.label} percent={stage.percent} startedAt={startedAt} />}
 
       {stage.kind === "queued" && (
         <div>

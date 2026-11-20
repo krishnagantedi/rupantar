@@ -160,3 +160,19 @@ body {
   .rise { animation: none; }
   .btn { transition: none; }
 }
+
+/* Waiting card: sliding bar when there's no percentage, gentle fade for each new line */
+@keyframes wait-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(310%); }
+}
+.wait-slide { animation: wait-slide 1.4s ease-in-out infinite; }
+@keyframes wait-line {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.wait-line { animation: wait-line 0.35s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .wait-slide { animation: none; width: 100%; opacity: 0.5; }
+  .wait-line { animation: none; }
+}
