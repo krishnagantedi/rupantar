@@ -68,13 +68,8 @@ export function YouTubePicker({ onUploadInstead }: { onUploadInstead: () => void
       <p className="px-1 text-[12.5px] text-ink-soft">
         From <span className="font-bold text-ink">{state.channel || "your channel"}</span>. Rupantar reads the video&rsquo;s captions, so there&rsquo;s nothing to upload. Clips need the video file, so use Upload file for those.
       </p>
-      <form
-        className="mt-3 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (link.trim()) pick({ id: "link", link: link.trim() });
-        }}
-      >
+      {/* Not a <form>: this sits inside the page's upload form, and forms can't nest */}
+      <div className="mt-3 flex gap-2">
         <input
           type="url"
           inputMode="url"
@@ -82,10 +77,18 @@ export function YouTubePicker({ onUploadInstead }: { onUploadInstead: () => void
           placeholder="Or paste a link to your video"
           value={link}
           onChange={(e) => setLink(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (link.trim() && !busy) pick({ id: "link", link: link.trim() });
+            }
+          }}
           className="min-w-0 flex-1 rounded-full border border-ink/15 bg-white/80 px-4 py-2.5 text-[13px]"
         />
-        <button type="submit" disabled={!!busy || !link.trim()} className="btn btn-teal btn-sm">{busy === "link" ? "Reading…" : "Use"}</button>
-      </form>
+        <button type="button" disabled={!!busy || !link.trim()} onClick={() => pick({ id: "link", link: link.trim() })} className="btn btn-teal btn-sm">
+          {busy === "link" ? "Reading…" : "Use"}
+        </button>
+      </div>
       {error && (
         <div role="alert" className="glass mt-3 p-4">
           <p className="text-[13px] font-semibold text-[#b4462f]">{error.message}</p>
