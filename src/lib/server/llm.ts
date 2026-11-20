@@ -87,7 +87,7 @@ async function gemini(msg: Message): Promise<LlmResult> {
       last = e;
       const timedOut = e instanceof Error && e.name === "TimeoutError";
       if (!(e instanceof Busy) && !timedOut && !(e instanceof Missing)) throw e;
-      console.warn(`${model} busy, trying the next model`);
+      console.warn(`${model} ${timedOut ? "timed out" : e instanceof Missing ? "not available" : "busy"}, trying the next model`);
     }
   }
   busyUntil = Date.now() + 3 * 60_000;
@@ -102,7 +102,8 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(45_000),
+      // Long replies take time (Pro writing a whole week can need two minutes or more)
+      signal: AbortSignal.timeout(Math.min(model.includes("pro") ? 170_000 : 120_000, 40_000 + maxTokens * (model.includes("pro") ? 12 : 8))),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: user }] }],
