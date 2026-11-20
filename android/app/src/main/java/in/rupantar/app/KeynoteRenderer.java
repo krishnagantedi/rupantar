@@ -1480,41 +1480,67 @@ final class KeynoteRenderer extends BitmapOverlay {
     }
 
     /** Words pop in one by one; the last word's final letter repeats and grows ("SOOOO") */
+    /**
+     * Kinetic type: the words pop in one after another, the key word (the *accent*, or the last word)
+     * turns the accent colour with a highlight sweeping under it, and an icon badge sits above.
+     */
     private void kinetic(Canvas c, Line l, float s) {
-        String main = (l.main.isEmpty() ? l.say : l.main).replace("*", "");
-        String[] words = main.split("\\s+");
-        String last = words[words.length - 1];
-        StringBuilder head = new StringBuilder();
-        for (int i = 0; i < words.length - 1; i++) head.append(words[i]).append(' ');
-        float base = fitBlock(main, black, 76, 2);
+        String raw = l.main.isEmpty() ? l.say : l.main;
+        String[] words = raw.replace("*", "").trim().split("\\s+");
+        int key = words.length - 1;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\*([^*]+)\\*").matcher(raw);
+        if (m.find()) {
+            String first = m.group(1).trim().split("\\s+")[0];
+            for (int i = 0; i < words.length; i++) if (words[i].equals(first)) { key = i; break; }
+        }
+        float size = fitBlock(raw, black, 92, 3);
         tp.setTypeface(black);
         tp.setLetterSpacing(headSpacing);
-        tp.setTextSize(base);
-        float x = M, y = H * 0.48f;
-        float k = rise(s, 0);
-        tp.setColor(withAlpha(ink, k));
-        String h = head.toString();
-        c.drawText(h, x, y, tp);
-        x += tp.measureText(h);
-        // The stretched last word: each extra copy of its last letter is bigger
-        int extra = Math.min(5, (int) (Math.max(0, s - 0.35f) / 0.16f));
-        String stem = last.length() > 1 ? last.substring(0, last.length() - 1) : "";
-        String tail = last.substring(last.length() - 1);
-        tp.setColor(withAlpha(ink, rise(s, 0.15f)));
-        c.drawText(stem, x, y, tp);
-        x += tp.measureText(stem);
-        float size = base;
-        for (int i = 0; i <= extra; i++) {
-            tp.setTextSize(size);
-            tp.setColor(i == extra ? GREEN : ink);
-            float w = tp.measureText(tail);
-            if (x + w > W - 20) break;
-            c.drawText(tail, x, y + (size - base) * 0.35f, tp);
-            x += w;
-            size *= 1.28f;
+        tp.setTextSize(size);
+        float space = tp.measureText(" "), lineH = size * 1.12f, maxW = W - 2 * M;
+        // Break into lines by hand so each word can animate on its own
+        java.util.List<float[]> pos = new java.util.ArrayList<>(); // x, line
+        float x = 0;
+        int line = 0;
+        for (String w : words) {
+            float ww = tp.measureText(w);
+            if (x > 0 && x + ww > maxW) { x = 0; line++; }
+            pos.add(new float[]{x, line, ww});
+            x += ww + space;
         }
-        if (!l.sub.isEmpty()) wrap(c, l.sub, M, y + 120, 40, medium, soft, rise(s, 0.6f), Layout.Alignment.ALIGN_NORMAL, W - 2 * M, 2);
-        if (!l.kicker.isEmpty()) text(c, l.kicker, M, y - base - 40, 36, medium, soft, rise(s, 0), Paint.Align.LEFT, W - 2 * M);
+        int lines = line + 1;
+        float top = H * 0.5f - lines * lineH / 2f + size * 0.2f;
+
+        // Icon badge and the small line above
+        float kb = easeBack(clamp(s / 0.4f));
+        if (kb > 0) {
+            p.setColor(withAlpha(GREEN, clamp(kb)));
+            c.drawCircle(M + 44, top - size - 70, 44 * kb, p);
+            icon(c, l.icon.isEmpty() ? "sparkle" : l.icon, M + 20, top - size - 94, 48, withAlpha(on(GREEN), clamp(kb)));
+        }
+        if (!l.kicker.isEmpty()) text(c, l.kicker.replace("*", ""), M + 108, top - size - 56, 32, medium, soft, rise(s, 0.05f), Paint.Align.LEFT, W - 2 * M - 110);
+
+        for (int i = 0; i < words.length; i++) {
+            float k = easeBack(clamp((s - 0.12f - i * 0.11f * sTempo) / 0.28f));
+            if (k <= 0) continue;
+            float[] ps = pos.get(i);
+            float wx = M + ps[0], wy = top + ps[1] * lineH;
+            boolean isKey = i == key;
+            if (isKey) {
+                // Highlight sweeping under the key word
+                float sweep = ease(clamp((s - 0.25f - i * 0.11f * sTempo) / 0.4f));
+                p.setColor(withAlpha(LIME, dark ? 0.35f : 0.45f));
+                c.drawRect(wx - 6, wy - size * 0.28f, wx - 6 + (ps[2] + 12) * sweep, wy + size * 0.08f, p);
+            }
+            int save = c.save();
+            float sc = 0.6f + 0.4f * k;
+            c.scale(sc, sc, wx + ps[2] / 2f, wy - size * 0.35f);
+            tp.setTextSize(size);
+            tp.setColor(withAlpha(isKey ? GREEN : ink, clamp(k)));
+            c.drawText(words[i], wx, wy + (1 - clamp(k)) * 30, tp);
+            c.restoreToCount(save);
+        }
+        if (!l.sub.isEmpty()) wrap(c, l.sub, M, top + (lines - 1) * lineH + 70, 36, medium, soft, rise(s, 0.5f + words.length * 0.08f), Layout.Alignment.ALIGN_NORMAL, W - 2 * M, 2);
     }
 
     /** Small line above, one big glowing word below, with a soft pulse */
@@ -2359,7 +2385,7 @@ final class KeynoteRenderer extends BitmapOverlay {
                     p.setShadowLayer(16, 0, 6, 0x33000000);
                     cc.drawCircle(x, y, 54 * clamp(k), p);
                     p.clearShadowLayer();
-                    icon(cc, l.items.get(i).icon.isEmpty() ? "spark" : l.items.get(i).icon, x - 24, y - 24, 48, withAlpha(GREEN, clamp(k)));
+                    icon(cc, l.items.get(i).icon.isEmpty() ? "sparkle" : l.items.get(i).icon, x - 24, y - 24, 48, withAlpha(GREEN, clamp(k)));
                     draw(cc, layout(l.items.get(i).label.replace("*", ""), 22, bold, 170, Layout.Alignment.ALIGN_CENTER, 2, 0, ink), x - 85, y + 60, clamp(k));
                 }
             }).draw(c);
