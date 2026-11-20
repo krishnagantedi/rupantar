@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkCanAddVideo } from "@/lib/server/limits";
-import { accessToken, captionsFor, listUploads, srtToSegments, YouTubeError } from "@/lib/server/youtube";
+import { accessToken, captionsFor, ownVideo, srtToSegments, videoIdFrom, YouTubeError } from "@/lib/server/youtube";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 
 function clock(sec: number) {
@@ -19,16 +19,16 @@ export async function POST(request: Request) {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims?.sub as string | undefined;
   if (!userId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  const body = (await request.json().catch(() => ({}))) as { videoId?: string };
-  const videoId = String(body.videoId ?? "");
-  if (!/^[\w-]{6,20}$/.test(videoId)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
+  const body = (await request.json().catch(() => ({}))) as { videoId?: string; link?: string };
+  const videoId = videoIdFrom(String(body.videoId ?? body.link ?? ""));
+  if (!videoId) return NextResponse.json({ error: "That doesn't look like a YouTube link." }, { status: 400 });
 
   const t = await accessToken(userId).catch(() => null);
   if (!t) return NextResponse.json({ error: "Connect YouTube first.", reconnect: true }, { status: 409 });
 
   // Only videos from the user's own channel
-  const video = (await listUploads(t.token).catch(() => [])).find((v) => v.id === videoId);
-  if (!video) return NextResponse.json({ error: "That video isn't on your channel." }, { status: 404 });
+  const video = await ownVideo(t.token, t.channelId, videoId).catch(() => null);
+  if (!video) return NextResponse.json({ error: `That video isn't on ${t.channel || "your connected channel"}. Rupantar works with your own videos; for someone else's, ask them for the file and upload it.` }, { status: 404 });
 
   const blocked = await checkCanAddVideo(userId, video.durationSec);
   if (blocked) return NextResponse.json({ error: blocked, limit: true }, { status: 403 });

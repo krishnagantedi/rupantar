@@ -100,7 +100,7 @@ export async function accessToken(userId: string) {
   const c = await connection(userId);
   if (!c) return null;
   const t = await tokenCall({ refresh_token: decrypt(c.refresh_token_enc), grant_type: "refresh_token" });
-  return { token: t.access_token!, channel: c.channel_title };
+  return { token: t.access_token!, channel: c.channel_title, channelId: c.channel_id };
 }
 
 export async function disconnect(userId: string) {
@@ -154,6 +154,25 @@ export async function listUploads(token: string): Promise<ChannelVideo[]> {
       publishedAt: x.snippet?.publishedAt ?? "",
     }))
     .filter((x) => x.durationSec > 120);
+}
+
+/** One video, only if it belongs to the connected channel */
+export async function ownVideo(token: string, channelId: string, videoId: string): Promise<ChannelVideo | null> {
+  const v = await yt<{ items?: { id: string; snippet?: { channelId?: string; title?: string; publishedAt?: string; thumbnails?: Record<string, { url: string }> }; contentDetails?: { duration?: string } }[] }>(
+    token,
+    `/videos?part=snippet,contentDetails&id=${videoId}`,
+  );
+  const x = v.items?.[0];
+  if (!x || x.snippet?.channelId !== channelId) return null;
+  return { id: x.id, title: x.snippet?.title ?? "", thumb: x.snippet?.thumbnails?.medium?.url ?? "", durationSec: seconds(x.contentDetails?.duration ?? ""), publishedAt: x.snippet?.publishedAt ?? "" };
+}
+
+/** The video id from any YouTube link (watch, youtu.be, shorts, live, embed) or a bare id */
+export function videoIdFrom(input: string) {
+  const s = input.trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/);
+  return m ? m[1] : null;
 }
 
 export type Cue = { start: number; end: number; text: string };

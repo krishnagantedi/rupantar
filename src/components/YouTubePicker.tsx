@@ -30,10 +30,12 @@ export function YouTubePicker({ onUploadInstead }: { onUploadInstead: () => void
       .catch(() => setState({ kind: "error", message: "Couldn't load your videos. Check your connection." }));
   }, []);
 
-  async function pick(v: Video) {
+  const [link, setLink] = useState("");
+
+  async function pick(v: Pick<Video, "id"> & { link?: string }) {
     setBusy(v.id);
     setError(null);
-    const res = await fetch("/api/youtube/import/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ videoId: v.id }) });
+    const res = await fetch("/api/youtube/import/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v.link ? { link: v.link } : { videoId: v.id }) });
     const body = await res.json().catch(() => ({}));
     if (res.ok && body.projectId) {
       router.push(`/project/${body.projectId}/`);
@@ -66,6 +68,24 @@ export function YouTubePicker({ onUploadInstead }: { onUploadInstead: () => void
       <p className="px-1 text-[12.5px] text-ink-soft">
         From <span className="font-bold text-ink">{state.channel || "your channel"}</span>. Rupantar reads the video&rsquo;s captions, so there&rsquo;s nothing to upload. Clips need the video file, so use Upload file for those.
       </p>
+      <form
+        className="mt-3 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (link.trim()) pick({ id: "link", link: link.trim() });
+        }}
+      >
+        <input
+          type="url"
+          inputMode="url"
+          aria-label="Link to one of your YouTube videos"
+          placeholder="Or paste a link to your video"
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          className="min-w-0 flex-1 rounded-full border border-ink/15 bg-white/80 px-4 py-2.5 text-[13px]"
+        />
+        <button type="submit" disabled={!!busy || !link.trim()} className="btn btn-teal btn-sm">{busy === "link" ? "Reading…" : "Use"}</button>
+      </form>
       {error && (
         <div role="alert" className="glass mt-3 p-4">
           <p className="text-[13px] font-semibold text-[#b4462f]">{error.message}</p>
