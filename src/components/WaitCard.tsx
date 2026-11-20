@@ -22,7 +22,9 @@ const LINES = [
 ];
 
 /** Live waiting state: moving bar, elapsed time and a rotating line, so it never looks frozen */
-export function WaitCard({ label, percent, startedAt }: { label: string; percent: number; startedAt: number }) {
+export function WaitCard({ label, percent }: { label: string; percent: number }) {
+  // The card stays mounted through every step of one wait, so this is when the wait began
+  const [startedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const [line, setLine] = useState(() => Math.floor(Math.random() * LINES.length));
 

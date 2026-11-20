@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { IconCheck, IconPlay, IconWave } from "@/components/icons";
 import type { Segment } from "@/lib/data";
 import type { ShortScript } from "@/lib/mock";
@@ -40,15 +40,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   durationMin: number;
 }) {
   const router = useRouter();
-  const [stage, setStageRaw] = useState<Stage>({ kind: "idle" });
-  // When the current wait began, for the timer on the waiting card
-  const [startedAt, setStartedAt] = useState(0);
-  const working = useRef(false);
-  const setStage = (next: Stage) => {
-    if (next.kind === "working" && !working.current) setStartedAt(Date.now());
-    working.current = next.kind === "working";
-    setStageRaw(next);
-  };
+  const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [smartCrop, setSmartCrop] = useState(false);
   const presenter = false;
   const [look, setLookState] = useState<{ preset: string; type: string }>(() => (typeof window === "undefined" ? { preset: "", type: "" } : savedLook()));
@@ -367,7 +359,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         </div>
       )}
 
-      {stage.kind === "working" && <WaitCard label={stage.label} percent={stage.percent} startedAt={startedAt} />}
+      {stage.kind === "working" && <WaitCard label={stage.label} percent={stage.percent} />}
 
       {stage.kind === "queued" && (
         <div>
