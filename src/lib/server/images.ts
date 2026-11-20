@@ -28,6 +28,7 @@ function prompt(topic: string, visual: string, palette: Palette, style: string) 
     `Colours: use only ${palette.a1}, ${palette.a2}, ${palette.a3}, ${palette.ink} and ${palette.surface}, on a plain solid ${palette.bg} background that fills the whole image edge to edge.`,
     "One clear centred subject with generous empty margin around it.",
     "Absolutely no text, letters, numbers, words, captions, logos, brand names or watermarks anywhere.",
+    "Every product must be generic and unbranded: no company emblems of any kind (no fruit logo, no camera-brand marks), and no copy of a real product's recognisable design.",
     "No real people's faces.",
   ].join(" ");
 }
@@ -36,7 +37,7 @@ async function generate(model: string, text: string, sized: boolean) {
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(model.includes("pro") ? 90_000 : 45_000),
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text }] }],
       generationConfig: {

@@ -2666,14 +2666,39 @@ final class KeynoteRenderer extends BitmapOverlay {
         return layout(s, size, tf, w, align, maxLines, spacing, ink);
     }
 
+    /**
+     * Text that always fits its box: if the words would be cut off ("Softwa...") or a word would break
+     * across lines, the size steps down until everything fits (down to about half, then it ellipsizes).
+     */
     private StaticLayout layout(CharSequence s, float size, Typeface tf, float w, Layout.Alignment align, int maxLines, float spacing, int color) {
-        TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        t.setTypeface(tf);
-        t.setTextSize(size);
-        t.setLetterSpacing(spacing);
-        t.setColor(color);
-        return StaticLayout.Builder.obtain(s, 0, s.length(), t, (int) Math.max(10, w))
-            .setAlignment(align).setLineSpacing(0, 0.98f).setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END).build();
+        int width = (int) Math.max(10, w);
+        float min = Math.max(14, size * 0.5f);
+        String plain = s.toString();
+        String[] words = plain.trim().split("\\s+");
+        for (float sz = size; ; sz = Math.max(min, sz * 0.9f)) {
+            TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            t.setTypeface(tf);
+            t.setTextSize(sz);
+            t.setLetterSpacing(spacing);
+            t.setColor(color);
+            if (s instanceof android.text.Spanned && sz != size) {
+                // Accent spans keep their own sizes relative to the text, so scale those too
+                android.text.SpannableString sp = new android.text.SpannableString(s);
+                for (android.text.style.AbsoluteSizeSpan a : sp.getSpans(0, sp.length(), android.text.style.AbsoluteSizeSpan.class)) {
+                    int st = sp.getSpanStart(a), en = sp.getSpanEnd(a), fl = sp.getSpanFlags(a);
+                    sp.removeSpan(a);
+                    sp.setSpan(new android.text.style.AbsoluteSizeSpan((int) (a.getSize() * sz / size)), st, en, fl);
+                }
+                s = sp;
+                size = sz;
+            }
+            StaticLayout l = StaticLayout.Builder.obtain(s, 0, s.length(), t, width)
+                .setAlignment(align).setLineSpacing(0, 0.98f).setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END).build();
+            boolean cut = l.getLineCount() > 0 && l.getEllipsisCount(l.getLineCount() - 1) > 0;
+            boolean broken = false;
+            for (String word : words) if (t.measureText(word) > width) { broken = true; break; }
+            if ((!cut && !broken) || sz <= min) return l;
+        }
     }
 
     private void draw(Canvas c, StaticLayout l, float x, float y, float a) {
