@@ -1,5 +1,6 @@
 import "server-only";
 import { addSpend, geminiAllowed } from "@/lib/server/spend";
+import { premiumNow } from "@/lib/server/premium";
 
 /*
   One interface for the writing model, so the provider can be swapped with an env var:
@@ -75,8 +76,9 @@ async function claude({ system, user, maxTokens }: Message): Promise<LlmResult> 
 let busyUntil = 0;
 
 async function gemini(msg: Message): Promise<LlmResult> {
-  // The newest Flash first; the previous one if it's overloaded
-  const models = [process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.7-flash"];
+  // Premium users: Gemini Pro first. Everyone: the newest Flash, then the previous one if it's overloaded
+  const flash = [process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.7-flash"];
+  const models = premiumNow() ? [process.env.GEMINI_PREMIUM_MODEL || "gemini-3.1-pro-preview", "gemini-3-pro-preview", ...flash] : flash;
   let last: unknown;
   for (const model of models) {
     try {
@@ -84,7 +86,7 @@ async function gemini(msg: Message): Promise<LlmResult> {
     } catch (e) {
       last = e;
       const timedOut = e instanceof Error && e.name === "TimeoutError";
-      if (!(e instanceof Busy) && !timedOut) throw e;
+      if (!(e instanceof Busy) && !timedOut && !(e instanceof Missing)) throw e;
       console.warn(`${model} busy, trying the next model`);
     }
   }
@@ -93,6 +95,7 @@ async function gemini(msg: Message): Promise<LlmResult> {
 }
 
 class Busy extends Error {}
+class Missing extends Error {} // model name not available to this key
 
 async function geminiOnce(model: string, { system, user, maxTokens }: Message): Promise<LlmResult> {
   const send = (json: boolean) =>
@@ -106,7 +109,7 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
         generationConfig: {
           temperature: 0.8,
           maxOutputTokens: maxTokens + 4000, // room for its thinking as well as the answer
-          thinkingConfig: { thinkingLevel: "low" },
+          thinkingConfig: { thinkingLevel: model.includes("pro") ? "medium" : "low" },
           ...(json ? { responseMimeType: "application/json" } : {}),
         },
       }),
@@ -117,6 +120,7 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
     console.warn("Gemini rejected JSON mode, retrying plainly:", (await res.text()).slice(0, 300));
     res = await send(false);
   }
+  if (res.status === 404) throw new Missing(`Gemini ${model} not available`);
   if (res.status === 503 || res.status === 429 || res.status === 500) throw new Busy(`Gemini ${model} busy: ${res.status}`);
   if (!res.ok) throw new Error(`Gemini failed: ${res.status} ${(await res.text()).slice(0, 800)}`);
   const data = (await res.json()) as {
@@ -128,15 +132,18 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
   const tokensIn = data.usageMetadata?.promptTokenCount ?? 0;
   const tokensOut = (data.usageMetadata?.candidatesTokenCount ?? 0) + (data.usageMetadata?.thoughtsTokenCount ?? 0);
   // Gemini 3.8 Flash introductory rate (to 31 Dec 2026): $0.75 in / $3.75 out per million tokens
-  const costUsd = (tokensIn * 0.75 + tokensOut * 3.75) / 1e6;
+  const pro = model.includes("pro");
+  // Flash introductory $0.75/$3.75; Pro $2/$12 per million tokens
+  const costUsd = pro ? (tokensIn * 2 + tokensOut * 12) / 1e6 : (tokensIn * 0.75 + tokensOut * 3.75) / 1e6;
   await addSpend(costUsd);
+  console.log("llm", model, tokensIn, "in", tokensOut, "out", `$${costUsd.toFixed(4)}`);
   return { text, model, tokensIn, tokensOut, costUsd };
 }
 
 export async function complete(msg: Message): Promise<LlmResult> {
   const provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
   if (provider === "claude") return claude(msg);
-  if (provider === "gemini" && Date.now() > busyUntil && (await geminiAllowed())) {
+  if (provider === "gemini" && (Date.now() > busyUntil || premiumNow()) && (await geminiAllowed())) {
     try {
       return await gemini(msg);
     } catch (e) {

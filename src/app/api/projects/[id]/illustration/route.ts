@@ -3,6 +3,7 @@ import type { WeekOutput } from "@/lib/server/generation";
 import { illustrate, ILLUSTRATION_STYLES } from "@/lib/server/images";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 import { PALETTES } from "@/lib/styles";
+import { isPremiumUser, withPremium } from "@/lib/server/premium";
 
 export const maxDuration = 60;
 
@@ -29,7 +30,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!gen || !output) return NextResponse.json({ error: "Not found." }, { status: 404 });
   if ((output.illustrations ?? 0) >= PER_WRITE) return NextResponse.json({ error: "Illustration limit reached for this week." }, { status: 429 });
 
-  const img = await illustrate((body?.topic ?? "").slice(0, 120), visual, palette, style);
+  const { data: who } = await supabase.auth.getClaims();
+  const premium = await isPremiumUser(who?.claims?.sub as string | undefined);
+  const img = await withPremium(premium, () => illustrate((body?.topic ?? "").slice(0, 120), visual, palette, style));
   if (!img) return NextResponse.json({ error: "Couldn't draw it." }, { status: 502 });
   output.illustrations = (output.illustrations ?? 0) + 1;
   await admin.from("generations").update({ output }).eq("id", gen.id);

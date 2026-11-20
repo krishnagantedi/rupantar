@@ -6,14 +6,15 @@ import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
 import { pickStyle } from "@/lib/styles";
 import { geminiAllowed } from "@/lib/server/spend";
+import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
 
 // Text-only layouts that read better with a picture; the app swaps a few of them for illustrations
 const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial"]);
 
 /** Up to three lines per video get a topic illustration: text-only lines, never side by side, never the closing line */
-function chooseIllustrations(lines: PlannedLine[]) {
-  const want = Math.min(3, Math.ceil(lines.length / 3));
+function chooseIllustrations(lines: PlannedLine[], most = 3) {
+  const want = Math.min(most, Math.ceil(lines.length / 3));
   const order = lines
     .map((l, i) => ({ l, i }))
     .filter(({ l, i }) => i < lines.length - 1 && TEXTY.has(l.scene.template) && l.visual.trim())
@@ -83,7 +84,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: prefs } = await supabase.from("profiles").select("writing_style").single();
   try {
     // 1. The director turns the script into spoken lines, each with its own animated scene
-    const plan = await direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short);
+    const { data: who } = await supabase.auth.getClaims();
+    const premium = await isPremiumUser(who?.claims?.sub as string | undefined);
+    const plan = await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short));
     // 2. Each line is voiced separately with its own pace, then joined with real pauses
     // Expressive voices need the Gemini key; without it they fall back to the Sarvam voice of the same kind
     const speaker = myVoice
@@ -105,7 +108,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return performLines(plan.lines, language, { stock: (voice === "xfemale" ? "female" : "male") as VoiceId });
     });
     // Topic illustrations: the app fetches each one from /illustration before rendering
-    const illustrations = (await geminiAllowed()) ? chooseIllustrations(plan.lines) : [];
+    const illustrations = (await geminiAllowed()) ? chooseIllustrations(plan.lines, premium ? 4 : 3) : [];
     for (const i of illustrations) {
       plan.lines[i].scene.alt = plan.lines[i].scene.template;
       plan.lines[i].scene.template = "illustration";
@@ -131,6 +134,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       topic: plan.topic,
       voiceNote,
       presenter,
+      premium,
       illustrations: illustrations.map((i) => ({ index: i, visual: plan.lines[i].visual })),
       durationMs: performed.durationMs,
       hook: short.hook,

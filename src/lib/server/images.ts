@@ -1,6 +1,7 @@
 import "server-only";
 import { addSpend, geminiAllowed } from "@/lib/server/spend";
 import type { Palette } from "@/lib/styles";
+import { premiumNow } from "@/lib/server/premium";
 
 /*
   Topic illustrations for AI videos, drawn by Gemini's image model in the video's own colours.
@@ -40,7 +41,7 @@ async function generate(model: string, text: string, sized: boolean) {
       contents: [{ role: "user", parts: [{ text }] }],
       generationConfig: {
         responseModalities: ["IMAGE"],
-        imageConfig: sized ? { aspectRatio: "1:1", imageSize: "512" } : { aspectRatio: "1:1" },
+        imageConfig: sized ? { aspectRatio: "1:1", imageSize: model.includes("pro") ? "1K" : "512" } : { aspectRatio: "1:1" },
       },
     }),
   });
@@ -50,7 +51,9 @@ async function generate(model: string, text: string, sized: boolean) {
 export async function illustrate(topic: string, visual: string, palette: Palette, style: string): Promise<{ data: Buffer; mime: string } | null> {
   if (!(await geminiAllowed())) return null;
   const text = prompt(topic, visual, palette, style);
-  const models = [process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"];
+  const flash = [process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"];
+  const premium = premiumNow();
+  const models = premium ? [process.env.GEMINI_PREMIUM_IMAGE_MODEL || "gemini-3-pro-image-preview", ...flash] : flash;
   for (const model of models) {
     try {
       let res = await generate(model, text, true);
@@ -65,7 +68,7 @@ export async function illustrate(topic: string, visual: string, palette: Palette
         console.warn(`illustration ${model}: no image`);
         continue;
       }
-      await addSpend(COST_USD);
+      await addSpend(model.includes("pro") ? 0.134 : COST_USD);
       console.log("illustration", model, visual.slice(0, 60));
       return { data: Buffer.from(img.data, "base64"), mime: img.mimeType || "image/png" };
     } catch (e) {

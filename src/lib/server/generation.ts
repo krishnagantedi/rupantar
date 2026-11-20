@@ -1,4 +1,5 @@
 import "server-only";
+import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { z } from "zod";
 import type { Segment } from "@/lib/data";
 import type { LangId, WritingStyle } from "@/lib/prefs";
@@ -223,7 +224,17 @@ async function loadProject(projectId: string) {
 }
 
 /** Writes the whole week of content for a project in "generating" state, then marks it ready. */
+/** Runs a job with premium models when the project's owner is a premium user */
+async function asOwner<T>(projectId: string, fn: () => Promise<T>) {
+  const { data } = await createAdmin().from("projects").select("user_id").eq("id", projectId).maybeSingle();
+  return withPremium(await isPremiumUser(data?.user_id), fn);
+}
+
 export async function generateWeek(projectId: string) {
+  return asOwner(projectId, () => generateWeekNow(projectId));
+}
+
+async function generateWeekNow(projectId: string) {
   const { admin, project, segments, language, style } = await loadProject(projectId);
   if (project.status !== "generating") return;
   const usage: Usage[] = [];
@@ -337,6 +348,10 @@ export async function generateWeek(projectId: string) {
 export class RewriteLimit extends Error {}
 
 export async function rewriteItem(projectId: string, kind: "short" | "post", index: number) {
+  return asOwner(projectId, () => rewriteItemNow(projectId, kind, index));
+}
+
+async function rewriteItemNow(projectId: string, kind: "short" | "post", index: number) {
   const { admin, segments, language, style } = await loadProject(projectId);
   const { data: gen } = await admin
     .from("generations")
