@@ -372,8 +372,6 @@ final class KeynoteRenderer extends BitmapOverlay {
         // Camera: each video moves its own way
         switch (vCamera) {
             case 1: c.translate(14 * (float) Math.sin(t * 0.5), 10 * (float) Math.cos(t * 0.4)); break;
-            // A slow vertical float (no rotation: a tilting frame reads as the phone glitching)
-            case 2: c.translate(0, 12 * (float) Math.sin(t * 0.45)); break;
             case 3: break;
             default: {
                 float zoom = 1f + 0.025f * clamp(local / Math.max(1f, sceneLen));
