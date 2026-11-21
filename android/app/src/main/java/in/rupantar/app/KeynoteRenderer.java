@@ -372,7 +372,8 @@ final class KeynoteRenderer extends BitmapOverlay {
         // Camera: each video moves its own way
         switch (vCamera) {
             case 1: c.translate(14 * (float) Math.sin(t * 0.5), 10 * (float) Math.cos(t * 0.4)); break;
-            case 2: c.rotate(1.1f * (float) Math.sin(t * 0.35), W / 2f, H / 2f); break;
+            // A slow vertical float (no rotation: a tilting frame reads as the phone glitching)
+            case 2: c.translate(0, 12 * (float) Math.sin(t * 0.45)); break;
             case 3: break;
             default: {
                 float zoom = 1f + 0.025f * clamp(local / Math.max(1f, sceneLen));
@@ -1592,10 +1593,22 @@ final class KeynoteRenderer extends BitmapOverlay {
             if (!sub.isEmpty() && kk > 0.6f) text(c, sub.replace("*", "").toUpperCase(Locale.US), W / 2f, by + 38, 28, bold, on(GREEN), clamp((kk - 0.6f) / 0.4f), Paint.Align.CENTER, W - 2 * M - 40);
         } else {
             String[] w = main.split("\\s+", 2);
+            // A one- or two-letter first word ("A", "IT") reads better boxed with the word after it
+            if (w.length > 1 && w[0].length() <= 2) {
+                String[] rest = w[1].split("\\s+", 2);
+                w = rest.length > 1 ? new String[]{w[0] + " " + rest[0], rest[1]} : new String[]{main};
+            }
             tp.setTypeface(black);
             tp.setTextSize(size);
             tp.setLetterSpacing(0);
             float w1 = tp.measureText(w[0].toUpperCase(Locale.US));
+            // The box takes at most about half the width, so the rest of the title has room
+            float boxMax = (W - 2 * M) * (w.length > 1 ? 0.5f : 0.9f) - 40;
+            if (w1 > boxMax) {
+                size *= boxMax / w1;
+                tp.setTextSize(size);
+                w1 = tp.measureText(w[0].toUpperCase(Locale.US));
+            }
             float bx = M, bw = w1 + 40;
             p.setColor(withAlpha(GREEN, k));
             r.set(bx, y - 10, bx + bw, y + size * 1.25f);
@@ -1607,7 +1620,7 @@ final class KeynoteRenderer extends BitmapOverlay {
                 r.set(bx + bw + 24, y + size * 1.2f, bx + bw + 24 + (W - M - bx - bw - 24) * kk, y + size * 1.2f + 12);
                 c.drawRect(r, p);
             }
-            if (!sub.isEmpty()) text(c, sub.replace("*", "").toUpperCase(Locale.US), bx + bw / 2, y + size * 1.25f + 44, 24, bold, soft, rise(s, 0.4f), Paint.Align.CENTER, W);
+            if (!sub.isEmpty()) text(c, sub.replace("*", "").toUpperCase(Locale.US), bx, y + size * 1.25f + 56, 26, bold, soft, rise(s, 0.4f), Paint.Align.LEFT, W - 2 * M);
         }
     }
 
@@ -2491,7 +2504,7 @@ final class KeynoteRenderer extends BitmapOverlay {
                     if (k <= 0) return;
                     float cx = W / 2f, cy = top + 300 - (1 - clamp(k)) * 200;
                     int save = cc.save();
-                    cc.rotate(-4 + 2 * (float) Math.sin(t * 0.8), cx, cy);
+                    cc.rotate(-3, cx, cy);
                     p.setShadowLayer(30, 0, 16, 0x55000000);
                     p.setColor(surface);
                     r.set(cx - 270, cy - 270, cx + 270, cy + 330);
