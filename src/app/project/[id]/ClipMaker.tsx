@@ -1,15 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { IconCheck, IconPlay, IconWave } from "@/components/icons";
 import type { Segment } from "@/lib/data";
 import type { ShortScript } from "@/lib/mock";
 import { isApp } from "@/lib/native";
 import { WaitCard } from "@/components/WaitCard";
-import { PALETTES, TYPE_STYLES } from "@/lib/styles";
+import { FONT_SETS } from "@/lib/styles";
+import { LookPicker } from "@/components/LookPicker";
+import { LOOK_KEY } from "@/lib/make";
 
-const LOOK_KEY = "rupantar.look";
 function savedLook(): { preset: string; type: string } {
   try {
     return JSON.parse(localStorage.getItem(LOOK_KEY) ?? "") as { preset: string; type: string };
@@ -28,6 +30,42 @@ type Stage =
   | { kind: "error"; message: string };
 
 type Voice = "male" | "female" | "xmale" | "xfemale" | "mine";
+const VOICE_KEY = "rupantar.voice";
+const VOICES: { id: Voice; label: string; hint: string; tag?: string; wave: number[] }[] = [
+  { id: "mine", label: "My voice", hint: "Your recorded voice sample reads the script", wave: [40, 75, 55, 95, 60, 80, 35] },
+  { id: "xfemale", label: "Expressive female", hint: "More emotion and pitch", tag: "New", wave: [30, 90, 50, 100, 40, 70] },
+  { id: "xmale", label: "Expressive male", hint: "More emotion and pitch", tag: "New", wave: [45, 100, 35, 85, 60, 90] },
+  { id: "female", label: "Standard female", hint: "Clear, steady narration", wave: [50, 60, 55, 65, 50, 60] },
+  { id: "male", label: "Standard male", hint: "Clear, steady narration", wave: [55, 65, 50, 60, 55, 62] },
+];
+
+/** A full-screen step with a pinned action at the bottom */
+function Sheet({ title, sub, onClose, footer, children }: { title: string; sub?: string; onClose: () => void; footer: React.ReactNode; children: React.ReactNode }) {
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+  // On document.body, so no animated parent can trap the fixed layer
+  return createPortal(
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-bg animate-[sheet_.34s_cubic-bezier(.2,.9,.25,1)]" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="mx-auto max-w-[460px] px-5 pb-44 pt-[max(14px,env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between">
+          <button type="button" onClick={onClose} className="rounded-full border border-edge bg-surface px-4 py-2 text-[13px] font-medium">Cancel</button>
+        </div>
+        <h2 className="h-large mt-5">{title}</h2>
+        {sub && <p className="mt-1.5 line-clamp-2 text-[14px] text-ink-soft">{sub}</p>}
+        <div className="mt-7">{children}</div>
+      </div>
+      <div className="fixed inset-x-0 bottom-0 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))]">
+        <div className="frost rounded-[26px] p-3">{footer}</div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
 const noop = () => () => {};
 
 /** Make clip (cut from the creator's video) or AI video (AI voice over the clip), made on the phone */
@@ -42,6 +80,18 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   const router = useRouter();
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [smartCrop, setSmartCrop] = useState(false);
+  const [voice, setVoiceState] = useState<Voice>(() => {
+    if (typeof window === "undefined") return "xfemale";
+    const v = localStorage.getItem(VOICE_KEY) as Voice | null;
+    return v && VOICES.some((x) => x.id === v) ? v : "xfemale";
+  });
+  const setVoice = (v: Voice) => {
+    setVoiceState(v);
+    try {
+      localStorage.setItem(VOICE_KEY, v);
+    } catch {}
+  };
+  const [clipPick, setClipSec] = useState<number | null>(null);
   const presenter = false;
   const [look, setLookState] = useState<{ preset: string; type: string }>(() => (typeof window === "undefined" ? { preset: "", type: "" } : savedLook()));
   const setLook = (l: { preset: string; type: string }) => {
@@ -99,6 +149,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 
   const sectionSec = Math.max(5, Math.round((last.end || last.start + 10) - first.start));
   const lengths = [15, 30, 45, 60].filter((n) => n < sectionSec - 2);
+  const clipSec = clipPick ?? sectionSec;
 
   /* Make clip: the chosen length of the creator's own video, from where this Short starts */
   async function makeClip(seconds: number, pick = false) {
@@ -242,108 +293,126 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       )}
 
       {stage.kind === "choose" && (
-        <div>
-          <p className="text-[13px] font-semibold">AI video</p>
-          <p className="mt-0.5 text-[12px] text-ink-soft">Made from this script: animated scenes and a voice reading it.</p>
-
-          <p className="mt-3 text-[12px] font-semibold">Look</p>
-          <div className="-mx-1 mt-1.5 flex gap-2 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Look">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!look.preset}
-              onClick={() => setLook({ ...look, preset: "" })}
-              className={`flex h-[74px] w-[64px] shrink-0 flex-col items-center justify-center rounded-[16px] border-2 bg-gradient-to-br from-[#F07A2B] via-[#2BB673] to-[#4E8B95] text-[11px] font-semibold text-white ${!look.preset ? "border-ink" : "border-transparent"}`}
-            >
-              Surprise
-              <span className="text-[10px] font-semibold opacity-80">me</span>
-            </button>
-            {PALETTES.map((p) => (
-              <button
-                key={p.name}
-                type="button"
-                role="radio"
-                aria-checked={look.preset === p.name}
-                aria-label={p.name}
-                onClick={() => setLook({ ...look, preset: p.name })}
-                className={`flex h-[74px] w-[64px] shrink-0 flex-col justify-between rounded-[16px] border-2 p-2 ${look.preset === p.name ? "border-ink" : "border-transparent"}`}
-                style={{ background: p.bg }}
-              >
-                <span className="flex gap-1">
-                  <span className="h-3 w-3 rounded-full" style={{ background: p.a1 }} />
-                  <span className="h-3 w-3 rounded-full" style={{ background: p.a2 }} />
-                  <span className="h-3 w-3 rounded-full" style={{ background: p.a3 }} />
-                </span>
-                <span className="text-left text-[10.5px] font-semibold capitalize" style={{ color: p.ink }}>{p.name}</span>
+        <Sheet
+          title="Make AI video"
+          sub={short.hook}
+          onClose={() => setStage({ kind: "idle" })}
+          footer={
+            <>
+              <p className="px-1.5 pb-2.5 text-[12px] text-ink-soft">
+                {VOICES.find((v) => v.id === voice)?.label} · {look.type ? FONT_SETS[look.type].label : "fonts matched"} · {look.preset || "any colours"}
+              </p>
+              <button type="button" className="btn btn-teal w-full" onClick={() => makeAi(voice)}>
+                <IconWave size={18} /> Make AI video
               </button>
-            ))}
+            </>
+          }
+        >
+          <h3 className="text-[19px] font-semibold tracking-[-0.025em]">Voice</h3>
+          <p className="mb-3 mt-1 text-[13px] text-ink-soft">Reads this script out, scene by scene.</p>
+          <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Voice">
+            {VOICES.map((v) => {
+              const on = voice === v.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setVoice(v.id)}
+                  className={`relative flex flex-col gap-3 rounded-[18px] border p-3.5 text-left transition-colors ${v.id === "mine" ? "col-span-2 flex-row items-center" : ""} ${
+                    on ? "border-teal bg-teal-tint" : "border-edge bg-surface"
+                  }`}
+                >
+                  <span className={`flex h-9 items-end gap-[3px] ${v.id === "mine" ? "w-12 justify-center" : ""}`} aria-hidden="true">
+                    {v.wave.map((h, i) => (
+                      <span key={i} className={`w-[4px] rounded-full ${on ? "bg-teal" : "bg-ink-faint"}`} style={{ height: `${h}%` }} />
+                    ))}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 text-[14px] font-semibold">
+                      {v.label}
+                      {v.tag && <span className="rounded-full bg-plum-tint px-1.5 py-0.5 text-[10px] font-medium text-plum">{v.tag}</span>}
+                    </span>
+                    <span className="mt-0.5 block text-[12px] leading-snug text-ink-faint">{v.hint}</span>
+                  </span>
+                  {on && <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-teal" aria-hidden="true" />}
+                </button>
+              );
+            })}
           </div>
 
-          <p className="mt-3 text-[12px] font-semibold">Fonts</p>
-          <div className="-mx-1 mt-1.5 flex gap-1.5 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Fonts">
-            {[{ id: "", label: "Auto" }, ...TYPE_STYLES].map((t) => (
-              <button
-                key={t.id || "auto"}
-                type="button"
-                role="radio"
-                aria-checked={look.type === t.id}
-                onClick={() => setLook({ ...look, type: t.id })}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold ${look.type === t.id ? "bg-teal text-on-accent" : "bg-raised text-ink-soft"} ${
-                  t.id === "poster" ? "uppercase tracking-wide" : t.id === "editorial" ? "font-serif italic" : t.id === "script" ? "italic" : t.id === "hud" ? "font-mono" : ""
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <p className="mt-3 text-[12px] font-semibold">Voice</p>
-          <button type="button" className="btn btn-teal btn-sm mt-1.5 w-full" onClick={() => makeAi("mine")}>My voice</button>
-          <div className="mt-2 flex gap-2">
-            <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("male")}>AI male voice</button>
-            <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("female")}>AI female voice</button>
-          </div>
-          <p className="mt-2 text-[11px] text-ink-soft">Expressive (new, more emotion and pitch)</p>
-          <div className="mt-1 flex gap-2">
-            <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("xmale")}>Expressive male</button>
-            <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("xfemale")}>Expressive female</button>
-          </div>
-          {/* AI presenter (HeyGen) is built but switched off until a HeyGen key is added */}
-          <button type="button" className="btn btn-sm mt-1 w-full text-ink-soft" onClick={() => setStage({ kind: "idle" })}>Cancel</button>
-        </div>
+          <h3 className="mt-9 text-[19px] font-semibold tracking-[-0.025em]">Look</h3>
+          <p className="mb-4 mt-1 text-[13px] text-ink-soft">Fonts and colours for every scene.</p>
+          <LookPicker look={look} onChange={setLook} />
+        </Sheet>
       )}
 
       {stage.kind === "length" && (
-        <div>
-          <p className="text-[13px] font-semibold">How long should the clip be?</p>
-          <p className="mt-0.5 text-[12px] text-ink-soft">Cut from your video, starting at {first.at}, with captions.</p>
-          <div className="mt-3 flex gap-1 rounded-full bg-raised p-1" role="group" aria-label="Framing">
+        <Sheet
+          title="Make clip"
+          sub={`Cut from your video at ${first.at}, with captions`}
+          onClose={() => setStage({ kind: "idle" })}
+          footer={
+            <button type="button" className="btn btn-teal w-full" onClick={() => makeClip(clipSec)}>
+              <IconPlay size={18} /> Make {clipSec}s clip
+            </button>
+          }
+        >
+          <h3 className="text-[19px] font-semibold tracking-[-0.025em]">Framing</h3>
+          <div className="mt-3 grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Framing">
             {(
               [
-                [false, "Full frame", "Nothing cut"],
-                [true, "Follow speaker", "AI crop"],
+                [false, "Full frame", "Your whole video, fitted to vertical"],
+                [true, "Follow speaker", "AI keeps the face in the middle"],
               ] as const
-            ).map(([v, label, hint]) => (
+            ).map(([v, label, hint]) => {
+              const on = smartCrop === v;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setSmartCrop(v)}
+                  className={`flex flex-col gap-3 rounded-[18px] border p-3.5 text-left ${on ? "border-teal bg-teal-tint" : "border-edge bg-surface"}`}
+                >
+                  {/* A 9:16 frame with the 16:9 video inside it, or a cropped one */}
+                  <span className="relative flex h-[84px] w-[48px] items-center justify-center overflow-hidden rounded-[8px] border border-edge-strong bg-bg" aria-hidden="true">
+                    {v ? (
+                      <span className={`h-full w-full ${on ? "bg-teal/30" : "bg-raised"}`}>
+                        <span className={`absolute left-1/2 top-[30%] h-4 w-4 -translate-x-1/2 rounded-full ${on ? "bg-teal" : "bg-ink-faint"}`} />
+                        <span className={`absolute -bottom-2 left-1/2 h-8 w-9 -translate-x-1/2 rounded-t-full ${on ? "bg-teal" : "bg-ink-faint"}`} />
+                      </span>
+                    ) : (
+                      <span className={`h-[27px] w-full ${on ? "bg-teal/50" : "bg-raised"}`} />
+                    )}
+                  </span>
+                  <span>
+                    <span className="block text-[14px] font-semibold">{label}</span>
+                    <span className="mt-0.5 block text-[12px] leading-snug text-ink-faint">{hint}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <h3 className="mt-9 text-[19px] font-semibold tracking-[-0.025em]">Length</h3>
+          <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Length">
+            {[...lengths, sectionSec].map((n) => (
               <button
-                key={label}
+                key={n}
                 type="button"
-                aria-pressed={smartCrop === v}
-                onClick={() => setSmartCrop(v)}
-                className={`flex-1 rounded-full px-2 py-1.5 text-[12px] font-semibold leading-tight ${smartCrop === v ? "bg-teal text-on-accent" : "text-ink-soft"}`}
+                role="radio"
+                aria-checked={clipSec === n}
+                onClick={() => setClipSec(n)}
+                className={`h-11 rounded-full border px-4 font-mono text-[13px] transition-colors ${clipSec === n ? "border-teal bg-teal text-on-accent" : "border-edge bg-surface text-ink-soft"}`}
               >
-                {label}
-                <span className={`block text-[10.5px] font-semibold ${smartCrop === v ? "text-on-accent/70" : "text-ink-faint"}`}>{hint}</span>
+                {n === sectionSec ? `Whole part · ${n}s` : `${n}s`}
               </button>
             ))}
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {lengths.map((n) => (
-              <button key={n} type="button" className="btn btn-ghost btn-sm" onClick={() => makeClip(n)}>{n}s</button>
-            ))}
-            <button type="button" className="btn btn-teal btn-sm" onClick={() => makeClip(sectionSec)}>Whole part ({sectionSec}s)</button>
-          </div>
-          <button type="button" className="btn btn-sm mt-1 w-full text-ink-soft" onClick={() => setStage({ kind: "idle" })}>Cancel</button>
-        </div>
+        </Sheet>
       )}
 
       {stage.kind === "need-video" && (
