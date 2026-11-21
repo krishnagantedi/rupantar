@@ -33,6 +33,10 @@ export function NativeBridge() {
           window.location.href = `/profile/?youtube=${encodeURIComponent(u.searchParams.get("result") ?? "error")}`;
           return;
         }
+        if (u.host === "videos") {
+          window.location.href = "/videos/";
+          return;
+        }
         if (u.host !== "auth") return;
         await Browser.close().catch(() => {});
         const code = u.searchParams.get("code");

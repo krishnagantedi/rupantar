@@ -187,6 +187,24 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   /* AI video: made only from this Short's script and an AI voice. No video file needed. */
   async function makeAi(voice: Voice) {
     const { Clips } = await import("@/lib/native/clips");
+    // Newer app builds do every step on the phone's side, so locking the screen doesn't stop it
+    try {
+      await Clips.makeAiFromServer({
+        baseUrl: window.location.origin,
+        body: { index, voice, preset: look.preset || null, type: look.type || null, presenter: false },
+        title: short.hook,
+        projectId,
+        projectTitle,
+        shortIndex: index,
+      });
+      setStage({ kind: "queued", ai: true, note: "It keeps going if you lock the phone or switch apps. We'll notify you when it's ready." });
+      return;
+    } catch (e) {
+      if ((e as { code?: string }).code !== "UNIMPLEMENTED") {
+        setStage({ kind: "error", message: (e as Error).message || "The AI video couldn't be started." });
+        return;
+      }
+    }
     setStage({ kind: "working", label: "Directing scenes and recording the voice", percent: 0 });
     const res = await fetch(`/api/projects/${projectId}/voice/`, {
       method: "POST",

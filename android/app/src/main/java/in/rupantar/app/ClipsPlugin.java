@@ -165,6 +165,7 @@ public class ClipsPlugin extends Plugin {
             return;
         }
         Args args = new Args(call.getData());
+        VideoWorkService.start(getContext());
         Job job = newJob("clip", call);
         call.resolve(job.toJs());
         enqueue(job, () -> {
@@ -340,6 +341,154 @@ public class ClipsPlugin extends Plugin {
      * backgrounds with a slow zoom, the hook as a title) and big word-by-word captions.
      * Needs no video file.
      */
+    /**
+     * The whole AI video on the phone's side, so it keeps going with the screen off:
+     * asks Rupantar's server for the voice and scenes, draws the illustrations, then renders.
+     * baseUrl, projectId, body (the voice request), title, projectTitle, shortIndex.
+     */
+    @PluginMethod
+    public void makeAiFromServer(PluginCall call) {
+        String base = call.getString("baseUrl");
+        String projectId = call.getString("projectId");
+        JSObject body = call.getObject("body");
+        if (base == null || projectId == null || body == null) {
+            call.reject("Missing project.");
+            return;
+        }
+        VideoWorkService.start(getContext());
+        Job job = newJob("ai", call);
+        job.stage = "preparing";
+        job.percent = 3;
+        publishJobs(true);
+        call.resolve(job.toJs());
+
+        new Thread(() -> {
+            try {
+                String api = base + "/api/projects/" + projectId;
+                JSONObject r = new JSONObject(new String(post(api + "/voice/", body.toString(), 200_000), java.nio.charset.StandardCharsets.UTF_8));
+                if (r.optBoolean("needsVoice")) throw new IllegalStateException("Record your voice once in Profile, My voice, then make it again.");
+                if (r.has("error") && !r.has("audio")) throw new IllegalStateException(r.optString("error"));
+                if (!r.has("audio")) throw new IllegalStateException("The AI voice didn't work. Try again.");
+                job.note = r.optString("voiceNote", null);
+                if (job.note != null && job.note.isEmpty()) job.note = null;
+                job.percent = 45;
+                handler.post(() -> publishJobs(false));
+
+                // Topic illustrations, four at a time; a scene keeps its normal layout if its picture fails
+                org.json.JSONArray lines = r.optJSONArray("lines");
+                org.json.JSONArray ill = r.optJSONArray("illustrations");
+                if (lines != null && ill != null && ill.length() > 0) {
+                    JSONObject style = r.optJSONObject("style");
+                    String palette = style != null && style.optJSONObject("palette") != null ? style.optJSONObject("palette").optString("name") : null;
+                    int illusStyle = style != null && style.optJSONObject("variants") != null ? style.optJSONObject("variants").optInt("illusStyle", 0) : 0;
+                    String topic = r.optString("topic", "");
+                    java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+                    final int total = ill.length();
+                    final java.util.concurrent.atomic.AtomicInteger finished = new java.util.concurrent.atomic.AtomicInteger();
+                    for (int i = 0; i < total; i++) {
+                        JSONObject it = ill.optJSONObject(i);
+                        if (it == null) continue;
+                        JSONObject line = lines.optJSONObject(it.optInt("index", -1));
+                        JSONObject scene = line == null ? null : line.optJSONObject("scene");
+                        if (scene == null) continue;
+                        pool.submit(() -> {
+                            try {
+                                JSONObject q = new JSONObject();
+                                q.put("visual", it.optString("visual"));
+                                q.put("topic", topic);
+                                if (palette != null) q.put("palette", palette);
+                                q.put("style", illusStyle);
+                                byte[] img = post(api + "/illustration/", q.toString(), 70_000);
+                                synchronized (scene) { scene.put("image", Base64.encodeToString(img, Base64.NO_WRAP)); }
+                            } catch (Exception e) {
+                                String alt = scene.optString("alt", "");
+                                try { synchronized (scene) { scene.put("template", alt.isEmpty() ? "statement" : alt); } } catch (Exception ignored) { }
+                            }
+                            job.percent = 45 + Math.round(50f * finished.incrementAndGet() / total);
+                            handler.post(() -> publishJobs(false));
+                        });
+                    }
+                    pool.shutdown();
+                    pool.awaitTermination(180, java.util.concurrent.TimeUnit.SECONDS);
+                }
+
+                JSObject a = new JSObject(r.toString());
+                a.put("audioBase64", r.optString("audio"));
+                a.remove("audio");
+                a.put("title", job.title);
+                Args args = new Args(a);
+                handler.post(() -> {
+                    job.stage = "queued";
+                    job.percent = 0;
+                    publishJobs(true);
+                    enqueue(job, () -> {
+                        job.stage = "rendering";
+                        makeAiOnMain(job, args, null);
+                    });
+                });
+            } catch (Exception e) {
+                String m = e.getMessage();
+                handler.post(() -> job.fail(m == null || m.isEmpty() ? "The AI video couldn't be made. Try again." : m));
+            }
+        }).start();
+    }
+
+    /** POST JSON to Rupantar's server as the signed-in creator (the app's own cookies) */
+    private byte[] post(String url, String json, int timeoutMs) throws Exception {
+        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        Exception last = null;
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            try {
+                c.setRequestMethod("POST");
+                c.setConnectTimeout(20_000);
+                c.setReadTimeout(timeoutMs);
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                String cookie = cm.getCookie(url);
+                if (cookie != null) c.setRequestProperty("Cookie", cookie);
+                try (OutputStream os = c.getOutputStream()) {
+                    os.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                int code = c.getResponseCode();
+                // A refreshed sign-in comes back as new cookies: keep them for the app
+                for (java.util.Map.Entry<String, java.util.List<String>> h : c.getHeaderFields().entrySet()) {
+                    if (h.getKey() != null && h.getKey().equalsIgnoreCase("Set-Cookie")) for (String v : h.getValue()) cm.setCookie(url, v);
+                }
+                cm.flush();
+                InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+                byte[] out = readAll(in);
+                if (code == 401) throw new IllegalStateException("You're signed out. Open Rupantar, sign in, and make it again.");
+                if (code >= 400) {
+                    String msg = null;
+                    try { msg = new JSONObject(new String(out, java.nio.charset.StandardCharsets.UTF_8)).optString("error", null); } catch (Exception ignored) { }
+                    throw new IllegalStateException(msg != null && !msg.isEmpty() ? msg : "The server couldn't make this (" + code + "). Try again.");
+                }
+                return out;
+            } catch (java.net.SocketTimeoutException e) {
+                // Not retried: the server may still be working on it, and a second request would cost twice
+                throw new IllegalStateException("That took too long. Try again.");
+            } catch (java.net.UnknownHostException | java.net.ConnectException e) {
+                // Nothing reached the server, so trying again is safe
+                last = new IllegalStateException("No internet connection. Try again when you're online.");
+            } finally {
+                c.disconnect();
+            }
+            Thread.sleep(2000);
+        }
+        throw last;
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        if (in == null) return new byte[0];
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+        in.close();
+        return b.toByteArray();
+    }
+
     @PluginMethod
     public void makeAi(PluginCall call) {
         if (call.getString("audioBase64") == null || call.getArray("lines") == null) {
@@ -347,6 +496,7 @@ public class ClipsPlugin extends Plugin {
             return;
         }
         Args args = new Args(call.getData());
+        VideoWorkService.start(getContext());
         Job job = newJob("ai", call);
         call.resolve(job.toJs());
         String presenterUrl = call.getString("presenterUrl");
@@ -542,7 +692,7 @@ public class ClipsPlugin extends Plugin {
     }
 
     final class Job {
-        String id, kind, title, projectId, projectTitle, stage = "queued", path, thumb, error;
+        String id, kind, title, projectId, projectTitle, stage = "queued", path, thumb, error, note;
         // Posting to YouTube: "" | uploading | posted | failed
         String ytState = "", ytId, ytError;
         int ytPercent;
@@ -557,12 +707,14 @@ public class ClipsPlugin extends Plugin {
             durationMs = r.optLong("durationMs");
             savedToGallery = r.optBoolean("savedToGallery");
             thumb = thumbnail(path);
+            VideoWorkService.finished(getContext(), title, true, null);
             end();
         }
 
         void fail(String message) {
             stage = "failed";
             error = message;
+            VideoWorkService.finished(getContext(), title, false, message);
             end();
         }
 
@@ -588,6 +740,7 @@ public class ClipsPlugin extends Plugin {
             o.put("path", path);
             o.put("thumb", thumb);
             o.put("error", error);
+            o.put("note", note);
             o.put("createdAt", createdAt);
             o.put("durationMs", durationMs);
             o.put("savedToGallery", savedToGallery);
@@ -680,6 +833,7 @@ public class ClipsPlugin extends Plugin {
 
     /** Sends the list to the page (progress at most 4 times a second) and saves it */
     private void publishJobs(boolean save) {
+        keepAlive();
         long now = System.currentTimeMillis();
         if (!save && now - lastPublish < 250) return;
         lastPublish = now;
@@ -687,6 +841,36 @@ public class ClipsPlugin extends Plugin {
         o.put("jobs", jobsJs());
         notifyListeners("jobs", o);
         if (save) saveJobs();
+    }
+
+    private static final java.util.Map<String, String> STAGE_TEXT = new java.util.HashMap<>();
+    static {
+        STAGE_TEXT.put("preparing", "Writing scenes and recording the voice");
+        STAGE_TEXT.put("queued", "Waiting its turn");
+        STAGE_TEXT.put("framing", "Finding the best framing");
+        STAGE_TEXT.put("rendering", "Rendering");
+    }
+
+    /** Keeps the background service and its notification in step with the queue */
+    private void keepAlive() {
+        Job active = null;
+        int count = 0;
+        synchronized (jobs) {
+            for (Job j : jobs) {
+                if (!"ready".equals(j.stage) && !"failed".equals(j.stage)) {
+                    count++;
+                    if (active == null || "rendering".equals(j.stage) || "framing".equals(j.stage)) active = j;
+                }
+            }
+        }
+        if (active == null) {
+            VideoWorkService.stop(getContext());
+            return;
+        }
+        String text = STAGE_TEXT.getOrDefault(active.stage, "Working");
+        if (!"queued".equals(active.stage)) text += "… " + active.percent + "%";
+        if (count > 1) text += " · " + (count - 1) + " more waiting";
+        VideoWorkService.progress(getContext(), active.title, text, active.percent);
     }
 
     private JSArray jobsJs() {
@@ -725,6 +909,7 @@ public class ClipsPlugin extends Plugin {
                     j.path = o.optString("path", null);
                     j.thumb = o.optString("thumb", null);
                     j.error = o.optString("error", null);
+                    j.note = o.optString("note", null);
                     j.createdAt = o.optLong("createdAt");
                     j.durationMs = o.optLong("durationMs");
                     j.savedToGallery = o.optBoolean("savedToGallery");

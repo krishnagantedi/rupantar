@@ -9,11 +9,12 @@ export type VideoJob = {
   projectId: string;
   projectTitle: string;
   shortIndex: number;
-  stage: "queued" | "framing" | "rendering" | "ready" | "failed";
+  stage: "preparing" | "queued" | "framing" | "rendering" | "ready" | "failed";
   percent: number;
   path?: string;
   thumb?: string;
   error?: string;
+  note?: string;
   createdAt: number;
   durationMs?: number;
   savedToGallery?: boolean;
@@ -38,6 +39,8 @@ export interface ClipsPlugin {
     chunks?: string[];
     audioBase64?: string;
   }): Promise<VideoJob>;
+  /** The whole AI video on the phone, so it survives the screen turning off (app builds from Nov 2026) */
+  makeAiFromServer(o: JobInfo & { baseUrl: string; body: Record<string, unknown> }): Promise<VideoJob>;
   makeAi(o: JobInfo & { presenterUrl?: string; audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; style?: unknown; lines: unknown[] }): Promise<VideoJob>;
   listJobs(): Promise<{ jobs: VideoJob[] }>;
   deleteJob(o: { id: string }): Promise<void>;

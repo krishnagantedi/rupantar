@@ -9,6 +9,7 @@ import type { VideoJob } from "@/lib/native/clips";
 const noop = () => () => {};
 
 const STAGE: Record<VideoJob["stage"], string> = {
+  preparing: "Writing scenes and recording the voice",
   queued: "Waiting its turn",
   framing: "Finding the best framing",
   rendering: "Rendering",
@@ -114,7 +115,7 @@ export default function VideosPage() {
 
       <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-5">
         {shown.map((j, i) => {
-          const working = j.stage === "queued" || j.stage === "framing" || j.stage === "rendering";
+          const working = j.stage === "preparing" || j.stage === "queued" || j.stage === "framing" || j.stage === "rendering";
           return (
             <li key={j.id} className="rise" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
               <button type="button" onClick={() => setViewing(j.id)} className="group block w-full text-left" aria-label={`Open ${j.title}`}>
@@ -167,7 +168,7 @@ export default function VideosPage() {
 
 /** One video, full screen, with everything you can do with it */
 function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () => void; onAct: (w: "play" | "share" | "delete") => void; onPost: () => void }) {
-  const working = job.stage === "queued" || job.stage === "framing" || job.stage === "rendering";
+  const working = job.stage === "preparing" || job.stage === "queued" || job.stage === "framing" || job.stage === "rendering";
   const ready = job.stage === "ready";
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -216,6 +217,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
 
         <p className="mt-4 line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.02em]">{job.title}</p>
         {job.projectTitle && <p className="mt-0.5 truncate text-[12.5px] text-ink-faint">From {job.projectTitle}</p>}
+        {job.note && <p className="mt-2 text-[12.5px] text-ink-soft">{job.note}</p>}
         {job.stage === "failed" && <p className="mt-2 text-[12.5px] font-medium text-danger">{job.error || STAGE.failed}</p>}
         {job.ytState === "uploading" && <p className="mt-2 text-[12.5px] text-teal" role="status">Posting to YouTube… {job.ytPercent ?? 0}%</p>}
         {job.ytState === "posted" && <p className="mt-2 text-[12.5px] text-ink-soft">On YouTube as private until Google approves the app. Make it public in YouTube Studio.</p>}
