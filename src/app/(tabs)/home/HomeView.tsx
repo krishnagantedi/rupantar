@@ -1,112 +1,106 @@
 "use client";
 
 import Link from "next/link";
-import { IconBell, IconChevron, IconGlobe, IconLink, IconRupee, IconUpload } from "@/components/icons";
-import { IconWell, Ring, StatusPill, Thumb, WeekBars } from "@/components/ui";
+import { IconChevron, IconGlobe, IconLink, IconPlay, IconSpark, IconUpload } from "@/components/icons";
+import { StatusPill, Thumb } from "@/components/ui";
 import type { Project } from "@/lib/mock";
 import { languageOf, usePrefs } from "@/lib/prefs";
 import type { Summary } from "@/lib/data";
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
 
 export function HomeView({ summary, latest }: { summary: Summary; latest: Project | null }) {
   const { language, name } = usePrefs();
   const lang = languageOf(language);
   const total = summary.videosLimit + summary.rolledOver;
-  const pct = total ? summary.videosUsed / total : 0;
-  const today = (new Date().getDay() + 6) % 7; // Monday = 0
-  const weekTotal = summary.videosThisWeek.reduce((a, b) => a + b, 0);
+  const left = Math.max(0, total - summary.videosUsed);
+  const pct = total ? Math.min(1, summary.videosUsed / total) : 0;
   const first = name?.split(" ")[0];
 
   return (
     <main>
-      <header className="flex items-center gap-3">
+      <header className="rise flex items-start gap-3 pt-2">
         <div className="flex-1">
-          <h1 className="text-[1.25rem] font-extrabold tracking-[-0.01em]">Hi{first ? `, ${first}` : " there"} 👋</h1>
-          <p className="text-[13px] text-ink-soft">Ready to make this week&rsquo;s content?</p>
+          <p className="font-mono text-[11.5px] tracking-[0.02em] text-ink-faint">
+            {greeting()}
+            {first ? `, ${first}` : ""}
+          </p>
+          <h1 className="h-large mt-1">What are we making?</h1>
         </div>
-        <Link href="/language/" className="chip" aria-label={`Language: ${lang.name}. Change`}>
-          <IconGlobe size={15} /> {lang.name}
+        <Link href="/plan/" className="mt-1 flex items-center gap-1.5 rounded-full border border-edge bg-surface px-3 py-1.5 font-mono text-[12px] text-ink" aria-label={`${left} videos left this month. Plans`}>
+          <span className="text-teal"><IconSpark size={13} /></span>
+          {left} left
         </Link>
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/60 text-ink-soft" aria-hidden="true">
-          <IconBell size={19} />
-        </span>
       </header>
 
-      <section className="glass mt-6 p-5" aria-labelledby="month">
-        <h2 id="month" className="h-card">This month</h2>
-        <div className="mt-4 flex items-center gap-5">
-          <Ring value={pct}>
-            <span className="num">{Math.round(pct * 100)}%</span>
-            <span className="text-[10.5px] font-semibold text-ink-faint">of videos</span>
-          </Ring>
-          <dl className="flex-1 space-y-2.5 text-[13px]">
-            {[
-              ["var(--teal)", "Videos", `${summary.videosUsed} of ${total}`],
-              ["var(--coral)", "Minutes", `${summary.minutesUsed} of ${summary.minutesLimit}`],
-              ["var(--amber)", "Pieces made", `${summary.piecesMade}`],
-              ["var(--plum)", "Rolled over", `+${summary.rolledOver} videos`],
-            ].map(([c, k, v]) => (
-              <div key={k} className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full" style={{ background: c }} />
-                <dt className="flex-1 text-ink-soft">{k}</dt>
-                <dd className="font-bold">{v}</dd>
-              </div>
-            ))}
-          </dl>
+      {/* The one thing people come here to do */}
+      <section className="rise glass mt-6 overflow-hidden p-5 [animation-delay:60ms]" aria-labelledby="bring">
+        <h2 id="bring" className="text-[17px] font-semibold tracking-[-0.02em]">Bring a long video</h2>
+        <p className="mt-1 text-[13px] text-ink-soft">A podcast, a vlog or a talk. Rupantar writes your week from it.</p>
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <Link href="/new/#link" className="flex flex-col gap-3 rounded-[16px] border border-edge bg-raised p-3.5 transition-colors hover:border-edge-strong active:scale-[0.98]">
+            <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#ff0033] text-white"><IconPlay size={16} /></span>
+            <span className="text-[13.5px] font-semibold leading-tight">From my YouTube</span>
+          </Link>
+          <Link href="/new/" className="flex flex-col gap-3 rounded-[16px] border border-edge bg-raised p-3.5 transition-colors hover:border-edge-strong active:scale-[0.98]">
+            <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-teal text-on-accent"><IconUpload size={17} /></span>
+            <span className="text-[13.5px] font-semibold leading-tight">Upload a file</span>
+          </Link>
         </div>
+        <Link href="/language/" className="mt-3 flex items-center gap-2 text-[12.5px] text-ink-soft">
+          <IconGlobe size={14} /> Writing in <span className="font-semibold text-ink">{lang.name}</span>
+          <span className="ml-auto text-ink-faint"><IconChevron size={15} /></span>
+        </Link>
       </section>
 
-      <section className="glass mt-4 p-5" aria-labelledby="week">
+      {/* This month, as one compact strip */}
+      <section className="rise glass mt-3 p-4 [animation-delay:120ms]" aria-label="This month">
         <div className="flex items-baseline justify-between">
-          <h2 id="week" className="h-card">Videos this week</h2>
-          <span className="text-[12px] font-semibold text-ink-faint">{weekTotal} {weekTotal === 1 ? "video" : "videos"}</span>
+          <span className="label">THIS MONTH</span>
+          <span className="font-mono text-[11.5px] text-ink-faint">{Math.round(pct * 100)}% used</span>
         </div>
-        <div className="mt-4">
-          <WeekBars values={summary.videosThisWeek} highlight={today} />
+        <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-raised">
+          <div className="h-full rounded-full bg-teal" style={{ width: `${Math.max(2, pct * 100)}%` }} />
         </div>
-      </section>
-
-      <section className="mt-6" aria-labelledby="quick">
-        <h2 id="quick" className="h-card">Quick actions</h2>
-        <div className="mt-3 grid grid-cols-2 gap-3">
+        <dl className="mt-4 grid grid-cols-3 gap-2">
           {[
-            { href: "/new/#link", tone: "teal", Icon: IconLink, label: "YouTube video" },
-            { href: "/new/", tone: "coral", Icon: IconUpload, label: "Upload a file" },
-            { href: "/language/", tone: "plum", Icon: IconGlobe, label: "Change language" },
-            { href: "/plan/", tone: "amber", Icon: IconRupee, label: "Plan & billing" },
-          ].map(({ href, tone, Icon, label }) => (
-            <Link key={label} href={href} className="glass flex items-center gap-3 p-3 hover:bg-white/80">
-              <IconWell tone={tone as "teal"}>
-                <Icon size={19} />
-              </IconWell>
-              <span className="text-[13px] font-bold leading-tight">{label}</span>
-            </Link>
+            ["Videos", `${summary.videosUsed}/${total}`],
+            ["Minutes", `${summary.minutesUsed}`],
+            ["Pieces", `${summary.piecesMade}`],
+          ].map(([k, v]) => (
+            <div key={k}>
+              <dt className="text-[11.5px] text-ink-faint">{k}</dt>
+              <dd className="num mt-0.5 !text-[20px]">{v}</dd>
+            </div>
           ))}
-        </div>
+        </dl>
       </section>
 
-      <section className="mt-6" aria-labelledby="latest">
+      <section className="rise mt-7 [animation-delay:180ms]" aria-labelledby="latest">
         <div className="flex items-baseline justify-between">
-          <h2 id="latest" className="h-card">Latest project</h2>
-          {latest && <Link href="/projects/" className="text-[12px] font-bold text-teal">See all</Link>}
+          <h2 id="latest" className="h-card">Latest</h2>
+          {latest && <Link href="/projects/" className="text-[13px] font-medium text-teal">See all</Link>}
         </div>
         {latest ? (
-          <Link href={`/project/${latest.id}/`} className="glass mt-3 flex gap-3 p-2.5 hover:bg-white/80">
+          <Link href={`/project/${latest.id}/`} className="glass mt-3 flex gap-3 p-2.5 transition-colors hover:border-edge-strong">
             <Thumb project={latest} />
             <div className="flex flex-1 flex-col justify-center py-1 pr-1">
               <span className="self-start"><StatusPill status={latest.status} /></span>
-              <p className="mt-2 text-[14px] font-bold leading-snug">{latest.title}</p>
-              <p className="mt-1 text-[12px] text-ink-faint">{latest.status === "ready" ? `${latest.shorts} Shorts, ${latest.posts} posts` : latest.when}</p>
+              <p className="mt-2 text-[14px] font-semibold leading-snug tracking-[-0.01em]">{latest.title}</p>
+              <p className="mt-1 font-mono text-[11.5px] text-ink-faint">{latest.status === "ready" ? `${latest.shorts} Shorts · ${latest.posts} posts` : latest.when}</p>
             </div>
             <span className="self-center text-ink-faint"><IconChevron size={18} /></span>
           </Link>
         ) : (
-          <div className="glass mt-3 p-5 text-center">
-            <p className="text-[14px] font-bold">No videos yet</p>
-            <p className="mt-1 text-[13px] text-ink-soft">Bring your first video, or see what a finished week looks like.</p>
-            <div className="mt-4 flex justify-center gap-2">
-              <Link href="/new/" className="btn btn-teal btn-sm">New video</Link>
-              <Link href="/project/sample/" className="btn btn-ghost btn-sm">See a sample</Link>
-            </div>
+          <div className="glass mt-3 p-5">
+            <p className="text-[14px] font-semibold">No videos yet</p>
+            <p className="mt-1 text-[13px] text-ink-soft">Bring your first video above, or see what a finished week looks like.</p>
+            <Link href="/project/sample/" className="btn btn-ghost btn-sm mt-4">
+              <IconLink size={15} /> See a sample week
+            </Link>
           </div>
         )}
       </section>

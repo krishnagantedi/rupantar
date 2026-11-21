@@ -65,7 +65,7 @@ export function YouTubeCard() {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-bold">YouTube</p>
+          <p className="text-[14px] font-semibold">YouTube</p>
           <p className="truncate text-[12px] text-ink-faint">
             {!status ? "Checking…" : status.connected ? `Posting to ${status.channel || "your channel"}` : "Post Shorts straight from Videos"}
           </p>

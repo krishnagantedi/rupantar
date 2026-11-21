@@ -1,61 +1,84 @@
 @import "tailwindcss";
-@import "@fontsource-variable/plus-jakarta-sans/index.css";
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/geist-mono/index.css";
 @import "@fontsource-variable/anek-telugu/wdth.css";
 @import "@fontsource-variable/anek-devanagari/wdth.css";
 @import "@fontsource-variable/anek-tamil/wdth.css";
 
 /*
-  Rupantar design tokens, following the reference board:
-  a soft mint-to-peach wash, frosted-glass cards, teal as the action colour,
-  coral as the warm second accent, rings and small charts for progress.
-  The interface is English; generated content uses each script's own font.
+  Rupantar "Night": the Klipt board's palette with Vercel's type.
+  Near-black ground, flat raised surfaces with hairline edges, lime for the one action on a screen,
+  violet and orange as second and third accents. Geist for words, Geist Mono for numbers and labels.
+  Token names are kept from the earlier theme (teal = the action colour) so every screen follows.
 */
 :root {
-  --mint: #d8efe6;
-  --mint-soft: #e9f5ef;
-  --peach: #fbe2d2;
-  --peach-soft: #fdf0e7;
-  --teal: #2a9d80;
-  --teal-deep: #1f7c65;
-  --teal-tint: #d3eee4;
-  --coral: #f0806a;
-  --coral-tint: #fde3db;
-  --amber: #f2a541;
-  --amber-tint: #fdeccf;
-  --plum: #9b7ad1;
-  --plum-tint: #ece4f8;
-  --ink: #1d2b28;
-  --ink-soft: #5d6b67;
-  --ink-faint: #8d9a96;
-  --glass: rgba(255, 255, 255, 0.62);
-  --glass-strong: rgba(255, 255, 255, 0.82);
-  --glass-edge: rgba(255, 255, 255, 0.9);
-  --hair: rgba(29, 43, 40, 0.08);
+  color-scheme: dark;
+  --bg: #0d0d11;
+  --surface: #16161c;
+  --raised: #1e1e26;
+  --edge: #2a2a34;
+  --edge-strong: #3a3a46;
+
+  /* action: lime */
+  --teal: #c8f560;
+  --teal-deep: #d9ff7a;
+  --teal-tint: rgba(200, 245, 96, 0.12);
+  --on-accent: #0d0d11;
+  /* second accent: orange */
+  --coral: #ff9f6b;
+  --coral-tint: rgba(255, 159, 107, 0.14);
+  --amber: #ffc857;
+  --amber-tint: rgba(255, 200, 87, 0.14);
+  /* third accent: violet */
+  --plum: #9b8cff;
+  --plum-tint: rgba(155, 140, 255, 0.15);
+  --danger: #ff7b6e;
+
+  --ink: #f5f5f7;
+  --ink-soft: #a1a1ae;
+  --ink-faint: #8a8a97; /* 5.2:1 on --bg */
+  --hair: rgba(255, 255, 255, 0.07);
+
+  /* legacy names, now dark surfaces */
+  --mint: #12121a;
+  --mint-soft: var(--bg);
+  --peach: #17131a;
+  --peach-soft: var(--bg);
+  --glass: var(--surface);
+  --glass-strong: var(--raised);
+  --glass-edge: var(--edge);
 }
 
 @theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-edge: var(--edge);
   --color-mint: var(--mint);
   --color-mint-soft: var(--mint-soft);
   --color-peach: var(--peach);
   --color-teal: var(--teal);
   --color-teal-deep: var(--teal-deep);
   --color-teal-tint: var(--teal-tint);
+  --color-on-accent: var(--on-accent);
   --color-coral: var(--coral);
   --color-coral-tint: var(--coral-tint);
   --color-amber: var(--amber);
   --color-amber-tint: var(--amber-tint);
   --color-plum: var(--plum);
   --color-plum-tint: var(--plum-tint);
+  --color-danger: var(--danger);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
   --color-ink-faint: var(--ink-faint);
   --color-hair: var(--hair);
-  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-sans: "Geist Variable", -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", monospace;
 }
 
 html {
   color: var(--ink);
-  background: var(--mint-soft);
+  background: var(--bg);
   -webkit-text-size-adjust: 100%;
 }
 
@@ -64,12 +87,22 @@ body {
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.5;
-  background:
-    radial-gradient(120% 70% at 0% 0%, var(--mint) 0%, transparent 60%),
-    radial-gradient(120% 70% at 100% 100%, var(--peach) 0%, transparent 60%),
-    linear-gradient(160deg, var(--mint-soft) 0%, #f6efe6 55%, var(--peach-soft) 100%);
-  background-attachment: fixed;
+  letter-spacing: -0.006em;
+  background: var(--bg);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* One quiet light source at the top of every screen, fixed, so scrolling stays cheap */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 420px;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(60% 100% at 50% 0%, rgba(200, 245, 96, 0.07), transparent 70%);
 }
 
 @layer components {
@@ -78,83 +111,93 @@ body {
   .script-hi { font-family: "Anek Devanagari Variable", var(--font-sans); line-height: 1.65; }
   .script-ta { font-family: "Anek Tamil Variable", var(--font-sans); line-height: 1.65; }
 
-  /* Frosted glass: the reference's card material */
+  /* Cards: flat raised surface with a hairline edge (no blur: blur on every card stutters on Android) */
   .glass {
-    background: var(--glass);
-    border: 1px solid var(--glass-edge);
-    border-radius: 22px;
-    box-shadow: 0 10px 30px -18px rgba(29, 43, 40, 0.25);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 20px;
   }
-  .glass-strong { background: var(--glass-strong); }
+  .glass-strong { background: var(--raised); }
+  /* Frosted bars (tab bar, sticky headers) are the only blurred surfaces */
+  .frost {
+    background: rgba(22, 22, 28, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+  }
 
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    min-height: 50px;
+    min-height: 52px;
     padding: 0 1.4rem;
-    border-radius: 999px;
-    font-weight: 650;
+    border-radius: 16px;
+    font-weight: 600;
     font-size: 0.9375rem;
-    transition: background-color 150ms ease, transform 150ms ease;
+    letter-spacing: -0.01em;
+    transition: background-color 160ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 160ms ease;
     cursor: pointer;
     white-space: nowrap;
+    user-select: none;
   }
-  .btn:active { transform: scale(0.98); }
-  .btn-teal { background: var(--teal); color: #fff; box-shadow: 0 10px 20px -12px rgba(42, 157, 128, 0.9); }
+  .btn:active { transform: scale(0.96); transition-duration: 90ms; }
+  .btn-teal { background: var(--teal); color: var(--on-accent); }
   .btn-teal:hover { background: var(--teal-deep); }
-  .btn-coral { background: var(--coral); color: #fff; box-shadow: 0 10px 20px -12px rgba(240, 128, 106, 0.9); }
-  .btn-coral:hover { background: #e46e57; }
-  .btn-ghost { background: var(--glass-strong); color: var(--ink); border: 1px solid var(--glass-edge); }
-  .btn-sm { min-height: 38px; padding: 0 0.9rem; font-size: 0.8125rem; }
-  .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+  .btn-coral { background: var(--coral); color: var(--on-accent); }
+  .btn-coral:hover { background: #ffb487; }
+  .btn-ghost { background: var(--raised); color: var(--ink); border: 1px solid var(--edge); }
+  .btn-ghost:hover { border-color: var(--edge-strong); }
+  .btn-sm { min-height: 40px; padding: 0 0.95rem; font-size: 0.8125rem; border-radius: 12px; }
+  .btn[disabled] { opacity: 0.45; cursor: not-allowed; }
 
-  /* Filter chips, like All / Strength / Cardio */
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
     min-height: 34px;
-    padding: 0 0.95rem;
+    padding: 0 0.9rem;
     border-radius: 999px;
     font-size: 0.8125rem;
-    font-weight: 600;
+    font-weight: 550;
     color: var(--ink-soft);
-    background: var(--glass);
-    border: 1px solid var(--glass-edge);
+    background: var(--surface);
+    border: 1px solid var(--edge);
     white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
   }
-  .chip[aria-pressed="true"], .chip[aria-selected="true"] { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .chip[aria-pressed="true"], .chip[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
   .field {
     width: 100%;
-    min-height: 50px;
+    min-height: 52px;
     padding: 0 1rem;
-    border-radius: 16px;
-    background: var(--glass-strong);
-    border: 1px solid var(--glass-edge);
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--edge);
     font-size: 0.9375rem;
     color: var(--ink);
   }
   .field::placeholder { color: var(--ink-faint); }
-  .field:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(42, 157, 128, 0.18); }
+  .field:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(200, 245, 96, 0.16); }
 
-  .label { font-size: 0.75rem; color: var(--ink-faint); font-weight: 500; }
-  .h-screen-title { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
-  .h-card { font-size: 0.9375rem; font-weight: 700; }
-  .num { font-size: 1.625rem; font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; }
+  .label { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--ink-faint); font-weight: 500; letter-spacing: 0.02em; }
+  /* Apple-style large title */
+  .h-large { font-size: 2.125rem; font-weight: 700; letter-spacing: -0.035em; line-height: 1.08; }
+  .h-screen-title { font-size: 1.1875rem; font-weight: 650; letter-spacing: -0.025em; }
+  .h-card { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.015em; }
+  .num { font-family: var(--font-mono); font-size: 1.625rem; font-weight: 600; letter-spacing: -0.04em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 }
 
-:focus-visible { outline: 2.5px solid var(--teal); outline-offset: 2px; border-radius: 12px; }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 12px; }
+::selection { background: rgba(200, 245, 96, 0.3); }
 
 @keyframes rise {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
-.rise { animation: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.rise { animation: rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 @media (prefers-reduced-motion: reduce) {
   .rise { animation: none; }

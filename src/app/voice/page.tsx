@@ -163,13 +163,13 @@ function VoiceSetup() {
       {has && !sample && (
         <div className="glass mt-4 flex items-center gap-3 p-4">
           <span className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-teal-tint text-teal-deep"><IconCheck size={19} /></span>
-          <p className="flex-1 text-[13px] font-bold">{saved ? "Saved. Your AI videos will use your voice." : "Your voice is set up."}</p>
-          <button type="button" onClick={remove} disabled={busy} className="text-[12px] font-bold text-[#b4462f]">Remove</button>
+          <p className="flex-1 text-[13px] font-semibold">{saved ? "Saved. Your AI videos will use your voice." : "Your voice is set up."}</p>
+          <button type="button" onClick={remove} disabled={busy} className="text-[12px] font-semibold text-danger">Remove</button>
         </div>
       )}
 
       <section className="glass mt-4 p-5">
-        <p className="text-[12px] font-bold text-ink-faint">Read this aloud</p>
+        <p className="text-[12px] font-semibold text-ink-faint">Read this aloud</p>
         <p className={`mt-2 text-[17px] leading-relaxed ${scriptClass(language)}`}>{PASSAGE[language]}</p>
       </section>
 
@@ -179,9 +179,9 @@ function VoiceSetup() {
           onClick={recording ? stop : begin}
           disabled={busy}
           aria-label={recording ? "Stop recording" : "Start recording"}
-          className={`flex h-20 w-20 items-center justify-center rounded-full text-white shadow-lg ${recording ? "animate-pulse bg-[#d9634a]" : "bg-teal"}`}
+          className={`flex h-20 w-20 items-center justify-center rounded-full shadow-lg ${recording ? "animate-pulse bg-[#ff6b5b] text-white" : "bg-teal text-on-accent"}`}
         >
-          {recording ? <span className="h-6 w-6 rounded-[6px] bg-white" /> : <IconWave size={30} />}
+          {recording ? <span className="h-6 w-6 rounded-[6px] bg-raised" /> : <IconWave size={30} />}
         </button>
         <p className="mt-3 text-[13px] font-semibold text-ink-soft" role="status">
           {recording ? `Recording… ${Math.floor(seconds)}s (tap to stop)` : sample ? `Recorded ${Math.round(sample.seconds)} seconds` : has ? "Record again to replace it" : "Tap to record"}
@@ -192,7 +192,7 @@ function VoiceSetup() {
         <section className="glass mt-5 p-4">
           <audio controls src={sample.url} className="w-full" />
           <label className="mt-4 flex items-start gap-3 text-[13px]">
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-5 w-5 accent-[#2a9d80]" />
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-5 w-5 accent-[#c8f560]" />
             <span>This is my own voice. I agree to Rupantar making an AI copy of it, used only for my videos. I can remove it any time.</span>
           </label>
           <button type="button" onClick={save} disabled={!consent || busy} className="btn btn-teal mt-4 w-full disabled:opacity-40">
@@ -201,7 +201,7 @@ function VoiceSetup() {
         </section>
       )}
 
-      {error && <p role="alert" className="mt-4 rounded-[16px] bg-coral-tint px-4 py-3 text-[13px] font-semibold text-[#b5503b]">{error}</p>}
+      {error && <p role="alert" className="mt-4 rounded-[16px] bg-coral-tint px-4 py-3 text-[13px] font-semibold text-danger">{error}</p>}
     </main>
   );
 }

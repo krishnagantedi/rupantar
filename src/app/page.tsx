@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { IconArrow, IconPost, IconScript, IconTag } from "@/components/icons";
+import { IconArrow } from "@/components/icons";
 import { Mark } from "@/components/ui";
 import { LANGUAGES, usePrefs } from "@/lib/prefs";
 
@@ -12,95 +12,82 @@ export default function Welcome() {
   const dest = !signedIn ? "/sign-in/" : onboarded ? "/home/" : "/language/";
 
   return (
-    <main className="flex min-h-dvh flex-col pb-8 pt-4">
-      <div className="flex items-center justify-between">
+    <main className="flex min-h-dvh flex-col pb-8 pt-6">
+      <div className="flex items-center gap-2.5">
         <Mark size={30} />
-        <Link href="/project/sample/" className="rounded-full px-3 py-2 text-[13px] font-semibold text-ink-soft">
-          See a sample
-        </Link>
+        <span className="text-[19px] font-semibold tracking-[-0.03em]">rupantar</span>
       </div>
 
-      <section className="relative mt-6 flex-1">
-        {/* The soft circle the hero figure stands in, as on the reference */}
-        <div className="absolute -right-24 top-8 h-[340px] w-[340px] rounded-full bg-white/45" aria-hidden="true" />
-        <div className="absolute -right-10 top-28 h-[230px] w-[230px] rounded-full bg-teal-tint/70" aria-hidden="true" />
+      <HeroArt />
 
-        <div className="relative z-10 max-w-[56%] pt-6">
-          <h1 className="text-[2.15rem] font-extrabold leading-[1.12] tracking-[-0.02em]">
-            Your <span className="text-teal">content</span> week starts here
-          </h1>
-          <p className="mt-4 max-w-[92%] text-[14px] leading-relaxed text-ink-soft">
-            Turn one long video into Shorts scripts, posts and captions in the language you speak.
-          </p>
-        </div>
+      <h1 className="rise mt-2 text-[38px] font-semibold leading-[1.04] tracking-[-0.045em] [animation-delay:200ms]">
+        One long video.
+        <span className="block text-teal">A week of Shorts.</span>
+      </h1>
+      <p className="rise mt-4 text-[15px] leading-relaxed text-ink-soft [animation-delay:280ms]">
+        Rupantar writes Shorts, posts and captions from your video, then turns them into finished vertical videos, in the language you speak.
+      </p>
 
-        <HeroArt />
-
-        <button
-          type="button"
-          onClick={() => router.push(dest)}
-          className="btn btn-teal relative z-10 mt-10 !pl-6 !pr-2"
-        >
-          {ready && signedIn ? "Continue" : "Get started"}
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/25">
-            <IconArrow size={18} />
+      <div className="rise mt-5 flex items-center gap-2 [animation-delay:340ms]">
+        {LANGUAGES.filter((l) => l.available).map((l) => (
+          <span
+            key={l.id}
+            title={l.name}
+            className={`flex h-8 min-w-8 items-center justify-center rounded-full border border-edge bg-surface px-2.5 text-[13px] font-semibold text-ink-soft ${
+              l.id === "en" ? "" : `script-${l.id}`
+            }`}
+          >
+            {l.glyph}
           </span>
-        </button>
-      </section>
+        ))}
+        <span className="font-mono text-[11px] text-ink-faint">+4 soon</span>
+      </div>
 
-      <div className="glass mt-10 flex items-center gap-4 px-5 py-4">
-        <p className="flex-1 text-[13px] font-semibold leading-snug">
-          Writes in 4 languages
-          <span className="block font-medium text-ink-faint">4 more coming soon</span>
-        </p>
-        <div className="flex -space-x-2">
-          {LANGUAGES.filter((l) => l.available).map((l) => (
-            <span
-              key={l.id}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-teal-tint text-[13px] font-bold text-teal-deep ${
-                l.id === "en" ? "" : `script-${l.id}`
-              }`}
-              title={l.name}
-            >
-              {l.glyph}
-            </span>
-          ))}
-        </div>
+      <div className="mt-auto flex flex-col gap-3 pt-10">
+        <button type="button" onClick={() => router.push(dest)} className="btn btn-teal w-full">
+          {ready && signedIn ? "Continue" : "Get started"} <IconArrow size={18} />
+        </button>
+        <Link href="/project/sample/" className="btn btn-ghost w-full">
+          See a sample week
+        </Link>
       </div>
     </main>
   );
 }
 
-/* Drawn illustration (no stock photos): a video card fanning out into content pieces */
+/* One long timeline becoming three vertical Shorts, each with a hook in a different language */
 function HeroArt() {
+  const cards = [
+    { tilt: "-rotate-[7deg]", top: "top-6", left: "left-0", ring: "border-teal", tint: "bg-teal", hook: <>ఇది <span className="text-teal">ఎవరూ</span> చెప్పరు</>, script: "script-te", score: "96" },
+    { tilt: "", top: "top-0", left: "left-1/2 -translate-x-1/2", ring: "border-plum", tint: "bg-plum", hook: <>The <span className="text-plum">real</span> reason</>, script: "", score: "91" },
+    { tilt: "rotate-[7deg]", top: "top-6", left: "right-0", ring: "border-coral", tint: "bg-coral", hook: <>यह <span className="text-coral">गलती</span> मत करो</>, script: "script-hi", score: "88" },
+  ];
   return (
-    <div className="pointer-events-none absolute -right-3 top-40 z-0 w-[46%]" aria-hidden="true">
-      <div className="rise glass glass-strong ml-auto w-[88%] rotate-[4deg] p-3">
-        <div className="relative h-24 rounded-[14px] bg-gradient-to-br from-[#2a9d80] to-[#5cc3a5]">
-          <span className="absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/90">
-            <svg width="16" height="16" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5Z" fill="#2a9d80" /></svg>
-          </span>
-          <span className="absolute bottom-2 right-2 rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-semibold text-white">28:04</span>
-        </div>
-        <div className="mt-2.5 h-2 w-3/4 rounded-full bg-ink/10" />
-        <div className="mt-1.5 h-2 w-1/2 rounded-full bg-ink/10" />
+    <div className="relative mt-8 h-[330px]" aria-hidden="true">
+      <p className="rise font-mono text-[11px] tracking-[0.06em] text-ink-faint">YOUR 1 HR 12 MIN PODCAST</p>
+      {/* The long video as a timeline with three highlighted moments */}
+      <div className="rise mt-2 flex h-12 items-center gap-[3px] rounded-[14px] border border-edge bg-surface px-3 [animation-delay:60ms]">
+        {[1, 1.3, 2, 1, 1.6, 1.1, 1.2].map((f, i) => (
+          <span
+            key={i}
+            style={{ flex: f }}
+            className={`rounded-[4px] ${i === 1 ? "h-7 bg-teal" : i === 3 ? "h-7 bg-plum" : i === 5 ? "h-7 bg-coral" : "h-3 bg-edge"}`}
+          />
+        ))}
       </div>
-      <div className="rise glass glass-strong -mt-3 flex w-[78%] -rotate-[5deg] items-center gap-2 p-2.5 [animation-delay:250ms]">
-        <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-coral-tint text-coral"><IconScript size={16} /></span>
-        <span className="flex-1">
-          <span className="block h-1.5 w-full rounded-full bg-ink/15" />
-          <span className="mt-1.5 block h-1.5 w-2/3 rounded-full bg-ink/10" />
-        </span>
-      </div>
-      <div className="rise glass glass-strong ml-auto mt-2 flex w-[74%] rotate-[3deg] items-center gap-2 p-2.5 [animation-delay:450ms]">
-        <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-plum-tint text-plum"><IconPost size={16} /></span>
-        <span className="flex-1">
-          <span className="block h-1.5 w-full rounded-full bg-ink/15" />
-          <span className="mt-1.5 block h-1.5 w-1/2 rounded-full bg-ink/10" />
-        </span>
-      </div>
-      <div className="rise ml-4 mt-2 inline-flex -rotate-[4deg] items-center gap-1.5 rounded-full bg-amber-tint px-3 py-1.5 text-[11px] font-bold text-[#8a5a0e] [animation-delay:650ms]">
-        <IconTag size={13} /> #TeluguShorts
+      <div className="relative mt-5 h-[220px]">
+        {cards.map((c, i) => (
+          <div
+            key={i}
+            style={{ animationDelay: `${120 + i * 90}ms` }}
+            className={`rise absolute ${c.top} ${c.left} h-[196px] w-[31%] overflow-hidden rounded-[18px] border-2 ${c.ring} bg-surface ${c.tilt}`}
+          >
+            <span className={`absolute left-2 top-2 rounded-[6px] ${c.tint} px-1.5 font-mono text-[10px] font-semibold text-on-accent`}>{c.score}</span>
+            <span className="absolute left-1/2 top-12 h-9 w-9 -translate-x-1/2 rounded-full bg-raised" />
+            <span className="absolute -bottom-10 left-1/2 h-28 w-[88%] -translate-x-1/2 rounded-full bg-raised" />
+            <span className={`absolute inset-x-2 bottom-9 text-center text-[11px] font-semibold leading-tight ${c.script}`}>{c.hook}</span>
+          </div>
+        ))}
       </div>
     </div>
   );

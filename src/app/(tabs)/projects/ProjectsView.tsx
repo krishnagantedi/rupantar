@@ -58,16 +58,16 @@ export function ProjectsView({ projects }: { projects: Project[] }) {
       <ul className="mt-5 flex flex-col gap-3">
         {list.map((p) => (
           <li key={p.id}>
-            <Link href={`/project/${p.id}/`} className="glass flex min-h-[124px] gap-3 p-2.5 hover:bg-white/80">
+            <Link href={`/project/${p.id}/`} className="glass flex min-h-[124px] gap-3 p-2.5 hover:bg-raised">
               <div className="flex flex-1 flex-col justify-between py-1.5 pl-2">
                 <div>
-                  <p className="text-[15px] font-extrabold leading-snug">{p.title}</p>
+                  <p className="text-[15px] font-bold leading-snug">{p.title}</p>
                   <p className="mt-1 text-[12px] text-ink-faint">
                     {p.durationMin ? `${p.durationMin} min, ` : ""}{p.when}
                   </p>
                 </div>
                 <div className="mt-3 flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-ink"><IconArrow size={15} /></span>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-raised text-ink"><IconArrow size={15} /></span>
                   <StatusPill status={p.status} />
                 </div>
               </div>
@@ -77,12 +77,12 @@ export function ProjectsView({ projects }: { projects: Project[] }) {
         ))}
         {list.length === 0 && projects.length > 0 && (
           <li className="glass p-6 text-center text-[14px] text-ink-soft">
-            No projects match. Try another filter, or <Link href="/new/" className="font-bold text-teal">bring a new video</Link>.
+            No projects match. Try another filter, or <Link href="/new/" className="font-semibold text-teal">bring a new video</Link>.
           </li>
         )}
         {projects.length === 0 && (
           <li className="glass p-6 text-center">
-            <p className="text-[14px] font-bold">Your projects will appear here</p>
+            <p className="text-[14px] font-semibold">Your projects will appear here</p>
             <p className="mt-1 text-[13px] text-ink-soft">Each video you bring becomes one project with its week of content.</p>
             <div className="mt-4 flex justify-center gap-2">
               <Link href="/new/" className="btn btn-teal btn-sm">New video</Link>

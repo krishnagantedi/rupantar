@@ -48,7 +48,7 @@ function LanguagePicker({ initialLang, initialStyle }: { initialLang: LangId; in
           type="button"
           onClick={() => (step === 2 ? setStep(1) : router.back())}
           aria-label="Back"
-          className="-ml-1 flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/60"
+          className="-ml-1 flex h-10 w-10 items-center justify-center rounded-full hover:bg-raised"
         >
           <IconBack size={20} />
         </button>
@@ -60,7 +60,7 @@ function LanguagePicker({ initialLang, initialStyle }: { initialLang: LangId; in
 
       {step === 1 ? (
         <>
-          <h1 className="mt-8 text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em]">Which language do you create in?</h1>
+          <h1 className="mt-8 text-[1.6rem] font-bold leading-tight tracking-[-0.02em]">Which language do you create in?</h1>
           <p className="mt-2 text-[14px] text-ink-soft">Your scripts and posts will be written in this language. You can change it any time.</p>
 
           <div className="mt-7 grid grid-cols-2 gap-3" role="radiogroup" aria-label="Language">
@@ -75,20 +75,20 @@ function LanguagePicker({ initialLang, initialStyle }: { initialLang: LangId; in
                   disabled={!l.available}
                   onClick={() => setLang(l.id as LangId)}
                   className={`glass relative flex flex-col items-start p-4 text-left transition-colors ${
-                    selected ? "!border-teal !bg-white/90 ring-2 ring-teal/25" : ""
+                    selected ? "!border-teal !bg-raised ring-2 ring-teal/25" : ""
                   } ${l.available ? "" : "opacity-55"}`}
                 >
                   <span
-                    className={`flex h-11 w-11 items-center justify-center rounded-[14px] text-[18px] font-bold ${
-                      selected ? "bg-teal text-white" : "bg-teal-tint text-teal-deep"
+                    className={`flex h-11 w-11 items-center justify-center rounded-[14px] text-[18px] font-semibold ${
+                      selected ? "bg-teal text-on-accent" : "bg-teal-tint text-teal-deep"
                     } ${l.id === "en" ? "" : `script-${l.id}`}`}
                   >
                     {l.glyph}
                   </span>
-                  <span className="mt-3 text-[15px] font-bold">{l.name}</span>
+                  <span className="mt-3 text-[15px] font-semibold">{l.name}</span>
                   <span className="text-[12px] text-ink-faint">{l.available ? (l.mixName ? `Includes ${l.mixName}` : "Indian English") : "Coming soon"}</span>
                   {selected && (
-                    <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full bg-teal text-white">
+                    <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full bg-teal text-on-accent">
                       <IconCheck size={14} />
                     </span>
                   )}
@@ -103,7 +103,7 @@ function LanguagePicker({ initialLang, initialStyle }: { initialLang: LangId; in
         </>
       ) : (
         <>
-          <h1 className="mt-8 text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em]">How should your {chosen.name} read?</h1>
+          <h1 className="mt-8 text-[1.6rem] font-bold leading-tight tracking-[-0.02em]">How should your {chosen.name} read?</h1>
           <p className="mt-2 text-[14px] text-ink-soft">Most creators mix English words in as they speak. Pick what looks right to your viewers.</p>
 
           <div className="mt-7 flex flex-col gap-3" role="radiogroup" aria-label="Writing style">
@@ -122,13 +122,13 @@ function LanguagePicker({ initialLang, initialStyle }: { initialLang: LangId; in
                   role="radio"
                   aria-checked={selected}
                   onClick={() => setStyle(id)}
-                  className={`glass flex items-start gap-3 p-4 text-left ${selected ? "!border-teal !bg-white/90 ring-2 ring-teal/25" : ""}`}
+                  className={`glass flex items-start gap-3 p-4 text-left ${selected ? "!border-teal !bg-raised ring-2 ring-teal/25" : ""}`}
                 >
-                  <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${selected ? "border-teal bg-teal text-white" : "border-ink/20"}`}>
+                  <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${selected ? "border-teal bg-teal text-on-accent" : "border-ink/20"}`}>
                     {selected && <IconCheck size={12} />}
                   </span>
                   <span className="flex-1">
-                    <span className="block text-[15px] font-bold">{title}</span>
+                    <span className="block text-[15px] font-semibold">{title}</span>
                     <span className="block text-[12px] text-ink-faint">{sub}</span>
                     <span className={`mt-2 block rounded-[12px] bg-mint-soft px-3 py-2 text-[14px] ${id === "roman" ? "" : `script-${lang}`}`}>
                       {STYLE_EXAMPLES[lang as Exclude<LangId, "en">][id]}

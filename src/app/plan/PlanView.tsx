@@ -41,10 +41,10 @@ export function PlanView({ summary }: { summary: Summary }) {
         {tiles.map((t) => (
           <div key={t.label} className="glass flex flex-col items-center p-3 text-center">
             <span className="text-[11px] font-semibold text-ink-faint">{t.label}</span>
-            <span className="mt-0.5 text-[17px] font-extrabold">{t.value}</span>
+            <span className="mt-0.5 text-[17px] font-bold">{t.value}</span>
             <div className="mt-2">
-              <Ring value={t.pct} size={38} stroke={4} color={t.color} track="rgba(29,43,40,0.08)">
-                <span className="text-[9px] font-bold">{Math.round(t.pct * 100)}%</span>
+              <Ring value={t.pct} size={38} stroke={4} color={t.color} track="rgba(255,255,255,0.08)">
+                <span className="text-[9px] font-semibold">{Math.round(t.pct * 100)}%</span>
               </Ring>
             </div>
           </div>
@@ -56,7 +56,7 @@ export function PlanView({ summary }: { summary: Summary }) {
         <div className="glass flex gap-1 p-1 !rounded-full" role="group" aria-label="Currency">
           {(["INR", "USD"] as Currency[]).map((c) => (
             <button key={c} type="button" aria-pressed={currency === c} onClick={() => setCurrency(c)}
-              className={`rounded-full px-3 py-1 text-[12px] font-bold ${currency === c ? "bg-teal text-white" : "text-ink-soft"}`}>
+              className={`rounded-full px-3 py-1 text-[12px] font-semibold ${currency === c ? "bg-teal text-on-accent" : "text-ink-soft"}`}>
               {c === "INR" ? "₹ INR" : "$ USD"}
             </button>
           ))}
@@ -66,25 +66,25 @@ export function PlanView({ summary }: { summary: Summary }) {
       <ul className="mt-3 flex flex-col gap-3">
         {PLANS.map((p) => {
           const isCurrent = p.id === current;
-          const tone = { free: "bg-teal-tint text-teal-deep", basic: "bg-coral-tint text-[#c9573f]", pro: "bg-plum-tint text-[#6d4fa8]" }[p.id];
+          const tone = { free: "bg-teal-tint text-teal-deep", basic: "bg-coral-tint text-danger", pro: "bg-plum-tint text-plum" }[p.id];
           return (
             <li key={p.id} className={`glass flex items-center gap-3 p-3 ${isCurrent ? "!border-teal ring-2 ring-teal/20" : ""}`}>
-              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[16px] text-[15px] font-extrabold ${tone}`}>
+              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[16px] text-[15px] font-bold ${tone}`}>
                 {p.name[0]}
               </span>
               <div className="flex-1">
                 <p className="text-[12px] text-ink-faint">{p.summary}</p>
-                <p className="text-[15px] font-extrabold">{p.name}</p>
+                <p className="text-[15px] font-bold">{p.name}</p>
                 <p className="text-[12px] text-ink-soft">
                   {p.id === "free" ? "1 video, up to 15 min" : `${p.videos[currency]} videos, ${p.minutes[currency]} min a month`}
                 </p>
               </div>
               <div className="flex flex-col items-end gap-1.5">
-                <span className="text-[15px] font-extrabold">{formatPrice(p.price[currency], currency)}</span>
+                <span className="text-[15px] font-bold">{formatPrice(p.price[currency], currency)}</span>
                 {isCurrent ? (
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-teal text-white" aria-label="Current plan"><IconCheck size={15} /></span>
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-teal text-on-accent" aria-label="Current plan"><IconCheck size={15} /></span>
                 ) : (
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-ink/15 text-ink-soft" aria-hidden="true"><IconPlus size={15} /></span>
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-edge text-ink-soft" aria-hidden="true"><IconPlus size={15} /></span>
                 )}
               </div>
             </li>
@@ -108,7 +108,7 @@ export function PlanView({ summary }: { summary: Summary }) {
         </button>
       )}
       {paid && (
-        <a href="https://play.google.com/store/account/subscriptions" className="mt-3 block w-full py-3 text-center text-[13px] font-bold text-ink-soft">
+        <a href="https://play.google.com/store/account/subscriptions" className="mt-3 block w-full py-3 text-center text-[13px] font-semibold text-ink-soft">
           Cancel plan
         </a>
       )}

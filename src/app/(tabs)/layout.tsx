@@ -22,10 +22,13 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
         key={t.href}
         href={t.href}
         aria-current={active ? "page" : undefined}
-        className={`flex flex-1 flex-col items-center gap-1 py-1 text-[10.5px] font-semibold ${active ? "text-teal" : "text-ink-faint"}`}
+        className={`relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-1 text-[10.5px] font-medium tracking-[-0.01em] transition-colors ${
+          active ? "text-ink" : "text-ink-faint"
+        }`}
       >
         <t.Icon size={21} />
         {t.label}
+        {active && <span className="absolute -bottom-0.5 h-1 w-1 rounded-full bg-teal" aria-hidden="true" />}
       </Link>
     );
   };
@@ -33,16 +36,16 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="pb-32 pt-4">
       {children}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-4 z-20 mx-auto w-[calc(100%-2.5rem)] max-w-[420px]">
-        <div className="glass glass-strong flex items-center px-2 py-2 !rounded-[26px]">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))]">
+        <div className="frost flex items-center rounded-[24px] px-1.5 py-1.5">
           {tab(TABS[0])}
           {tab(TABS[1])}
           <Link
             href="/new/"
             aria-label="New video"
-            className="-mt-7 mx-1 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_12px_24px_-10px_rgba(42,157,128,0.9)]"
+            className="mx-1.5 flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] bg-teal text-on-accent transition-transform active:scale-95"
           >
-            <IconPlus size={26} />
+            <IconPlus size={24} />
           </Link>
           {tab(TABS[2])}
           {tab(TABS[3])}

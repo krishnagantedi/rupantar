@@ -142,7 +142,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
 
       <div className="relative">
         <Thumb project={project} size="lg" />
-        <span className="absolute bottom-4 right-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-teal shadow-lg" aria-hidden="true">
+        <span className="absolute bottom-4 right-4 flex h-12 w-12 items-center justify-center rounded-full bg-raised text-teal shadow-lg" aria-hidden="true">
           <svg width="18" height="18" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5Z" fill="currentColor" /></svg>
         </span>
       </div>
@@ -155,7 +155,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
         ].map(([k, v]) => (
           <div key={k}>
             <dt className="text-ink-faint">{k}</dt>
-            <dd className="text-[14px] font-extrabold">{v}</dd>
+            <dd className="text-[14px] font-bold">{v}</dd>
           </div>
         ))}
       </dl>
@@ -198,7 +198,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
               <li key={i} className="glass p-4">
                 <div className="flex items-center gap-2">
                   <IconWell tone={p.channel === "X" ? "plum" : "teal"}><IconPost size={18} /></IconWell>
-                  <span className="text-[14px] font-bold">{p.channel} post</span>
+                  <span className="text-[14px] font-semibold">{p.channel} post</span>
                 </div>
                 <p className={`mt-3 whitespace-pre-line text-[14px] ${sc}`}>{p.text}</p>
                 <Actions text={p.text} onCopied={() => notify("Copied")} onRewrite={() => rewrite("post", i)} />
@@ -211,13 +211,13 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
           <div className="glass p-4">
             <div className="flex items-center gap-2">
               <IconWell tone="amber"><IconThread size={18} /></IconWell>
-              <span className="text-[14px] font-bold">X thread, {pack.thread.length} posts</span>
+              <span className="text-[14px] font-semibold">X thread, {pack.thread.length} posts</span>
             </div>
             <ol className="mt-4">
               {pack.thread.map((t, i) => (
                 <li key={i} className="flex gap-3 pb-4 last:pb-0">
                   <span className="flex flex-col items-center">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-tint text-[11px] font-bold text-[#8a5a0e]">{i + 1}</span>
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-tint text-[11px] font-semibold text-amber">{i + 1}</span>
                     {i < pack.thread.length - 1 && <span className="mt-1 w-px flex-1 bg-ink/10" />}
                   </span>
                   <p className={`pt-0.5 text-[14px] ${sc}`}>{t}</p>
@@ -234,7 +234,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
               <li key={i} className="glass flex items-center gap-3 p-3">
                 <IconWell tone="coral"><IconTag size={18} /></IconWell>
                 <span className="flex-1 break-words text-[13px] font-semibold">{h}</span>
-                <button type="button" aria-label="Copy hashtags" onClick={() => { copy(h); notify("Hashtags copied"); }} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-ink-soft">
+                <button type="button" aria-label="Copy hashtags" onClick={() => { copy(h); notify("Hashtags copied"); }} className="flex h-9 w-9 items-center justify-center rounded-full bg-raised text-ink-soft">
                   <IconCopy size={17} />
                 </button>
               </li>
@@ -248,7 +248,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
               <div className="glass flex gap-1 p-1 !rounded-full" role="group" aria-label="Transcript style">
                 {(Object.keys(STYLE_LABEL) as WritingStyle[]).map((m) => (
                   <button key={m} type="button" aria-pressed={shownStyle === m} onClick={() => setStyle(m)}
-                    className={`flex-1 rounded-full py-2 text-[12px] font-bold ${shownStyle === m ? "bg-teal text-white" : "text-ink-soft"}`}>
+                    className={`flex-1 rounded-full py-2 text-[12px] font-semibold ${shownStyle === m ? "bg-teal text-on-accent" : "text-ink-soft"}`}>
                     {STYLE_LABEL[m]}
                   </button>
                 ))}
@@ -261,7 +261,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
                   {pack.transcript.map((l) => (
                     <li key={l.at} className="grid grid-cols-[3rem_1fr] gap-2 py-3.5">
                       <span className="pt-0.5 text-[12px] font-semibold tabular-nums text-teal">{l.at}</span>
-                      <p className={`-mx-1 rounded-[8px] px-1 text-[14px] focus:bg-white ${shownStyle === "roman" ? "" : sc}`} contentEditable suppressContentEditableWarning spellCheck={false} aria-label={`Transcript line at ${l.at}`}>
+                      <p className={`-mx-1 rounded-[8px] px-1 text-[14px] focus:bg-raised ${shownStyle === "roman" ? "" : sc}`} contentEditable suppressContentEditableWarning spellCheck={false} aria-label={`Transcript line at ${l.at}`}>
                         {l[shownStyle]}
                       </p>
                     </li>
@@ -276,12 +276,12 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
       </div>
 
       {/* Sticky action bar, like "Start Workout" */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-[#f6efe6] via-[#f6efe6]/90 to-transparent" aria-hidden="true" />
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-bg via-bg/90 to-transparent" aria-hidden="true" />
       <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[calc(100%-2.5rem)] max-w-[420px] gap-2">
-        <button type="button" onClick={() => download(`${project.id}-week.txt`, allText)} aria-label="Export as .txt" className="btn !px-4 border border-white bg-white text-ink">
+        <button type="button" onClick={() => download(`${project.id}-week.txt`, allText)} aria-label="Export as .txt" className="btn !px-4 border border-edge bg-raised text-ink">
           <IconDownload size={19} /> .txt
         </button>
-        <button type="button" onClick={exportSrt} aria-label="Download captions as .srt" className="btn !px-4 border border-white bg-white text-ink">
+        <button type="button" onClick={exportSrt} aria-label="Download captions as .srt" className="btn !px-4 border border-edge bg-raised text-ink">
           <IconDownload size={19} /> .srt
         </button>
         <button type="button" onClick={() => { copy(allText); notify("Everything copied"); }} className="btn btn-teal flex-1">
@@ -290,7 +290,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
       </div>
 
       {toast && (
-        <div role="status" className="fixed bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-full bg-ink px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg">
+        <div role="status" className="fixed bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-full bg-ink px-4 py-2.5 text-[13px] font-semibold text-bg shadow-lg">
           {toast}
         </div>
       )}
@@ -319,7 +319,7 @@ function UploadProgress({ projectId }: { projectId: string }) {
     return <p className="mt-1 text-[13px] text-ink-soft">If the upload stopped, start again from New video.</p>;
   }
   if (state.state === "failed") {
-    return <p className="mt-1 text-[13px] font-semibold text-[#b4462f]">The upload failed. Check your connection and upload the video again from New video.</p>;
+    return <p className="mt-1 text-[13px] font-semibold text-danger">The upload failed. Check your connection and upload the video again from New video.</p>;
   }
   return (
     <div className="mt-2 w-full">
@@ -366,7 +366,7 @@ function TranscriptEditor({ projectId, segments, sc, notify }: { projectId: stri
           <li key={i} className="grid grid-cols-[3rem_1fr] gap-2 py-3.5">
             <span className="pt-0.5 text-[12px] font-semibold tabular-nums text-teal">{seg.at}</span>
             <p
-              className={`-mx-1 rounded-[8px] px-1 text-[14px] focus:bg-white ${sc}`}
+              className={`-mx-1 rounded-[8px] px-1 text-[14px] focus:bg-raised ${sc}`}
               contentEditable
               suppressContentEditableWarning
               spellCheck={false}
@@ -410,12 +410,12 @@ function ShortRow({
   return (
     <li className="glass overflow-hidden">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 p-3 text-left">
-        <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-[14px] bg-gradient-to-br from-teal-tint to-[#bfe5d7] text-teal-deep">
+        <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-[14px] bg-teal-tint text-teal-deep">
           <IconScript size={18} />
-          <span className="text-[10px] font-bold">{s.seconds}s</span>
+          <span className="text-[10px] font-semibold">{s.seconds}s</span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className={`block text-[14px] font-bold leading-snug ${sc}`}>{s.hook}</span>
+          <span className={`block text-[14px] font-semibold leading-snug ${sc}`}>{s.hook}</span>
           <span className="block text-[11.5px] text-ink-faint">Short {index + 1} of {total}, from {s.from}</span>
         </span>
         <span className={`text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}><IconChevron size={18} /></span>
@@ -426,7 +426,7 @@ function ShortRow({
           <p className={`mt-2 text-[14px] font-semibold text-teal-deep ${sc}`}>{s.cta}</p>
           <div className="mt-3 rounded-[14px] bg-mint-soft px-3 py-2">
             <p className="text-[11px] font-semibold text-ink-faint">On-screen text</p>
-            <p className={`text-[14px] font-bold ${sc}`}>{s.caption}</p>
+            <p className={`text-[14px] font-semibold ${sc}`}>{s.caption}</p>
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-ink-faint"><IconWave size={14} /> Written only from your video, {s.from}</p>
           <Actions text={`${s.hook}\n${s.body}\n${s.cta}`} onCopied={onCopied} onRewrite={onRewrite} />
@@ -486,12 +486,12 @@ function Working({ project }: { project: Project }) {
       <div className="glass flex flex-col items-center p-6 text-center">
         <div className="relative flex h-28 w-28 items-center justify-center">
           <svg className="absolute inset-0 animate-spin [animation-duration:2.4s]" viewBox="0 0 112 112" aria-hidden="true">
-            <circle cx="56" cy="56" r="50" fill="none" stroke="rgba(42,157,128,0.14)" strokeWidth="10" />
+            <circle cx="56" cy="56" r="50" fill="none" stroke="rgba(200,245,96,0.14)" strokeWidth="10" />
             <circle cx="56" cy="56" r="50" fill="none" stroke="var(--teal)" strokeWidth="10" strokeLinecap="round" strokeDasharray="90 400" />
           </svg>
-          <span className="text-[13px] font-bold text-teal">{project.status === "generating" ? "Writing" : "Working"}</span>
+          <span className="text-[13px] font-semibold text-teal">{project.status === "generating" ? "Writing" : "Working"}</span>
         </div>
-        <h2 className="mt-4 text-[17px] font-extrabold">{project.status === "generating" ? "Writing your week" : project.status === "uploading" ? "Waiting for the upload" : "Transcribing your video"}</h2>
+        <h2 className="mt-4 text-[17px] font-bold">{project.status === "generating" ? "Writing your week" : project.status === "uploading" ? "Waiting for the upload" : "Transcribing your video"}</h2>
         {project.status === "uploading" ? (
           <UploadProgress projectId={project.id} />
         ) : (
@@ -500,7 +500,7 @@ function Working({ project }: { project: Project }) {
         <ol className="mt-5 w-full space-y-3 text-left text-[13px]">
           {steps.map((s) => (
             <li key={s.label} className="flex items-center gap-3">
-              <span className={`flex h-6 w-6 items-center justify-center rounded-full ${s.state === "done" ? "bg-teal text-white" : s.state === "active" ? "bg-amber-tint" : "bg-ink/5"}`}>
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full ${s.state === "done" ? "bg-teal text-on-accent" : s.state === "active" ? "bg-amber-tint" : "bg-ink/5"}`}>
                 {s.state === "done" && <IconCheck size={13} />}
                 {s.state === "active" && <span className="h-2 w-2 animate-pulse rounded-full bg-amber" />}
               </span>
@@ -519,7 +519,7 @@ function Failed({ project, error }: { project: Project; error: string | null }) 
       <ScreenHeader title={project.title} action={<ProjectMenu projectId={project.id} title={project.title} />} />
       <div className="glass p-5">
         <IconWell tone="coral"><IconWave size={19} /></IconWell>
-        <h2 className="mt-3 text-[16px] font-extrabold">This video couldn&rsquo;t be transcribed</h2>
+        <h2 className="mt-3 text-[16px] font-bold">This video couldn&rsquo;t be transcribed</h2>
         <p className="mt-1 text-[13px] text-ink-soft">{error ?? "Something went wrong."} It doesn&rsquo;t count towards your plan.</p>
         <Link href="/new/" className="btn btn-coral mt-5 w-full">Try again</Link>
       </div>
@@ -533,7 +533,7 @@ function NeedsUpload({ project }: { project: Project }) {
       <ScreenHeader title={project.title} action={<ProjectMenu projectId={project.id} title={project.title} />} />
       <div className="glass p-5">
         <IconWell tone="coral"><IconUpload size={19} /></IconWell>
-        <h2 className="mt-3 text-[16px] font-extrabold">This video has no captions we can read</h2>
+        <h2 className="mt-3 text-[16px] font-bold">This video has no captions we can read</h2>
         <p className="mt-1 text-[13px] text-ink-soft">Upload the audio or video file instead. It stays the same project, so you&rsquo;re not charged twice.</p>
         <Link href="/new/#upload" className="btn btn-coral mt-5 w-full">Upload the audio</Link>
       </div>

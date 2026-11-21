@@ -13,9 +13,9 @@ export function UsageView({ summary }: { summary: Summary }) {
   const planName = PLANS.find((p) => p.id === summary.plan)!.name;
 
   const rings = [
-    { label: "Videos", value: total ? summary.videosUsed / total : 0, text: `${summary.videosUsed} / ${total}`, color: "var(--coral)", track: "rgba(240,128,106,0.15)" },
-    { label: "Minutes", value: summary.minutesLimit ? summary.minutesUsed / summary.minutesLimit : 0, text: `${summary.minutesUsed} / ${summary.minutesLimit}`, color: "var(--teal)", track: "rgba(42,157,128,0.15)" },
-    { label: "Rollover", value: summary.videosLimit ? summary.rolledOver / summary.videosLimit : 0, text: `+${summary.rolledOver} videos`, color: "var(--amber)", track: "rgba(242,165,65,0.18)" },
+    { label: "Videos", value: total ? summary.videosUsed / total : 0, text: `${summary.videosUsed} / ${total}`, color: "var(--coral)", track: "rgba(255,159,107,0.16)" },
+    { label: "Minutes", value: summary.minutesLimit ? summary.minutesUsed / summary.minutesLimit : 0, text: `${summary.minutesUsed} / ${summary.minutesLimit}`, color: "var(--teal)", track: "rgba(200,245,96,0.14)" },
+    { label: "Rollover", value: summary.videosLimit ? summary.rolledOver / summary.videosLimit : 0, text: `+${summary.rolledOver} videos`, color: "var(--amber)", track: "rgba(255,200,87,0.16)" },
   ];
 
   return (

@@ -73,7 +73,7 @@ export default function VideosPage() {
     <main>
       <header className="flex items-end justify-between pt-1">
         <h1 className="h-screen-title">Videos</h1>
-        {active > 0 && <span className="mb-1 text-[12px] font-bold text-teal">{active} in progress</span>}
+        {active > 0 && <span className="mb-1 text-[12px] font-semibold text-teal">{active} in progress</span>}
       </header>
 
       <div className="glass mt-4 flex gap-1 p-1 !rounded-full" role="group" aria-label="Show">
@@ -89,7 +89,7 @@ export default function VideosPage() {
             type="button"
             aria-pressed={filter === id}
             onClick={() => setFilter(id)}
-            className={`flex-1 rounded-full py-2 text-[13px] font-bold ${filter === id ? "bg-teal text-white" : "text-ink-soft"}`}
+            className={`flex-1 rounded-full py-2 text-[13px] font-semibold ${filter === id ? "bg-teal text-on-accent" : "text-ink-soft"}`}
           >
             {label}
           </button>
@@ -97,14 +97,14 @@ export default function VideosPage() {
       </div>
 
       {note && (
-        <p role="alert" className="mt-3 rounded-[14px] bg-coral-tint px-4 py-2.5 text-[13px] font-semibold text-[#b5503b]">
+        <p role="alert" className="mt-3 rounded-[14px] bg-coral-tint px-4 py-2.5 text-[13px] font-semibold text-danger">
           {note}
         </p>
       )}
 
       {jobs !== null && shown.length === 0 && (
         <section className="glass mt-4 p-5 text-center">
-          <p className="text-[14px] font-bold">No videos yet</p>
+          <p className="text-[14px] font-semibold">No videos yet</p>
           <p className="mt-1 text-[13px] text-ink-soft">Open a video&rsquo;s Shorts and tap Make clip or AI video.</p>
           <Link href="/projects/" className="btn btn-teal btn-sm mt-4 inline-flex">Go to Projects</Link>
         </section>
@@ -128,18 +128,18 @@ export default function VideosPage() {
                 )}
                 {j.stage === "ready" && (
                   <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-ink"><IconPlay size={16} /></span>
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-raised text-ink"><IconPlay size={16} /></span>
                   </span>
                 )}
               </button>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${j.kind === "ai" ? "bg-plum-tint text-plum" : "bg-teal-tint text-teal-deep"}`}>
+                  <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${j.kind === "ai" ? "bg-plum-tint text-plum" : "bg-teal-tint text-teal-deep"}`}>
                     {j.kind === "ai" ? "AI video" : "Clip"}
                   </span>
                   <span className="text-[11px] text-ink-faint">{ago(j.createdAt)}</span>
                 </div>
-                <p className="mt-1 line-clamp-2 text-[14px] font-bold leading-snug">{j.title}</p>
+                <p className="mt-1 line-clamp-2 text-[14px] font-semibold leading-snug">{j.title}</p>
                 {j.projectTitle && <p className="mt-0.5 truncate text-[11.5px] text-ink-faint">{j.projectTitle}</p>}
 
                 {working && (
@@ -153,14 +153,14 @@ export default function VideosPage() {
                     </div>
                   </div>
                 )}
-                {j.stage === "failed" && <p className="mt-2 text-[12px] font-semibold text-[#b4462f]">{j.error || STAGE.failed}</p>}
+                {j.stage === "failed" && <p className="mt-2 text-[12px] font-semibold text-danger">{j.error || STAGE.failed}</p>}
                 {j.ytState === "uploading" && (
                   <p className="mt-2 text-[12px] font-semibold text-teal" role="status">Posting to YouTube… {j.ytPercent ?? 0}%</p>
                 )}
                 {j.ytState === "posted" && (
                   <p className="mt-2 text-[12px] font-semibold text-teal-deep">Posted to YouTube. New apps post as private until Google approves them; make it public in YouTube Studio.</p>
                 )}
-                {j.ytState === "failed" && <p className="mt-2 text-[12px] font-semibold text-[#b4462f]">{j.ytError || "Couldn't post to YouTube."}</p>}
+                {j.ytState === "failed" && <p className="mt-2 text-[12px] font-semibold text-danger">{j.ytError || "Couldn't post to YouTube."}</p>}
 
                 <div className="mt-2 flex flex-wrap gap-2">
                   {j.stage === "ready" && (
@@ -241,9 +241,9 @@ function PostSheet({ job, onClose }: { job: VideoJob; onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40" role="dialog" aria-modal="true" aria-label="Post to YouTube" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end bg-black/65" role="dialog" aria-modal="true" aria-label="Post to YouTube" onClick={onClose}>
       <div className="glass w-full rounded-b-none p-5 pb-8" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-[17px] font-bold">Post to YouTube</h2>
+        <h2 className="text-[17px] font-semibold">Post to YouTube</h2>
         {state === "loading" && <p className="mt-3 text-[13px] text-ink-soft">Getting your channel ready…</p>}
         {state === "connect" && (
           <div className="mt-3">
@@ -251,22 +251,22 @@ function PostSheet({ job, onClose }: { job: VideoJob; onClose: () => void }) {
             <Link href="/profile/" className="btn btn-teal btn-sm mt-3">Connect YouTube</Link>
           </div>
         )}
-        {state === "error" && <p className="mt-3 text-[13px] font-semibold text-[#b4462f]">{error}</p>}
+        {state === "error" && <p className="mt-3 text-[13px] font-semibold text-danger">{error}</p>}
         {(state === "ready" || state === "sending") && (
           <div className="mt-3 space-y-3">
-            {channel && <p className="text-[12px] text-ink-soft">To <span className="font-bold text-ink">{channel}</span></p>}
-            <label className="block text-[12px] font-bold">
+            {channel && <p className="text-[12px] text-ink-soft">To <span className="font-semibold text-ink">{channel}</span></p>}
+            <label className="block text-[12px] font-semibold">
               Title
-              <input className="mt-1 w-full rounded-xl border border-ink/15 bg-white/80 px-3 py-2 text-[14px] font-normal" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
+              <input className="mt-1 w-full rounded-xl border border-edge bg-raised px-3 py-2 text-[14px] font-normal" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
             </label>
-            <label className="block text-[12px] font-bold">
+            <label className="block text-[12px] font-semibold">
               Description
-              <textarea className="mt-1 h-24 w-full rounded-xl border border-ink/15 bg-white/80 px-3 py-2 text-[13px] font-normal" value={description} onChange={(e) => setDescription(e.target.value)} />
+              <textarea className="mt-1 h-24 w-full rounded-xl border border-edge bg-raised px-3 py-2 text-[13px] font-normal" value={description} onChange={(e) => setDescription(e.target.value)} />
             </label>
             <div className="flex gap-1.5" role="radiogroup" aria-label="Who can watch">
               {(["public", "unlisted", "private"] as const).map((p) => (
                 <button key={p} type="button" role="radio" aria-checked={privacy === p} onClick={() => setPrivacy(p)}
-                  className={`rounded-full px-3 py-1.5 text-[12px] font-bold capitalize ${privacy === p ? "bg-ink text-white" : "bg-ink/5 text-ink-soft"}`}>
+                  className={`rounded-full px-3 py-1.5 text-[12px] font-semibold capitalize ${privacy === p ? "bg-ink text-bg" : "bg-ink/5 text-ink-soft"}`}>
                   {p}
                 </button>
               ))}

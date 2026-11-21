@@ -48,9 +48,9 @@ export default function Profile() {
       </header>
 
       <section className="glass mt-4 flex items-center gap-4 p-5">
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal to-[#5cc3a5] text-[18px] font-extrabold text-white">{initials}</span>
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal to-plum text-[18px] font-semibold text-on-accent">{initials}</span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[16px] font-extrabold">{name ?? "Creator"}</p>
+          <p className="truncate text-[16px] font-bold">{name ?? "Creator"}</p>
           <p className="truncate text-[12px] text-ink-faint">{email}</p>
         </div>
       </section>
@@ -60,7 +60,7 @@ export default function Profile() {
           <li key={label}>
             <Link href={href} className="flex items-center gap-3 px-2 py-3.5">
               <IconWell tone={tone}><Icon size={19} /></IconWell>
-              <span className="flex-1 text-[14px] font-bold">{label}</span>
+              <span className="flex-1 text-[14px] font-semibold">{label}</span>
               <span className="text-[13px] text-ink-faint">{value}</span>
               <span className="text-ink-faint"><IconChevron size={16} /></span>
             </Link>
@@ -72,12 +72,12 @@ export default function Profile() {
 
       <div className="mt-6 flex flex-col gap-2 px-1">
         <form action="/auth/sign-out" method="post">
-          <button type="submit" className="flex items-center gap-2 py-2 text-[14px] font-bold text-ink-soft">
+          <button type="submit" className="flex items-center gap-2 py-2 text-[14px] font-semibold text-ink-soft">
             <IconDoor size={18} /> Sign out
           </button>
         </form>
         {!confirmDelete ? (
-          <button type="button" onClick={() => setConfirmDelete(true)} className="py-2 text-left text-[13px] font-semibold text-[#c9573f]">
+          <button type="button" onClick={() => setConfirmDelete(true)} className="py-2 text-left text-[13px] font-semibold text-danger">
             Delete account and all projects
           </button>
         ) : (
@@ -89,7 +89,7 @@ export default function Profile() {
               </button>
               <button type="button" onClick={() => setConfirmDelete(false)} className="btn btn-sm btn-ghost">Keep my account</button>
             </div>
-            {error && <p role="alert" className="mt-3 text-[13px] font-semibold text-[#b5503b]">{error}</p>}
+            {error && <p role="alert" className="mt-3 text-[13px] font-semibold text-danger">{error}</p>}
           </div>
         )}
       </div>

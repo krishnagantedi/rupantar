@@ -49,7 +49,7 @@ export function YouTubePicker({ onUploadInstead }: { onUploadInstead: () => void
   if (state.kind === "connect")
     return (
       <div className="glass mt-5 p-5">
-        <p className="text-[14px] font-bold">{state.reconnect ? "Reconnect your YouTube channel" : "Connect your YouTube channel"}</p>
+        <p className="text-[14px] font-semibold">{state.reconnect ? "Reconnect your YouTube channel" : "Connect your YouTube channel"}</p>
         <p className="mt-1 text-[13px] text-ink-soft">
           {state.reconnect ? "Rupantar needs permission to read your videos' captions. Reconnect once from Profile." : "Pick from your own uploaded videos, with no link to paste. Connect once from Profile."}
         </p>
@@ -59,14 +59,14 @@ export function YouTubePicker({ onUploadInstead }: { onUploadInstead: () => void
   if (state.kind === "error")
     return (
       <div className="glass mt-5 p-5">
-        <p className="text-[13px] font-semibold text-[#b4462f]">{state.message}</p>
+        <p className="text-[13px] font-semibold text-danger">{state.message}</p>
         <button type="button" onClick={onUploadInstead} className="btn btn-ghost btn-sm mt-4">Upload a file instead</button>
       </div>
     );
   return (
     <div className="mt-5">
       <p className="px-1 text-[12.5px] text-ink-soft">
-        From <span className="font-bold text-ink">{state.channel || "your channel"}</span>. Rupantar reads the video&rsquo;s captions, so there&rsquo;s nothing to upload. Clips need the video file, so use Upload file for those.
+        From <span className="font-semibold text-ink">{state.channel || "your channel"}</span>. Rupantar reads the video&rsquo;s captions, so there&rsquo;s nothing to upload. Clips need the video file, so use Upload file for those.
       </p>
       {/* Not a <form>: this sits inside the page's upload form, and forms can't nest */}
       <div className="mt-3 flex gap-2">
@@ -83,7 +83,7 @@ export function YouTubePicker({ onUploadInstead }: { onUploadInstead: () => void
               if (link.trim() && !busy) pick({ id: "link", link: link.trim() });
             }
           }}
-          className="min-w-0 flex-1 rounded-full border border-ink/15 bg-white/80 px-4 py-2.5 text-[13px]"
+          className="min-w-0 flex-1 rounded-full border border-edge bg-raised px-4 py-2.5 text-[13px]"
         />
         <button type="button" disabled={!!busy || !link.trim()} onClick={() => pick({ id: "link", link: link.trim() })} className="btn btn-teal btn-sm">
           {busy === "link" ? "Reading…" : "Use"}
@@ -91,7 +91,7 @@ export function YouTubePicker({ onUploadInstead }: { onUploadInstead: () => void
       </div>
       {error && (
         <div role="alert" className="glass mt-3 p-4">
-          <p className="text-[13px] font-semibold text-[#b4462f]">{error.message}</p>
+          <p className="text-[13px] font-semibold text-danger">{error.message}</p>
           {error.noCaptions && <button type="button" onClick={onUploadInstead} className="btn btn-ghost btn-sm mt-3">Upload the file instead</button>}
         </div>
       )}
@@ -105,7 +105,7 @@ export function YouTubePicker({ onUploadInstead }: { onUploadInstead: () => void
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={v.thumb} alt="" className="h-[62px] w-[110px] shrink-0 rounded-xl object-cover" />
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 text-[13.5px] font-bold">{v.title}</span>
+                  <span className="line-clamp-2 text-[13.5px] font-semibold">{v.title}</span>
                   <span className="mt-0.5 block text-[12px] text-ink-faint">
                     {busy === v.id ? "Reading captions…" : `${length(v.durationSec)} · ${new Date(v.publishedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`}
                   </span>

@@ -172,7 +172,7 @@ export default function NewVideo() {
                 setSource(id);
                 setError(null);
               }}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-full py-2.5 text-[13px] font-bold ${source === id ? "bg-teal text-white" : "text-ink-soft"}`}
+              className={`flex flex-1 items-center justify-center gap-2 rounded-full py-2.5 text-[13px] font-semibold ${source === id ? "bg-teal text-on-accent" : "text-ink-soft"}`}
             >
               <Icon size={17} /> {label}
             </button>
@@ -201,12 +201,12 @@ export default function NewVideo() {
                     if ((e as { code?: string }).code !== "CANCELLED") setError((e as Error).message);
                   }
                 }}
-                className="glass flex w-full flex-col items-center gap-2 border-2 !border-dashed !border-teal/40 px-6 py-8 text-center hover:bg-white/80"
+                className="glass flex w-full flex-col items-center gap-2 border-2 !border-dashed !border-teal/40 px-6 py-8 text-center hover:bg-raised"
               >
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-tint text-teal-deep">
                   <IconUpload size={22} />
                 </span>
-                <span className="max-w-full truncate text-[14px] font-bold">{file ? file.name : "Choose a video or audio file"}</span>
+                <span className="max-w-full truncate text-[14px] font-semibold">{file ? file.name : "Choose a video or audio file"}</span>
                 <span className="text-[12px] text-ink-faint">
                   {file ? `${sizeMb.toFixed(1)} MB` : "mp4, mp3, m4a or wav, up to 2 hours"}
                 </span>
@@ -227,7 +227,7 @@ export default function NewVideo() {
 
             {file && (
               <label className="mt-4 block">
-                <span className="text-[13px] font-bold">Title</span>
+                <span className="text-[13px] font-semibold">Title</span>
                 <input className="field mt-2" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} disabled={busy} />
               </label>
             )}
@@ -237,24 +237,24 @@ export default function NewVideo() {
         <div className="glass mt-5 flex items-center gap-3 p-4">
           <span className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-plum-tint text-plum"><IconGlobe size={19} /></span>
           <p className="flex-1 text-[13px]">
-            <span className="block font-bold">Transcribing in {lang.name}</span>
+            <span className="block font-semibold">Transcribing in {lang.name}</span>
             <span className="text-ink-faint">{language === "en" ? "Indian English" : STYLE_LABEL[style]}</span>
           </p>
-          <Link href="/language/" className="text-[12px] font-bold text-teal">Change</Link>
+          <Link href="/language/" className="text-[12px] font-semibold text-teal">Change</Link>
         </div>
 
         {error && (
-          <div role="alert" className="mt-5 rounded-[16px] bg-coral-tint px-4 py-3 text-[13px] font-semibold text-[#b5503b]">
+          <div role="alert" className="mt-5 rounded-[16px] bg-coral-tint px-4 py-3 text-[13px] font-semibold text-danger">
             {error}
             {limitHit && (
-              <Link href="/plan/" className="mt-2 block font-bold text-[#8f3a2b] underline">See plans</Link>
+              <Link href="/plan/" className="mt-2 block font-semibold text-danger underline">See plans</Link>
             )}
           </div>
         )}
 
         {busy && (
           <div className="glass mt-5 p-4" role="status" aria-live="polite">
-            <p className="text-[13px] font-bold">
+            <p className="text-[13px] font-semibold">
               {stage === "preparing" && "Getting ready…"}
               {stage === "uploading" && `Uploading… ${Math.round(progress * 100)}%`}
               {stage === "starting" && "Sending to transcription…"}

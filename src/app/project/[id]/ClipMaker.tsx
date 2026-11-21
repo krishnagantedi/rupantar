@@ -57,7 +57,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 
   if (!app) {
     return (
-      <p className="mt-3 flex items-center gap-1.5 rounded-[14px] bg-white/70 px-3 py-2 text-[12px] text-ink-soft">
+      <p className="mt-3 flex items-center gap-1.5 rounded-[14px] bg-raised px-3 py-2 text-[12px] text-ink-soft">
         <IconPlay size={14} /> Make this into a video clip in the Rupantar Android app.
       </p>
     );
@@ -229,7 +229,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   }
 
   return (
-    <div className="mt-3 rounded-[18px] bg-white/70 p-3">
+    <div className="mt-3 rounded-[18px] bg-raised p-3">
       {stage.kind === "idle" && (
         <div className="flex gap-2">
           <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => setStage({ kind: "length" })}>
@@ -243,17 +243,17 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 
       {stage.kind === "choose" && (
         <div>
-          <p className="text-[13px] font-bold">AI video</p>
+          <p className="text-[13px] font-semibold">AI video</p>
           <p className="mt-0.5 text-[12px] text-ink-soft">Made from this script: animated scenes and a voice reading it.</p>
 
-          <p className="mt-3 text-[12px] font-bold">Look</p>
+          <p className="mt-3 text-[12px] font-semibold">Look</p>
           <div className="-mx-1 mt-1.5 flex gap-2 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Look">
             <button
               type="button"
               role="radio"
               aria-checked={!look.preset}
               onClick={() => setLook({ ...look, preset: "" })}
-              className={`flex h-[74px] w-[64px] shrink-0 flex-col items-center justify-center rounded-[16px] border-2 bg-gradient-to-br from-[#F07A2B] via-[#2BB673] to-[#4E8B95] text-[11px] font-bold text-white ${!look.preset ? "border-ink" : "border-transparent"}`}
+              className={`flex h-[74px] w-[64px] shrink-0 flex-col items-center justify-center rounded-[16px] border-2 bg-gradient-to-br from-[#F07A2B] via-[#2BB673] to-[#4E8B95] text-[11px] font-semibold text-white ${!look.preset ? "border-ink" : "border-transparent"}`}
             >
               Surprise
               <span className="text-[10px] font-semibold opacity-80">me</span>
@@ -274,12 +274,12 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
                   <span className="h-3 w-3 rounded-full" style={{ background: p.a2 }} />
                   <span className="h-3 w-3 rounded-full" style={{ background: p.a3 }} />
                 </span>
-                <span className="text-left text-[10.5px] font-bold capitalize" style={{ color: p.ink }}>{p.name}</span>
+                <span className="text-left text-[10.5px] font-semibold capitalize" style={{ color: p.ink }}>{p.name}</span>
               </button>
             ))}
           </div>
 
-          <p className="mt-3 text-[12px] font-bold">Fonts</p>
+          <p className="mt-3 text-[12px] font-semibold">Fonts</p>
           <div className="-mx-1 mt-1.5 flex gap-1.5 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Fonts">
             {[{ id: "", label: "Auto" }, ...TYPE_STYLES].map((t) => (
               <button
@@ -288,7 +288,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
                 role="radio"
                 aria-checked={look.type === t.id}
                 onClick={() => setLook({ ...look, type: t.id })}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold ${look.type === t.id ? "bg-teal text-white" : "bg-white text-ink-soft"} ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold ${look.type === t.id ? "bg-teal text-on-accent" : "bg-raised text-ink-soft"} ${
                   t.id === "poster" ? "uppercase tracking-wide" : t.id === "editorial" ? "font-serif italic" : t.id === "script" ? "italic" : t.id === "hud" ? "font-mono" : ""
                 }`}
               >
@@ -297,7 +297,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             ))}
           </div>
 
-          <p className="mt-3 text-[12px] font-bold">Voice</p>
+          <p className="mt-3 text-[12px] font-semibold">Voice</p>
           <button type="button" className="btn btn-teal btn-sm mt-1.5 w-full" onClick={() => makeAi("mine")}>My voice</button>
           <div className="mt-2 flex gap-2">
             <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => makeAi("male")}>AI male voice</button>
@@ -315,9 +315,9 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 
       {stage.kind === "length" && (
         <div>
-          <p className="text-[13px] font-bold">How long should the clip be?</p>
+          <p className="text-[13px] font-semibold">How long should the clip be?</p>
           <p className="mt-0.5 text-[12px] text-ink-soft">Cut from your video, starting at {first.at}, with captions.</p>
-          <div className="mt-3 flex gap-1 rounded-full bg-white p-1" role="group" aria-label="Framing">
+          <div className="mt-3 flex gap-1 rounded-full bg-raised p-1" role="group" aria-label="Framing">
             {(
               [
                 [false, "Full frame", "Nothing cut"],
@@ -329,10 +329,10 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
                 type="button"
                 aria-pressed={smartCrop === v}
                 onClick={() => setSmartCrop(v)}
-                className={`flex-1 rounded-full px-2 py-1.5 text-[12px] font-bold leading-tight ${smartCrop === v ? "bg-teal text-white" : "text-ink-soft"}`}
+                className={`flex-1 rounded-full px-2 py-1.5 text-[12px] font-semibold leading-tight ${smartCrop === v ? "bg-teal text-on-accent" : "text-ink-soft"}`}
               >
                 {label}
-                <span className={`block text-[10.5px] font-semibold ${smartCrop === v ? "text-white/80" : "text-ink-faint"}`}>{hint}</span>
+                <span className={`block text-[10.5px] font-semibold ${smartCrop === v ? "text-on-accent/70" : "text-ink-faint"}`}>{hint}</span>
               </button>
             ))}
           </div>
@@ -348,7 +348,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 
       {stage.kind === "need-video" && (
         <div>
-          <p className="text-[13px] font-bold">Choose the original video</p>
+          <p className="text-[13px] font-semibold">Choose the original video</p>
           <p className="mt-0.5 text-[12px] text-ink-soft">
             Clips are cut from your video file on this phone. Pick the same video you uploaded; Rupantar remembers it for the rest of this project.
           </p>
@@ -379,7 +379,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 
       {stage.kind === "error" && (
         <div>
-          <p role="alert" className="text-[13px] font-semibold text-[#b4462f]">{stage.message}</p>
+          <p role="alert" className="text-[13px] font-semibold text-danger">{stage.message}</p>
           <div className="mt-2 flex gap-2">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "idle" })}>Try again</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "need-video", seconds: sectionSec })}>Choose a different video</button>

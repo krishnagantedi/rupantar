@@ -54,13 +54,13 @@ function SignIn() {
 
   return (
     <main className="flex min-h-dvh flex-col pb-8 pt-4">
-      <Link href="/" aria-label="Back" className="-ml-1 flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/60">
+      <Link href="/" aria-label="Back" className="-ml-1 flex h-10 w-10 items-center justify-center rounded-full hover:bg-raised">
         <IconBack size={20} />
       </Link>
 
       <div className="mt-16 flex flex-1 flex-col items-center text-center">
         <Mark size={56} />
-        <h1 className="mt-6 text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em]">Sign in to Rupantar</h1>
+        <h1 className="mt-6 text-[1.6rem] font-bold leading-tight tracking-[-0.02em]">Sign in to Rupantar</h1>
         <p className="mt-2 max-w-[18rem] text-[14px] text-ink-soft">Your projects, language and plan are saved to your account.</p>
 
         <button type="button" onClick={google} disabled={busy} className="btn btn-ghost mt-10 w-full !min-h-[54px] text-[15px]">
@@ -74,7 +74,7 @@ function SignIn() {
         </button>
 
         {(error || failed) && (
-          <p role="alert" className="mt-4 rounded-[16px] bg-coral-tint px-4 py-3 text-[13px] font-semibold text-[#b5503b]">
+          <p role="alert" className="mt-4 rounded-[16px] bg-coral-tint px-4 py-3 text-[13px] font-semibold text-danger">
             {error ?? "Sign-in didn’t finish. Try again."}
           </p>
         )}
