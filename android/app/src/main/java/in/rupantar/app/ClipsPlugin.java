@@ -457,7 +457,7 @@ public class ClipsPlugin extends Plugin {
                 }
                 cm.flush();
                 InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
-                byte[] out = readAll(in);
+                byte[] out = readBody(in);
                 if (code == 401) throw new IllegalStateException("You're signed out. Open Rupantar, sign in, and make it again.");
                 if (code >= 400) {
                     String msg = null;
@@ -479,7 +479,7 @@ public class ClipsPlugin extends Plugin {
         throw last;
     }
 
-    private static byte[] readAll(InputStream in) throws java.io.IOException {
+    private static byte[] readBody(InputStream in) throws java.io.IOException {
         if (in == null) return new byte[0];
         java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
         byte[] buf = new byte[64 * 1024];
