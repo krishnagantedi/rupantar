@@ -92,6 +92,16 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     } catch {}
   };
   const [clipPick, setClipSec] = useState<number | null>(null);
+  // What's left before making one: shown on the Make AI video screen
+  const [allow, setAllow] = useState<{ aiLeft: number; aiLimit: number; expressive: boolean } | null>(null);
+  function openAi() {
+    setAllow(null);
+    setStage({ kind: "choose" });
+    fetch(`/api/projects/${projectId}/voice/`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((a) => a && setAllow(a))
+      .catch(() => {});
+  }
   const presenter = false;
   const [look, setLookState] = useState<{ preset: string; type: string }>(() => (typeof window === "undefined" ? { preset: "", type: "" } : savedLook()));
   const setLook = (l: { preset: string; type: string }) => {
@@ -304,7 +314,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => setStage({ kind: "length" })}>
             <IconPlay size={16} /> Make clip
           </button>
-          <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={() => setStage({ kind: "choose" })}>
+          <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={openAi}>
             <IconWave size={16} /> AI video
           </button>
         </div>
@@ -317,12 +327,25 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           onClose={() => setStage({ kind: "idle" })}
           footer={
             <>
-              <p className="px-1.5 pb-2.5 text-[12px] text-ink-soft">
-                {VOICES.find((v) => v.id === voice)?.label} · {look.type ? FONT_SETS[look.type].label : "fonts matched"} · {look.preset || "any colours"}
-              </p>
-              <button type="button" className="btn btn-teal w-full" onClick={() => makeAi(voice)}>
-                <IconWave size={18} /> Make AI video
-              </button>
+              <div className="flex items-baseline justify-between gap-3 px-1.5 pb-2.5 text-[12px]">
+                <span className="truncate text-ink-soft">
+                  {VOICES.find((v) => v.id === voice)?.label} · {look.type ? FONT_SETS[look.type].label : "fonts matched"}
+                </span>
+                {allow && (
+                  <span className={`shrink-0 font-mono ${allow.aiLeft === 0 ? "text-danger" : allow.aiLeft <= 5 ? "text-amber" : "text-ink-faint"}`}>
+                    {allow.aiLeft} of {allow.aiLimit} left
+                  </span>
+                )}
+              </div>
+              {allow?.aiLeft === 0 ? (
+                <p className="rounded-[16px] bg-raised px-4 py-3 text-[13px] leading-snug text-ink-soft" role="status">
+                  You&rsquo;ve made all {allow.aiLimit} AI videos for this week&rsquo;s Shorts. Write a new week from your next video to make more.
+                </p>
+              ) : (
+                <button type="button" className="btn btn-teal w-full" onClick={() => makeAi(voice)}>
+                  <IconWave size={18} /> Make AI video
+                </button>
+              )}
             </>
           }
         >
@@ -350,9 +373,15 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 text-[14px] font-semibold">
                       {v.label}
-                      {v.tag && <span className="rounded-full bg-plum-tint px-1.5 py-0.5 text-[10px] font-medium text-plum">{v.tag}</span>}
+                      {v.tag && (allow?.expressive === false && v.tag === "New" ? (
+                        <span className="rounded-full bg-amber/15 px-1.5 py-0.5 text-[10px] font-medium text-amber">Back tomorrow</span>
+                      ) : (
+                        <span className="rounded-full bg-plum-tint px-1.5 py-0.5 text-[10px] font-medium text-plum">{v.tag}</span>
+                      ))}
                     </span>
-                    <span className="mt-0.5 block text-[12px] leading-snug text-ink-faint">{v.hint}</span>
+                    <span className="mt-0.5 block text-[12px] leading-snug text-ink-faint">
+                      {allow?.expressive === false && v.tag === "New" ? "Today's limit is used; the standard voice reads it instead" : v.hint}
+                    </span>
                   </span>
                   {on && <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-teal" aria-hidden="true" />}
                 </button>

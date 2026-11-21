@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { IconChevron, IconGlobe, IconLink, IconPlay, IconUpload } from "@/components/icons";
 import { StatusPill, Thumb } from "@/components/ui";
-import { UsageChip } from "@/components/UsageSheet";
+import { UsageBanner, UsageChip } from "@/components/UsageSheet";
 import type { Project } from "@/lib/mock";
 import { languageOf, usePrefs } from "@/lib/prefs";
 import type { Summary } from "@/lib/data";
@@ -32,6 +32,8 @@ export function HomeView({ summary, latest }: { summary: Summary; latest: Projec
         </div>
         <span className="mt-1"><UsageChip summary={summary} /></span>
       </header>
+
+      <UsageBanner summary={summary} />
 
       {/* The one thing people come here to do */}
       <section className="rise glass mt-6 overflow-hidden p-5 [animation-delay:60ms]" aria-labelledby="bring">

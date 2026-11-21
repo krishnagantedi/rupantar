@@ -15,10 +15,12 @@ export function UsageChip({ summary }: { summary: Summary }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex items-center gap-1.5 rounded-full border border-edge bg-surface px-3 py-1.5 font-mono text-[12px] text-ink transition-colors active:bg-raised"
+        className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[12px] transition-colors active:bg-raised ${
+          left === 0 ? "border-danger/40 bg-coral-tint text-danger" : left === 1 ? "border-amber/40 bg-surface text-amber" : "border-edge bg-surface text-ink"
+        }`}
         aria-label={`${left} videos left this month. Details`}
       >
-        <span className="text-teal"><IconSpark size={13} /></span>
+        <span className={left === 0 ? "text-danger" : left === 1 ? "text-amber" : "text-teal"}><IconSpark size={13} /></span>
         {left} left
       </button>
       {open && <UsageSheet summary={summary} onClose={() => setOpen(false)} />}
@@ -91,5 +93,39 @@ export function UsageSheet({ summary, onClose }: { summary: Summary; onClose: ()
         <Link href="/plan/" className="btn btn-teal mt-5 w-full">{summary.plan === "pro" ? "Manage plan" : "Get more videos"}</Link>
       </div>
     </div>
+  );
+}
+
+/** A banner when the month's videos or minutes are nearly or fully used */
+export function UsageBanner({ summary }: { summary: Summary }) {
+  const videosLeft = Math.max(0, summary.videosLimit + summary.rolledOver - summary.videosUsed);
+  const minutesLeft = Math.max(0, summary.minutesLimit - summary.minutesUsed);
+  const out = videosLeft === 0 || minutesLeft === 0;
+  const low = !out && (videosLeft === 1 || minutesLeft < 15);
+  if (!out && !low) return null;
+  const when = summary.renewsOn ? `on ${summary.renewsOn}` : "at the start of next month";
+  return (
+    <section
+      role="status"
+      className={`mt-4 rounded-[20px] border p-4 ${out ? "border-danger/30 bg-coral-tint" : "border-amber/30 bg-amber/10"}`}
+    >
+      <p className={`text-[14px] font-semibold ${out ? "text-danger" : "text-amber"}`}>
+        {out
+          ? videosLeft === 0
+            ? "You've used this month's videos"
+            : "You've used this month's minutes"
+          : videosLeft === 1
+            ? "1 video left this month"
+            : `${minutesLeft} minutes left this month`}
+      </p>
+      <p className="mt-1 text-[12.5px] leading-snug text-ink-soft">
+        {out
+          ? `New uploads open again ${when}. Everything you've already made still works: rewrite, clips and AI videos.`
+          : `Your allowance refills ${when}. Unused videos roll over for a month.`}
+      </p>
+      <Link href="/plan/" className={`btn btn-sm mt-3 ${out ? "btn-teal" : "btn-ghost"}`}>
+        {out ? "Get more videos" : "See plans"}
+      </Link>
+    </section>
   );
 }

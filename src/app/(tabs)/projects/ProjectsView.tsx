@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { IconPlus, IconSearch } from "@/components/icons";
 import { Thumb } from "@/components/ui";
-import { UsageChip } from "@/components/UsageSheet";
+import { UsageBanner, UsageChip } from "@/components/UsageSheet";
 import type { Summary } from "@/lib/data";
 import type { Project, ProjectStatus } from "@/lib/mock";
 
@@ -74,6 +74,8 @@ export function ProjectsView({ projects, summary }: { projects: Project[]; summa
         </button>
         <UsageChip summary={summary} />
       </header>
+
+      <UsageBanner summary={summary} />
 
       {searching && (
         <input

@@ -37,6 +37,16 @@ export const maxDuration = 180;
 const VOICES_PER_WRITE = 30;
 
 /** Reads one Short's script aloud for an AI video. The phone puts it over the clip with captions. */
+/** What's left before making an AI video: shown on the Make AI video screen */
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const supabase = await createClient();
+  const { data: gen } = await supabase.from("generations").select("output").eq("project_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (!gen) return NextResponse.json({ error: "Video not found." }, { status: 404 });
+  const used = (gen.output as { voices?: number } | null)?.voices ?? 0;
+  return NextResponse.json({ aiLeft: Math.max(0, VOICES_PER_WRITE - used), aiLimit: VOICES_PER_WRITE, expressive: await geminiAllowed() });
+}
+
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
@@ -77,7 +87,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const short = output?.shorts[body.index];
   if (!gen || !output || !short) return NextResponse.json({ error: "Short not found." }, { status: 404 });
   if ((output.voices ?? 0) >= VOICES_PER_WRITE) {
-    return NextResponse.json({ error: "That's the most AI voices for this week. Tap Write again for a fresh set." }, { status: 429 });
+    return NextResponse.json({ error: "You've made all 30 AI videos for this week's Shorts. Write a new week to make more." }, { status: 429 });
   }
 
   const language = project.content_language as LangId;
@@ -142,6 +152,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
   } catch (e) {
     console.error("ai video failed", e);
+    // Out of voice capacity for today (credits or rate limits): say so, and when it comes back
+    if (/402|429|quota|credits/i.test(e instanceof Error ? e.message : String(e))) {
+      return NextResponse.json({ error: "AI voices have reached today's limit. They're back after 5:30 AM. Your other Shorts and clips still work.", limitReached: true }, { status: 503 });
+    }
     return NextResponse.json({ error: "The AI voice didn't work. Try again." }, { status: 502 });
   }
 }
