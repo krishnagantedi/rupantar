@@ -3,6 +3,7 @@
 // - scripts drew on 1-2 lines (20 s): now 3-6 consecutive lines and 60-110 spoken words
 // - identical CTAs: now varied, tied to the script
 // - thread had "Hook:" / "Point 1:" labels: now plain posts
+import { SHORT_LENGTHS, type ShortLength } from "@/lib/make";
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { voiceRules } from "./week.v1";
 
@@ -41,7 +42,9 @@ function finalRule(language: LangId, style: WritingStyle) {
   return `\n\nLANGUAGE (most important): ${voiceRules(language, style)}${englishRule(language, style)} This applies to every hook, body, cta, caption and post. Numbers, amounts and names must be exactly as they appear in the transcript.`;
 }
 
-export function shortsPrompt(language: LangId, style: WritingStyle, numberedTranscript: string, count = 10) {
+export function shortsPrompt(language: LangId, style: WritingStyle, numberedTranscript: string, count = 10, length: ShortLength = "standard") {
+  const L = SHORT_LENGTHS[length];
+  const lines = length === "deep" ? [5, 7, "4 to 6", 3, 5] : length === "quick" ? [2, 3, "2 to 3", 1, 2] : [3, 6, "3 to 5", 2, 4];
   return {
     system: `${SHARED}\n${voiceRules(language, style)}`,
     user: `Transcript of the creator's long video. Each line starts with its line number and timestamp; each line is about 10 to 15 seconds of speech.
@@ -50,21 +53,21 @@ export function shortsPrompt(language: LangId, style: WritingStyle, numberedTran
 ${numberedTranscript}
 </transcript>
 
-Write ${count} Shorts/Reels scripts, 30 to 60 seconds each when spoken.
+Write ${count} Shorts/Reels scripts, ${L.spoken} each when spoken.
 
-How to choose: find the ${count} strongest moments: a surprising number, a strong opinion, a useful step, a mistake to avoid, a story. Each script covers ONE idea from ONE continuous stretch of 3 to 6 consecutive lines. Different scripts cover different ideas and different stretches: no two scripts may make the same point or repeat the same key numbers, and their line ranges must not overlap.
+How to choose: find the ${count} strongest moments: a surprising number, a strong opinion, a useful step, a mistake to avoid, a story. Each script covers ONE idea from ONE continuous stretch of ${lines[0]} to ${lines[1]} consecutive lines. Different scripts cover different ideas and different stretches: no two scripts may make the same point or repeat the same key numbers, and their line ranges must not overlap.
 
 ${HOOK_GUIDE}
 
 For each script:
 - "hook": newly written, following the guide above.
-- "body": 4 to 6 short spoken sentences, 70 to 110 words in total, that deliver the idea with its specific numbers or steps from the transcript, ending on a payoff line.
+- "body": ${L.sentences} short spoken sentences, ${L.words} in total, that deliver the idea with its specific numbers or steps from the transcript, ending on a payoff line.
 - "cta": one closing line that asks the viewer to DO something, tied to THIS script: answer a specific question in the comments, save it, share it with a named kind of person, follow for part 2, or watch the full video. Never a wish or a hope ("I hope this helps" is not a CTA). No two scripts may share a CTA.
 - "caption": on-screen text, under 7 words, different from the hook.
-- "from_line" and "to_line": first and last line numbers used: 3 to 5 lines, so to_line is from_line + 2 to from_line + 4.
+- "from_line" and "to_line": first and last line numbers used: ${lines[2]} lines, so to_line is from_line + ${lines[3]} to from_line + ${lines[4]}.
 
 Reply with this JSON shape, replacing every <...> with your writing, and include all ${count} scripts:
-{"shorts":[{"hook":"<new hook>","body":"<4 to 6 spoken sentences>","cta":"<closing line>","caption":"<on-screen text>","from_line":<first line number>,"to_line":<last line number>}]}${finalRule(language, style)}`,
+{"shorts":[{"hook":"<new hook>","body":"<${L.sentences} spoken sentences>","cta":"<closing line>","caption":"<on-screen text>","from_line":<first line number>,"to_line":<last line number>}]}${finalRule(language, style)}`,
   };
 }
 

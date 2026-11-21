@@ -5,6 +5,7 @@ import type { Segment } from "@/lib/data";
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { createAdmin } from "@/lib/supabase/server";
 import { REWRITES_PER_WRITE } from "./limits";
+import { DEFAULT_MAKE, type MakeSettings } from "@/lib/make";
 import { PROMPT_VERSION, postsPrompt, rewritePostPrompt, rewriteShortPrompt, shortsPrompt } from "@/prompts/week.v2";
 import { complete, extractJson, type LlmResult } from "./llm";
 
@@ -28,14 +29,15 @@ const ShortItem = z.object({
 });
 type ShortItem = z.infer<typeof ShortItem>;
 
-// Keeps every valid Short and drops broken ones, as long as at least 6 survive
-const ShortsSchema = z
-  .object({ shorts: z.array(z.unknown()).min(1) })
-  .transform((v, ctx) => {
-    const ok = v.shorts.map((x) => ShortItem.safeParse(x)).filter((r) => r.success).map((r) => r.data as ShortItem);
-    if (ok.length < 6) ctx.addIssue({ code: "custom", message: `only ${ok.length} usable scripts` });
-    return { shorts: ok };
-  });
+// Keeps every valid Short and drops broken ones, as long as enough survive
+const shortsSchema = (min: number) =>
+  z
+    .object({ shorts: z.array(z.unknown()).min(1) })
+    .transform((v, ctx) => {
+      const ok = v.shorts.map((x) => ShortItem.safeParse(x)).filter((r) => r.success).map((r) => r.data as ShortItem);
+      if (ok.length < min) ctx.addIssue({ code: "custom", message: `only ${ok.length} usable scripts` });
+      return { shorts: ok };
+    });
 
 function lineNumber(v: unknown): number | null {
   const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[^0-9]/g, ""));
@@ -230,11 +232,14 @@ async function asOwner<T>(projectId: string, fn: () => Promise<T>) {
   return withPremium(await isPremiumUser(data?.user_id), fn);
 }
 
-export async function generateWeek(projectId: string) {
-  return asOwner(projectId, () => generateWeekNow(projectId));
+export async function generateWeek(projectId: string, make: MakeSettings = DEFAULT_MAKE) {
+  return asOwner(projectId, () => generateWeekNow(projectId, make));
 }
 
-async function generateWeekNow(projectId: string) {
+async function generateWeekNow(projectId: string, make: MakeSettings) {
+  const want = make.count;
+  // Longer Shorts draw on a longer stretch of the video (each transcript line is 10 to 15 seconds)
+  const maxSpan = make.length === "deep" ? 6 : make.length === "quick" ? 2 : 3;
   const { admin, project, segments, language, style } = await loadProject(projectId);
   if (project.status !== "generating") return;
   const usage: Usage[] = [];
@@ -243,7 +248,7 @@ async function generateWeekNow(projectId: string) {
     if (segments.length === 0) throw new Error("The transcript is empty.");
     const transcriptText = plain(segments);
     const [shortsRes, postsRes] = await Promise.all([
-      ask(shortsPrompt(language, style, numbered(segments), 12), ShortsSchema, 15000, usage, (v) => {
+      ask(shortsPrompt(language, style, numbered(segments), want + 2, make.length), shortsSchema(Math.min(6, want - 1)), want > 10 ? 17000 : 15000, usage, (v) => {
         const texts = v.shorts.flatMap((x) => [x.hook, x.body]);
         return [...scriptProblems(language, style, texts), ...numberProblems(transcriptText, [...texts, ...v.shorts.map((x) => x.caption)])];
       }),
@@ -272,10 +277,10 @@ async function generateWeekNow(projectId: string) {
       to ??= from;
       let a = clampLine(Math.min(from, to));
       let b = clampLine(Math.max(from, to));
-      if (b - a > 3) {
-        const [bestA] = bestSpan(segments.slice(a - 1, b), `${s.hook} ${s.body}`, 4);
+      if (b - a > maxSpan) {
+        const [bestA] = bestSpan(segments.slice(a - 1, b), `${s.hook} ${s.body}`, maxSpan + 1);
         a = a + bestA - 1;
-        b = Math.min(a + 3, b);
+        b = Math.min(a + maxSpan, b);
       }
       // A complete thought needs context: widen spans shorter than 3 lines
       while (b - a < 2 && (a > 1 || b < segments.length)) {
@@ -285,7 +290,7 @@ async function generateWeekNow(projectId: string) {
       return [a, b];
     }
 
-    /* Keeps up to 10 scripts, skipping ones that repeat an earlier script's point or clip */
+    /* Keeps up to the chosen number of scripts, skipping ones that repeat an earlier script's point or clip */
     function pickShorts(all: ShortItem[]) {
       const kept: { s: ShortItem; a: number; b: number }[] = [];
       const spare: typeof kept = [];
@@ -297,10 +302,10 @@ async function generateWeekNow(projectId: string) {
         if (repeat) continue;
         (sameClip ? spare : kept).push({ s, a, b });
       }
-      // Overlapping clips are still better than fewer than 10 scripts
-      while (kept.length < 10 && spare.length) kept.push(spare.shift()!);
+      // Overlapping clips are still better than fewer scripts than asked for
+      while (kept.length < want && spare.length) kept.push(spare.shift()!);
       kept.sort((x, y) => x.a - y.a);
-      return kept.slice(0, 10).map(({ s, a, b }) => ({
+      return kept.slice(0, want).map(({ s, a, b }) => ({
         hook: fix(s.hook),
         body: fix(s.body),
         cta: fix(s.cta),

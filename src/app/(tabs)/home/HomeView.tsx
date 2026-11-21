@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { IconChevron, IconGlobe, IconLink, IconPlay, IconSpark, IconUpload } from "@/components/icons";
+import { IconChevron, IconGlobe, IconLink, IconPlay, IconUpload } from "@/components/icons";
 import { StatusPill, Thumb } from "@/components/ui";
+import { UsageChip } from "@/components/UsageSheet";
 import type { Project } from "@/lib/mock";
 import { languageOf, usePrefs } from "@/lib/prefs";
 import type { Summary } from "@/lib/data";
@@ -16,7 +17,6 @@ export function HomeView({ summary, latest }: { summary: Summary; latest: Projec
   const { language, name } = usePrefs();
   const lang = languageOf(language);
   const total = summary.videosLimit + summary.rolledOver;
-  const left = Math.max(0, total - summary.videosUsed);
   const pct = total ? Math.min(1, summary.videosUsed / total) : 0;
   const first = name?.split(" ")[0];
 
@@ -30,10 +30,7 @@ export function HomeView({ summary, latest }: { summary: Summary; latest: Projec
           </p>
           <h1 className="h-large mt-1">What are we making?</h1>
         </div>
-        <Link href="/plan/" className="mt-1 flex items-center gap-1.5 rounded-full border border-edge bg-surface px-3 py-1.5 font-mono text-[12px] text-ink" aria-label={`${left} videos left this month. Plans`}>
-          <span className="text-teal"><IconSpark size={13} /></span>
-          {left} left
-        </Link>
+        <span className="mt-1"><UsageChip summary={summary} /></span>
       </header>
 
       {/* The one thing people come here to do */}

@@ -1,5 +1,6 @@
 "use client";
 
+import { makeBody } from "@/lib/make";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -88,7 +89,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
   const [again, setAgain] = useState(false);
   async function writeAgain() {
     setAgain(true);
-    const res = await fetch(`/api/projects/${project.id}/generate/`, { method: "POST" });
+    const res = await fetch(`/api/projects/${project.id}/generate/`, { method: "POST", headers: { "Content-Type": "application/json" }, body: makeBody() });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       notify(body.error ?? "Couldn't start. Try again.");

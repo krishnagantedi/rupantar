@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { IconPlay, IconUpload } from "@/components/icons";
+import { IconPlay, IconScript, IconUpload } from "@/components/icons";
 import { isApp } from "@/lib/native";
 import type { VideoJob } from "@/lib/native/clips";
 
@@ -32,6 +32,7 @@ export default function VideosPage() {
   const [filter, setFilter] = useState<"all" | "clip" | "ai">("all");
   const [note, setNote] = useState<string | null>(null);
   const [posting, setPosting] = useState<VideoJob | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isApp()) return;
@@ -58,7 +59,7 @@ export default function VideosPage() {
   if (!app) {
     return (
       <main>
-        <h1 className="h-screen-title pt-1">Videos</h1>
+        <h1 className="h-large pt-2">Videos</h1>
         <section className="glass mt-4 p-5 text-[13px] text-ink-soft">
           Clips and AI videos are made on your phone in the Rupantar Android app. They&rsquo;ll be listed here, with their progress.
         </section>
@@ -68,15 +69,16 @@ export default function VideosPage() {
 
   const shown = (jobs ?? []).filter((j) => filter === "all" || j.kind === filter);
   const active = (jobs ?? []).filter((j) => j.stage !== "ready" && j.stage !== "failed").length;
+  const open = (jobs ?? []).find((j) => j.id === viewing) ?? null;
 
   return (
     <main>
-      <header className="flex items-end justify-between pt-1">
-        <h1 className="h-screen-title">Videos</h1>
-        {active > 0 && <span className="mb-1 text-[12px] font-semibold text-teal">{active} in progress</span>}
+      <header className="flex items-end justify-between pt-2">
+        <h1 className="h-large">Videos</h1>
+        {active > 0 && <span className="mb-1.5 font-mono text-[12px] text-teal">{active} rendering</span>}
       </header>
 
-      <div className="glass mt-4 flex gap-1 p-1 !rounded-full" role="group" aria-label="Show">
+      <div className="mt-4 grid grid-cols-3 gap-1 rounded-full border border-edge bg-surface p-1" role="group" aria-label="Show">
         {(
           [
             ["all", "All"],
@@ -89,7 +91,7 @@ export default function VideosPage() {
             type="button"
             aria-pressed={filter === id}
             onClick={() => setFilter(id)}
-            className={`flex-1 rounded-full py-2 text-[13px] font-semibold ${filter === id ? "bg-teal text-on-accent" : "text-ink-soft"}`}
+            className={`rounded-full py-2 text-[13px] font-medium transition-colors ${filter === id ? "bg-ink text-bg" : "text-ink-soft"}`}
           >
             {label}
           </button>
@@ -97,101 +99,156 @@ export default function VideosPage() {
       </div>
 
       {note && (
-        <p role="alert" className="mt-3 rounded-[14px] bg-coral-tint px-4 py-2.5 text-[13px] font-semibold text-danger">
+        <p role="alert" className="mt-3 rounded-[14px] bg-coral-tint px-4 py-2.5 text-[13px] font-medium text-danger">
           {note}
         </p>
       )}
 
       {jobs !== null && shown.length === 0 && (
-        <section className="glass mt-4 p-5 text-center">
-          <p className="text-[14px] font-semibold">No videos yet</p>
-          <p className="mt-1 text-[13px] text-ink-soft">Open a video&rsquo;s Shorts and tap Make clip or AI video.</p>
+        <section className="mt-6 rounded-[22px] border border-dashed border-edge-strong p-6 text-center">
+          <p className="text-[15px] font-semibold">No videos yet</p>
+          <p className="mt-1 text-[13px] text-ink-soft">Open a project&rsquo;s Shorts and tap Make clip or AI video.</p>
           <Link href="/projects/" className="btn btn-teal btn-sm mt-4 inline-flex">Go to Projects</Link>
         </section>
       )}
 
-      <ul className="mt-4 space-y-3">
-        {shown.map((j) => {
+      <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-5">
+        {shown.map((j, i) => {
           const working = j.stage === "queued" || j.stage === "framing" || j.stage === "rendering";
           return (
-            <li key={j.id} className="glass flex gap-3 p-3">
-              <button
-                type="button"
-                disabled={j.stage !== "ready"}
-                onClick={() => act(j, "play")}
-                aria-label={`Play ${j.title}`}
-                className="relative h-[124px] w-[70px] shrink-0 overflow-hidden rounded-[14px] bg-ink/90"
-              >
-                {j.thumb && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={j.thumb} alt="" className="h-full w-full object-cover" />
-                )}
-                {j.stage === "ready" && (
-                  <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-raised text-ink"><IconPlay size={16} /></span>
-                  </span>
-                )}
-              </button>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${j.kind === "ai" ? "bg-plum-tint text-plum" : "bg-teal-tint text-teal-deep"}`}>
+            <li key={j.id} className="rise" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
+              <button type="button" onClick={() => setViewing(j.id)} className="group block w-full text-left" aria-label={`Open ${j.title}`}>
+                <div className="relative aspect-[9/16] overflow-hidden rounded-[18px] border border-edge bg-raised transition-transform group-active:scale-[0.97]">
+                  {j.thumb && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={j.thumb} alt="" className={`h-full w-full object-cover ${working ? "opacity-40" : ""}`} />
+                  )}
+                  <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${j.kind === "ai" ? "bg-plum text-on-accent" : "bg-teal text-on-accent"}`}>
                     {j.kind === "ai" ? "AI video" : "Clip"}
                   </span>
-                  <span className="text-[11px] text-ink-faint">{ago(j.createdAt)}</span>
-                </div>
-                <p className="mt-1 line-clamp-2 text-[14px] font-semibold leading-snug">{j.title}</p>
-                {j.projectTitle && <p className="mt-0.5 truncate text-[11.5px] text-ink-faint">{j.projectTitle}</p>}
-
-                {working && (
-                  <div className="mt-2" role="status">
-                    <p className="text-[12px] font-semibold text-teal">
-                      {STAGE[j.stage]}
-                      {j.stage !== "queued" ? `… ${j.percent}%` : ""}
-                    </p>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/10">
-                      <div className="h-full rounded-full bg-teal transition-[width]" style={{ width: `${j.stage === "queued" ? 3 : Math.max(4, j.percent)}%` }} />
-                    </div>
-                  </div>
-                )}
-                {j.stage === "failed" && <p className="mt-2 text-[12px] font-semibold text-danger">{j.error || STAGE.failed}</p>}
-                {j.ytState === "uploading" && (
-                  <p className="mt-2 text-[12px] font-semibold text-teal" role="status">Posting to YouTube… {j.ytPercent ?? 0}%</p>
-                )}
-                {j.ytState === "posted" && (
-                  <p className="mt-2 text-[12px] font-semibold text-teal-deep">Posted to YouTube. New apps post as private until Google approves them; make it public in YouTube Studio.</p>
-                )}
-                {j.ytState === "failed" && <p className="mt-2 text-[12px] font-semibold text-danger">{j.ytError || "Couldn't post to YouTube."}</p>}
-
-                <div className="mt-2 flex flex-wrap gap-2">
+                  {j.ytState === "posted" && (
+                    <span className="absolute right-2 top-2 rounded-full bg-[#ff0033] px-2 py-0.5 text-[10.5px] font-medium text-white">Posted</span>
+                  )}
+                  {working && (
+                    <span className="absolute inset-x-3 bottom-3" role="status">
+                      <span className="block font-mono text-[11px] text-ink">{j.stage === "queued" ? "Queued" : `${j.percent}%`}</span>
+                      <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-ink/15">
+                        <span className="block h-full rounded-full bg-teal transition-[width]" style={{ width: `${j.stage === "queued" ? 3 : Math.max(4, j.percent)}%` }} />
+                      </span>
+                    </span>
+                  )}
                   {j.stage === "ready" && (
-                    <button type="button" className="btn btn-teal btn-sm" onClick={() => act(j, "share")}>
-                      <IconUpload size={15} /> Share
-                    </button>
+                    <span className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-bg/70 text-ink backdrop-blur">
+                      <IconPlay size={15} />
+                    </span>
                   )}
-                  {j.stage === "ready" && j.ytState !== "uploading" && j.ytState !== "posted" && (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPosting(j)}>
-                      Post to YouTube
-                    </button>
-                  )}
-                  {j.ytState === "posted" && j.ytId && (
-                    <a href={`https://youtube.com/shorts/${j.ytId}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
-                      On YouTube
-                    </a>
-                  )}
-                  {j.projectId && (
-                    <Link href={`/project/${j.projectId}/`} className="btn btn-ghost btn-sm">Open Short</Link>
-                  )}
-                  {!working && (
-                    <button type="button" className="btn btn-sm text-ink-faint" onClick={() => act(j, "delete")}>Delete</button>
-                  )}
+                  {j.stage === "failed" && <span className="absolute inset-x-3 bottom-3 text-[11.5px] font-medium text-danger">Didn&rsquo;t finish</span>}
                 </div>
-              </div>
+                <p className="mt-2 line-clamp-2 text-[13.5px] font-semibold leading-snug tracking-[-0.01em]">{j.title}</p>
+                <p className="mt-0.5 truncate text-[12px] text-ink-faint">{working ? STAGE[j.stage] : ago(j.createdAt)}</p>
+              </button>
             </li>
           );
         })}
       </ul>
+
+      {open && (
+        <Viewer
+          job={open}
+          onClose={() => setViewing(null)}
+          onAct={(what) => act(open, what)}
+          onPost={() => setPosting(open)}
+        />
+      )}
       {posting && <PostSheet job={posting} onClose={() => setPosting(null)} />}
     </main>
+  );
+}
+
+/** One video, full screen, with everything you can do with it */
+function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () => void; onAct: (w: "play" | "share" | "delete") => void; onPost: () => void }) {
+  const working = job.stage === "queued" || job.stage === "framing" || job.stage === "rendering";
+  const ready = job.stage === "ready";
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const pill = "flex h-12 min-w-12 items-center justify-center gap-2 rounded-full px-4 text-[13px] font-medium transition-colors active:bg-raised disabled:opacity-40";
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-bg animate-[fade_.2s_ease]" role="dialog" aria-modal="true" aria-label={job.title}>
+      <div className="mx-auto flex w-full max-w-[460px] flex-1 flex-col px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between">
+          <span className={`rounded-full px-2.5 py-1 text-[11.5px] font-medium ${job.kind === "ai" ? "bg-plum-tint text-plum" : "bg-teal-tint text-teal"}`}>
+            {job.kind === "ai" ? "AI video" : "Clip"} · {ago(job.createdAt)}
+          </span>
+          <button type="button" onClick={onClose} aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-full bg-surface text-[20px] leading-none">×</button>
+        </div>
+
+        <button
+          type="button"
+          disabled={!ready}
+          onClick={() => onAct("play")}
+          aria-label={ready ? "Play" : undefined}
+          className="relative mx-auto mt-4 flex min-h-0 w-full flex-1 items-center justify-center"
+        >
+          <span className="relative aspect-[9/16] h-full max-h-full max-w-full overflow-hidden rounded-[22px] border border-edge bg-raised">
+            {job.thumb && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={job.thumb} alt="" className="h-full w-full object-cover" />
+            )}
+            {ready && (
+              <span className="absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-bg/70 text-ink backdrop-blur">
+                <IconPlay size={24} />
+              </span>
+            )}
+            {working && (
+              <span className="absolute inset-x-5 bottom-5 text-left" role="status">
+                <span className="block text-[13px] font-medium">{STAGE[job.stage]}{job.stage !== "queued" ? `… ${job.percent}%` : ""}</span>
+                <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-ink/15">
+                  <span className="block h-full rounded-full bg-teal transition-[width]" style={{ width: `${job.stage === "queued" ? 3 : Math.max(4, job.percent)}%` }} />
+                </span>
+              </span>
+            )}
+          </span>
+        </button>
+
+        <p className="mt-4 line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.02em]">{job.title}</p>
+        {job.projectTitle && <p className="mt-0.5 truncate text-[12.5px] text-ink-faint">From {job.projectTitle}</p>}
+        {job.stage === "failed" && <p className="mt-2 text-[12.5px] font-medium text-danger">{job.error || STAGE.failed}</p>}
+        {job.ytState === "uploading" && <p className="mt-2 text-[12.5px] text-teal" role="status">Posting to YouTube… {job.ytPercent ?? 0}%</p>}
+        {job.ytState === "posted" && <p className="mt-2 text-[12.5px] text-ink-soft">On YouTube as private until Google approves the app. Make it public in YouTube Studio.</p>}
+        {job.ytState === "failed" && <p className="mt-2 text-[12.5px] font-medium text-danger">{job.ytError || "Couldn't post to YouTube."}</p>}
+
+        <div className="mt-4 flex items-center justify-between gap-2">
+          <div className="flex rounded-full border border-edge bg-surface">
+            <button type="button" className={pill} disabled={!ready} onClick={() => onAct("share")} aria-label="Share">
+              <IconUpload size={18} />
+            </button>
+            {job.projectId && (
+              <Link href={`/project/${job.projectId}/`} className={pill} aria-label="Open the Short's script">
+                <IconScript size={18} />
+              </Link>
+            )}
+            {!working && (
+              <button type="button" className={`${pill} text-ink-faint`} onClick={() => { onAct("delete"); onClose(); }} aria-label="Delete">
+                Delete
+              </button>
+            )}
+          </div>
+          {job.ytState === "posted" && job.ytId ? (
+            <a href={`https://youtube.com/shorts/${job.ytId}`} target="_blank" rel="noreferrer" className={`${pill} border border-edge bg-surface`}>
+              Watch on YouTube
+            </a>
+          ) : (
+            <button type="button" disabled={!ready || job.ytState === "uploading"} onClick={onPost} className={`${pill} bg-[#ff0033] text-white`}>
+              <IconPlay size={14} /> Post to YouTube
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

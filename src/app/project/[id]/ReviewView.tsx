@@ -1,5 +1,6 @@
 "use client";
 
+import { makeBody } from "@/lib/make";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IconCheck, IconSpark } from "@/components/icons";
@@ -63,7 +64,7 @@ export function ReviewView({
       setStarting(false);
       return;
     }
-    const res = await fetch(`/api/projects/${project.id}/generate/`, { method: "POST" });
+    const res = await fetch(`/api/projects/${project.id}/generate/`, { method: "POST", headers: { "Content-Type": "application/json" }, body: makeBody() });
     if (!res.ok) {
       const b = await res.json().catch(() => ({}));
       setError(b.error ?? "Couldn't start writing. Try again.");

@@ -141,24 +141,24 @@ const TONES = {
 };
 
 /* Project artwork: a soundwave of the video, drawn instead of using photos */
-export function Thumb({ project, size = "md" }: { project: Project; size?: "md" | "lg" }) {
+export function Thumb({ project, size = "md" }: { project: Project; size?: "md" | "lg" | "fill" }) {
   const t = TONES[project.tone];
   const seed = project.id.length;
-  const bars = Array.from({ length: size === "lg" ? 34 : 16 }, (_, i) => 0.25 + Math.abs(Math.sin((i + seed) * 1.7) * Math.cos(i * 0.6)) * 0.75);
+  const bars = Array.from({ length: size === "lg" ? 34 : size === "fill" ? 18 : 16 }, (_, i) => 0.25 + Math.abs(Math.sin((i + seed) * 1.7) * Math.cos(i * 0.6)) * 0.75);
   return (
     <div
-      className={`relative overflow-hidden ${size === "lg" ? "h-44 rounded-[20px]" : "h-full min-h-[96px] w-[42%] shrink-0 rounded-[18px]"}`}
+      className={`relative overflow-hidden ${size === "lg" ? "h-44 rounded-[20px]" : size === "fill" ? "h-full w-full" : "h-full min-h-[96px] w-[42%] shrink-0 rounded-[18px]"}`}
       style={{ background: t.bg }}
       aria-hidden="true"
     >
       <div className="absolute inset-x-4 top-1/2 flex -translate-y-1/2 items-center justify-between gap-[3px]">
         {bars.map((b, i) => (
-          <span key={i} className="w-[3px] rounded-full" style={{ height: `${Math.round(b * (size === "lg" ? 70 : 44))}px`, background: t.fg, opacity: Math.round((0.35 + b * 0.5) * 100) / 100 }} />
+          <span key={i} className="w-[3px] rounded-full" style={{ height: `${Math.round(b * (size === "lg" ? 70 : size === "fill" ? 40 : 44))}px`, background: t.fg, opacity: Math.round((0.35 + b * 0.5) * 100) / 100 }} />
         ))}
       </div>
-      <span className="absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-raised" style={{ color: t.fg }}>
+      {size !== "fill" && <span className="absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-raised" style={{ color: t.fg }}>
         {project.source === "youtube" ? <IconLink size={15} /> : <IconUpload size={15} />}
-      </span>
+      </span>}
     </div>
   );
 }

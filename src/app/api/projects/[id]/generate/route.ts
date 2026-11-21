@@ -1,4 +1,5 @@
 import { after, NextResponse } from "next/server";
+import { cleanMake } from "@/lib/make";
 import { generateWeek } from "@/lib/server/generation";
 import { writesLeft } from "@/lib/server/limits";
 import { createAdmin, createClient } from "@/lib/supabase/server";
@@ -6,7 +7,7 @@ import { createAdmin, createClient } from "@/lib/supabase/server";
 // Writing runs after the response is sent, so the phone isn't kept waiting.
 export const maxDuration = 300;
 
-export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
   const { data: project } = await supabase.from("projects").select("id, status, user_id").eq("id", id).maybeSingle();
@@ -29,6 +30,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     .select("id");
   if (!claimed?.length) return NextResponse.json({ ok: true });
 
-  after(() => generateWeek(id));
+  const make = cleanMake(await request.json().catch(() => null));
+  after(() => generateWeek(id, make));
   return NextResponse.json({ ok: true });
 }
