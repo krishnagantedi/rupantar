@@ -24,7 +24,7 @@ Hook: ${script.hook}
 Body: ${script.body}
 Closing line: ${script.cta}
 
-1. LINES: rewrite it as 6 to 10 SPOKEN lines a great creator would say. Keep every fact and number; add nothing new. 5-16 words each, natural rhythm, commas where a speaker breathes. First line is the hook, last line is the closing line.
+1. LINES: rewrite it as 6 to 12 SPOKEN lines a great creator would say. Cover the WHOLE script, every point from start to end, keeping every fact and number; add nothing new. Together the lines should be about as long as the script. 5-16 words each, natural rhythm, commas where a speaker breathes. First line is the hook, last line is the closing line.
    "pace": 0.9 weighty, 1.0 normal, 1.1 quick. "pause": ms of silence after (150, 300, or 550 before a reveal).
 
 2. WORLD: one English sentence (max 25 words) fixing the look shared by every picture: the setting, materials and props of THIS topic (e.g. "a night-time airport and a single steel suitcase, rendered as clean miniature 3D models"; "a modern Indian kitchen counter with brass utensils and spice tins").

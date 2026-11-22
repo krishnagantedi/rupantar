@@ -12,6 +12,8 @@ export type Plan = {
   videos: Record<Currency, number>; // generations per month (free: lifetime)
   minutes: Record<Currency, number>;
   model: "standard" | "premium";
+  aiCredits: number; // AI video credits a month: motion graphics 1, explainer 3, b-roll 1, dub 1
+  captionMinutes: number; // minutes of exact caption timing (speech-to-text) a month
   features: string[];
 };
 
@@ -24,6 +26,8 @@ export const PLANS: Plan[] = [
     videos: { INR: 1, USD: 1 },
     minutes: { INR: 15, USD: 15 },
     model: "standard",
+    aiCredits: 3,
+    captionMinutes: 20,
     features: ["One video up to 15 minutes", "Everything in a week's set", "No card needed"],
   },
   {
@@ -34,6 +38,8 @@ export const PLANS: Plan[] = [
     videos: { INR: 10, USD: 20 },
     minutes: { INR: 150, USD: 300 },
     model: "standard",
+    aiCredits: 15,
+    captionMinutes: 200,
     features: ["Telugu, Hindi, Tamil or English", "Export .txt, .docx and .srt", "Unused videos roll over a month"],
   },
   {
@@ -44,6 +50,8 @@ export const PLANS: Plan[] = [
     videos: { INR: 30, USD: 60 },
     minutes: { INR: 450, USD: 900 },
     model: "premium",
+    aiCredits: 40,
+    captionMinutes: 600,
     features: ["Sharper hooks from our strongest model", "Priority processing", "Unused videos roll over a month"],
   },
 ];

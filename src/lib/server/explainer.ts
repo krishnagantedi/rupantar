@@ -111,17 +111,22 @@ const DELIVERY = ["excited and intriguing, grabs attention", "clear, curious and
 export async function directExplainer(language: LangId, style: WritingStyle, short: { hook: string; body: string; cta: string }, maxScenes: number): Promise<ExplainerPlan> {
   const deadline = Date.now() + 75_000;
   let lastError: unknown = null;
+  let feedback = "";
   for (let attempt = 1; attempt <= 3 && Date.now() < deadline; attempt++) {
     try {
       const res = await complete({
         system: "You are a director of premium 3D explainer Shorts for Indian creators. Reply with one JSON object only.",
-        user: explainerPrompt(language, style, short, maxScenes),
+        user: explainerPrompt(language, style, short, maxScenes) + feedback,
         maxTokens: 7000,
+        task: "plan",
       });
       const plan = PlanSchema.parse(parseLoose(res.text));
       const said = plan.lines.reduce((n, l) => n + l.say.length, 0);
       const script = short.hook.length + short.body.length + short.cta.length;
-      if (said < script * 0.5) throw new Error(`plan covers only ${said}/${script} characters`);
+      if (said < script * 0.5) {
+        feedback = `\n\nIMPORTANT: your previous answer left most of the script out (its lines held ${said} of the script's ${script} characters). The lines must carry EVERY point of the hook, body and closing line.`;
+        throw new Error(`plan covers only ${said}/${script} characters`);
+      }
       const scenes = plan.scenes.slice(0, maxScenes).map((s) => ({ visual: s.visual.slice(0, 260), labels: s.labels.map((l) => l.trim().slice(0, 24)).filter(Boolean).slice(0, 3) }));
       let last = 0;
       const lines = plan.lines.map((l, i) => {

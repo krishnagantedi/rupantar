@@ -18,7 +18,6 @@ export const ILLUSTRATION_STYLES = [
   "risograph print style illustration, grainy texture, two-tone overlaps",
 ] as const;
 
-const COST_USD = 0.045; // per 0.5K image (estimate used for the daily cap)
 
 function prompt(topic: string, visual: string, palette: Palette, style: string) {
   return [
@@ -98,7 +97,7 @@ async function draw(text: string, aspect = "1:1", ref?: Ref): Promise<{ data: Bu
         console.warn(`illustration ${model}: no image`);
         continue;
       }
-      await addSpend(model.includes("pro") ? 0.134 : COST_USD);
+      await addSpend(model.includes("pro") ? 0.134 : model.includes("lite") ? 0.0336 : 0.0672, "pictures");
       console.log("illustration", model, aspect, text.slice(0, 60));
       return { data: Buffer.from(img.data, "base64"), mime: img.mimeType || "image/png" };
     } catch (e) {

@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdmin } from "@/lib/supabase/server";
+import { charge } from "@/lib/server/meter";
 
 /*
   Daily budget for paid AI (Gemini). Once today's spend (India time) passes the cap,
@@ -35,8 +36,9 @@ export async function geminiAllowed(kind: "text" | "media" = "media") {
 }
 
 /** Records Gemini spend; never throws */
-export async function addSpend(usd: number) {
+export async function addSpend(usd: number, part = "gemini") {
   if (!(usd > 0)) return;
+  charge(usd, part);
   try {
     const { data, error } = await createAdmin().rpc("add_ai_spend", { p_provider: "gemini", p_usd: usd });
     if (error) throw new Error(error.message);

@@ -27,7 +27,7 @@ Return JSON only: {"boxes":[{"label":"<the name exactly as given>","box_2d":[ymi
       console.warn("locate", res.status, (await res.text()).slice(0, 200));
       return none;
     }
-    await addSpend(0.0005);
+    await addSpend(0.0005, "labels");
     const body = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     const text = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
     const parsed = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { boxes?: { label?: string; box_2d?: number[] }[] };

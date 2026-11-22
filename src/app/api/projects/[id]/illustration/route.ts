@@ -5,6 +5,8 @@ import { createAdmin, createClient } from "@/lib/supabase/server";
 import { PALETTES } from "@/lib/styles";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
 
+import { startMeter } from "@/lib/server/meter";
+import { record } from "@/lib/server/usage";
 export const maxDuration = 60;
 
 // Illustrations per written week (about ₹4 each; three per AI video)
@@ -18,7 +20,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: project } = await supabase.from("projects").select("id, status").eq("id", id).maybeSingle();
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => null)) as { visual?: string; topic?: string; palette?: string; style?: number } | null;
+  const body = (await request.json().catch(() => null)) as { visual?: string; topic?: string; palette?: string; style?: number; video?: string } | null;
   const visual = body?.visual?.trim().slice(0, 200);
   const palette = PALETTES.find((p) => p.name === body?.palette);
   if (!visual || !palette) return NextResponse.json({ error: "Bad request" }, { status: 400 });
@@ -32,8 +34,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const { data: who } = await supabase.auth.getClaims();
   const premium = await isPremiumUser(who?.claims?.sub as string | undefined);
+  const meter = startMeter();
   const img = await withPremium(premium, () => illustrate((body?.topic ?? "").slice(0, 120), visual, palette, style));
   if (!img) return NextResponse.json({ error: "Couldn't draw it." }, { status: 502 });
+  await record({ userId: who?.claims?.sub as string, projectId: id, video: body?.video?.slice(0, 40) || null, kind: "picture", usd: meter.usd, detail: { parts: meter.parts } });
   output.illustrations = (output.illustrations ?? 0) + 1;
   await admin.from("generations").update({ output }).eq("id", gen.id);
   return new Response(new Uint8Array(img.data), { headers: { "Content-Type": img.mime, "Cache-Control": "no-store" } });

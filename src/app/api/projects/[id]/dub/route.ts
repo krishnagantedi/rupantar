@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { startMeter } from "@/lib/server/meter";
+import { allowance, creditsMessage, CREDITS, record } from "@/lib/server/usage";
 import { z } from "zod";
 import type { WeekOutput } from "@/lib/server/generation";
 import { complete, extractJson } from "@/lib/server/llm";
@@ -34,6 +36,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: gen } = await admin.from("generations").select("id, output").eq("project_id", id).order("created_at", { ascending: false }).limit(1).single();
   const output = gen?.output as (WeekOutput & { voices?: number }) | undefined;
   if (!gen || !output?.shorts[body.index]) return NextResponse.json({ error: "Short not found." }, { status: 404 });
+  const { data: me } = await supabase.auth.getClaims();
+  const userId = me?.claims?.sub as string;
+  const allowed = await allowance(userId, me?.claims?.email as string | undefined);
+  if (allowed.creditsLeft < CREDITS.dub) return NextResponse.json({ error: creditsMessage(allowed, CREDITS.dub), limitReached: true, needsPlan: true }, { status: 402 });
+  const meter = startMeter();
   if ((output.voices ?? 0) >= VOICES_PER_WRITE) {
     return NextResponse.json({ error: "You've used all 30 AI voices for this week's Shorts. Write a new week to dub more.", limitReached: true }, { status: 429 });
   }
@@ -59,6 +66,7 @@ ${text}
 
 {"lines":["<line>", "..."]}`,
       maxTokens: 1400,
+      task: "plan",
     });
     const lines = Lines.parse(extractJson(res.text)).lines;
 
@@ -108,6 +116,7 @@ ${text}
     if (/402|429|quota|credits/i.test(e instanceof Error ? e.message : String(e))) {
       return NextResponse.json({ error: "AI voices have reached today's limit. They're back after 5:30 AM.", limitReached: true }, { status: 503 });
     }
+    await record({ userId, projectId: id, kind: "dub", credits: CREDITS.dub, usd: meter.usd, detail: { short: body.index, parts: meter.parts } });
     return NextResponse.json({ error: "The dub didn't work. Try again." }, { status: 502 });
   }
 }

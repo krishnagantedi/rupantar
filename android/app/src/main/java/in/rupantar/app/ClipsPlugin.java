@@ -974,6 +974,7 @@ public class ClipsPlugin extends Plugin {
                                 q.put("topic", topic);
                                 if (palette != null) q.put("palette", palette);
                                 q.put("style", illusStyle);
+                                q.put("video", r.optString("videoId"));
                                 byte[] img = post(api + "/illustration/", q.toString(), 70_000);
                                 synchronized (scene) { scene.put("image", Base64.encodeToString(img, Base64.NO_WRAP)); }
                             } catch (Exception e) {
@@ -1029,6 +1030,7 @@ public class ClipsPlugin extends Plugin {
                 q.put("world", r.optString("world"));
                 q.put("topic", r.optString("topic"));
                 q.put("mood", mood);
+                q.put("video", r.optString("videoId"));
                 if (ref[0] != null) q.put("ref", new JSONObject().put("data", ref[0]).put("mime", "image/jpeg"));
                 JSONObject res = new JSONObject(new String(post(api + "/scene/", q.toString(), 100_000), java.nio.charset.StandardCharsets.UTF_8));
                 out[i] = ExplainerRenderer.scene(res);

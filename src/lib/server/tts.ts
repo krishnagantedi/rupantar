@@ -1,6 +1,7 @@
 import "server-only";
 import type { LangId } from "@/lib/prefs";
 import { addSpend } from "@/lib/server/spend";
+import { charge } from "@/lib/server/meter";
 
 const LANG: Record<LangId, string> = { te: "te-IN", hi: "hi-IN", ta: "ta-IN", en: "en-IN" };
 // Bulbul v3 voices offered in the app
@@ -146,6 +147,7 @@ async function lineWav(text: string, language: LangId, pace: number, voice: Spea
     const res = await fetch("https://api.sarvam.ai/voices/clone", { method: "POST", headers: KEY(), body: form, signal: AbortSignal.timeout(30_000) });
     const body = await res.text();
     if (!res.ok) throw new VoiceError(res.status, body.slice(0, 300));
+    charge((text.length / 10000) * 30 / 88, "voice");
     const j = JSON.parse(body) as { audio_b64?: string; audio?: string };
     return Buffer.from(j.audio_b64 ?? j.audio ?? "", "base64");
   }
@@ -165,6 +167,7 @@ async function lineWav(text: string, language: LangId, pace: number, voice: Spea
   });
   const body = await res.text();
   if (!res.ok) throw new VoiceError(res.status, body.slice(0, 300));
+  charge((text.length / 10000) * 30 / 88, "voice"); // Bulbul v3: ₹30 per 10,000 characters
   return Buffer.from(((JSON.parse(body) as { audios?: string[] }).audios ?? [])[0] ?? "", "base64");
 }
 
@@ -199,7 +202,7 @@ async function geminiWav(text: string, voiceName: string, pace: number, style: s
   if (!part?.data) throw new VoiceError(502, "gemini: no audio");
   const bytes = Buffer.from(part.data, "base64");
   // $9 per million audio tokens at 25 tokens a second (24 kHz 16-bit = 48,000 bytes a second), plus a little for text
-  await addSpend(((bytes.length / 48000) * 25 * 9 + text.length * 0.5) / 1e6);
+  await addSpend(((bytes.length / 48000) * 25 * 9 + text.length * 0.5) / 1e6, "voice");
   if (bytes.toString("ascii", 0, 4) === "RIFF") return bytes;
   // Raw PCM (audio/L16;rate=24000): wrap it so it reads like the others
   const rate = Number((part.mimeType ?? "").match(/rate=(\d+)/)?.[1] ?? RATE);

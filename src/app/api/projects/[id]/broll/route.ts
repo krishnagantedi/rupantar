@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { startMeter } from "@/lib/server/meter";
+import { allowance, creditsMessage, CREDITS, record } from "@/lib/server/usage";
 import { z } from "zod";
 import type { WeekOutput } from "@/lib/server/generation";
 import { illustrate, ILLUSTRATION_STYLES } from "@/lib/server/images";
@@ -36,6 +38,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const short = output?.shorts[body.index];
   if (!gen || !output || !short) return NextResponse.json({ error: "Short not found." }, { status: 404 });
   if ((output.illustrations ?? 0) + 2 > PER_WRITE) return NextResponse.json({ error: "You've used this week's AI pictures. The clip was made without them.", limitReached: true }, { status: 429 });
+  const { data: me } = await supabase.auth.getClaims();
+  const userId = me?.claims?.sub as string;
+  const allowed = await allowance(userId, me?.claims?.email as string | undefined);
+  if (allowed.creditsLeft < CREDITS.broll) return NextResponse.json({ error: creditsMessage(allowed, CREDITS.broll), limitReached: true, needsPlan: true }, { status: 402 });
+  const meter = startMeter();
   if (!(await geminiAllowed())) {
     return NextResponse.json({ error: "AI pictures have reached today's limit. They're back after 5:30 AM.", limitReached: true }, { status: 503 });
   }
@@ -54,6 +61,7 @@ Pick the 2 moments where a picture on screen would best show what the speaker is
 For each, describe one picture in English: a single clear scene in one sentence, no text or numbers in the picture, no logos or brand names, no real or famous people.
 {"pictures":[{"at":<group number>,"visual":"<one sentence>"}]}`,
       maxTokens: 400,
+      task: "plan",
     });
     const picks = Picks.parse(extractJson(res.text))
       .pictures.filter((p) => p.at >= 2 && p.at < captions.length)
@@ -77,6 +85,7 @@ For each, describe one picture in English: a single clear scene in one sentence,
     output.illustrations = (output.illustrations ?? 0) + pictures.length;
     await admin.from("generations").update({ output }).eq("id", gen.id);
     console.log("broll", id, body.index, `${pictures.length} pictures`);
+    await record({ userId, projectId: id, kind: "broll", credits: CREDITS.broll, usd: meter.usd, detail: { short: body.index, parts: meter.parts } });
     return NextResponse.json({ pictures });
   } catch (e) {
     console.error("broll failed", e);

@@ -32,6 +32,8 @@ import { createAdmin, createClient } from "@/lib/supabase/server";
 import { directExplainer, layOutTimes, timeWords, type ExplainerPlan } from "@/lib/server/explainer";
 import { scribeReady, scribeWords } from "@/lib/server/scribe";
 import { MOODS } from "@/lib/explainerLook";
+import { startMeter } from "@/lib/server/meter";
+import { allowance, creditsMessage, CREDITS, record } from "@/lib/server/usage";
 import type { LangId, WritingStyle } from "@/lib/prefs";
 
 export const maxDuration = 180;
@@ -47,7 +49,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { data: gen } = await supabase.from("generations").select("output").eq("project_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (!gen) return NextResponse.json({ error: "Video not found." }, { status: 404 });
   const used = (gen.output as { voices?: number } | null)?.voices ?? 0;
-  return NextResponse.json({ aiLeft: Math.max(0, VOICES_PER_WRITE - used), aiLimit: VOICES_PER_WRITE, expressive: await geminiAllowed() });
+  const { data: who } = await supabase.auth.getClaims();
+  const a = await allowance(who?.claims?.sub as string, who?.claims?.email as string | undefined);
+  return NextResponse.json({
+    aiLeft: Math.max(0, Math.min(VOICES_PER_WRITE - used, a.creditsLeft)),
+    aiLimit: a.unlimited ? VOICES_PER_WRITE : a.creditsLimit,
+    credits: { left: a.creditsLeft, limit: a.creditsLimit, explainer: CREDITS.explainer, unlimited: a.unlimited },
+    expressive: await geminiAllowed(),
+  });
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -92,6 +101,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if ((output.voices ?? 0) >= VOICES_PER_WRITE) {
     return NextResponse.json({ error: "You've made all 30 AI videos for this week's Shorts. Write a new week to make more." }, { status: 429 });
   }
+
+  const { data: me } = await supabase.auth.getClaims();
+  const userId = me?.claims?.sub as string;
+  const allowed = await allowance(userId, me?.claims?.email as string | undefined);
+  const need = body.look === "explainer" ? CREDITS.explainer : CREDITS.ai_video;
+  if (allowed.creditsLeft < need) return NextResponse.json({ error: creditsMessage(allowed, need), needsPlan: true }, { status: 402 });
+  const meter = startMeter();
+  const videoId = `${id.slice(0, 8)}-${body.index}-${Date.now().toString(36)}`;
 
   const language = project.content_language as LangId;
   const { data: prefs } = await supabase.from("profiles").select("writing_style").single();
@@ -145,7 +162,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       output.voices = (output.voices ?? 0) + 1;
       await admin.from("generations").update({ output }).eq("id", gen.id);
       console.log("explainer video", id, body.index, `${story.scenes.length} scenes`, `${shots.length} shots`, heard ? "scribe" : "estimated");
+      await record({ userId, projectId: id, video: videoId, kind: "explainer", credits: CREDITS.explainer, seconds: 0, usd: meter.usd, detail: { short: body.index, voice, scenes: story.scenes.length, parts: meter.parts } });
       return NextResponse.json({
+        videoId,
         mode: "explainer",
         audio: performed.wav,
         format: "wav",
@@ -181,8 +200,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     output.voices = (output.voices ?? 0) + 1;
     await admin.from("generations").update({ output }).eq("id", gen.id);
     const chars = plan.lines.reduce((n, l) => n + l.say.length, 0);
-    console.log("ai video", id, body.index, voice, "gemini" in speaker ? "gemini-voice" : "sarvam-voice", plan.source, `${plan.lines.length} lines`, `₹${((chars / 10000) * 30).toFixed(2)}`);
+    console.log("ai video", id, body.index, voice, "gemini" in speaker ? "gemini-voice" : "sarvam-voice", plan.source, `${plan.lines.length} lines`, `${chars} chars`);
+    await record({ userId, projectId: id, video: videoId, kind: "ai_video", credits: CREDITS.ai_video, usd: meter.usd, detail: { short: body.index, voice, pictures: illustrations.length, parts: meter.parts } });
     return NextResponse.json({
+      videoId,
       audio: performed.wav,
       format: "wav",
       theme: plan.theme,
@@ -198,6 +219,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
   } catch (e) {
     console.error("ai video failed", e);
+    // What it spent before failing still counts as our cost, not against the creator
+    if (meter.usd > 0) await record({ userId, projectId: id, video: videoId, kind: "failed", usd: meter.usd, detail: { short: body.index, parts: meter.parts } });
     // Out of voice capacity for today (credits or rate limits): say so, and when it comes back
     if (/402|429|quota|credits/i.test(e instanceof Error ? e.message : String(e))) {
       return NextResponse.json({ error: "AI voices have reached today's limit. They're back after 5:30 AM. Your other Shorts and clips still work.", limitReached: true }, { status: 503 });
@@ -288,6 +311,7 @@ async function direct(language: LangId, style: WritingStyle, short: { hook: stri
         system: "You are a motion-graphics script editor for Indian creators. Reply with one JSON object only.",
         user: directorPrompt(language, style, short),
         maxTokens: 6000,
+        task: "plan",
       });
       const raw = parseLoose(res.text);
       const plan = PlanSchema.parse(Array.isArray(raw) ? { lines: raw } : raw);

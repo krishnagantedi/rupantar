@@ -1,6 +1,7 @@
 import "server-only";
 import { addSpend, geminiAllowed } from "@/lib/server/spend";
 import { premiumNow } from "@/lib/server/premium";
+import { charge } from "@/lib/server/meter";
 
 /*
   One interface for the writing model, so the provider can be swapped with an env var:
@@ -12,7 +13,8 @@ import { premiumNow } from "@/lib/server/premium";
 */
 
 export type LlmResult = { text: string; model: string; tokensIn: number; tokensOut: number; costUsd: number };
-type Message = { system: string; user: string; maxTokens: number };
+/** "plan": turning a script into scenes and shots (a faster, cheaper model does this well) */
+type Message = { system: string; user: string; maxTokens: number; task?: "write" | "plan" };
 
 const INR_PER_USD = 88;
 
@@ -51,11 +53,13 @@ async function sarvam({ system, user, maxTokens }: Message): Promise<LlmResult> 
   // Sarvam 105B rate card: Rs 29.28 in / Rs 73.2 out per million tokens
   const costInr = (tokensIn * 29.28 + tokensOut * 73.2) / 1e6;
   const msg = data.choices[0]?.message;
+  charge(costInr / INR_PER_USD, "writing");
   return { text: msg?.content?.trim() ? msg.content : msg?.reasoning_content ?? "", model, tokensIn, tokensOut, costUsd: costInr / INR_PER_USD };
 }
 
-async function claude({ system, user, maxTokens }: Message): Promise<LlmResult> {
-  const model = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
+async function claude({ system, user, maxTokens, task }: Message): Promise<LlmResult> {
+  // Writing the week uses CLAUDE_MODEL; planning video scenes uses CLAUDE_PLAN_MODEL (Sonnet by default)
+  const model = task === "plan" ? process.env.CLAUDE_PLAN_MODEL || "claude-sonnet-5-5" : process.env.CLAUDE_MODEL || "claude-haiku-5-5";
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
@@ -71,6 +75,7 @@ async function claude({ system, user, maxTokens }: Message): Promise<LlmResult> 
   const rates: Record<string, [number, number]> = { "claude-haiku-5-5": [0.1, 0.5], "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20] };
   const [rin, rout] = rates[model] ?? [2, 10];
   console.log("llm", model, tokensIn, "in", tokensOut, "out", `$${((tokensIn * rin + tokensOut * rout) / 1e6).toFixed(4)}`);
+  charge((tokensIn * rin + tokensOut * rout) / 1e6, "writing");
   return { text: data.content.filter((c) => c.type === "text").map((c) => c.text).join(""), model, tokensIn, tokensOut, costUsd: (tokensIn * rin + tokensOut * rout) / 1e6 };
 }
 
@@ -138,7 +143,7 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
   const pro = model.includes("pro");
   // Flash introductory $0.75/$3.75; Pro $2/$12 per million tokens
   const costUsd = pro ? (tokensIn * 2 + tokensOut * 12) / 1e6 : (tokensIn * 0.75 + tokensOut * 3.75) / 1e6;
-  await addSpend(costUsd);
+  await addSpend(costUsd, "writing");
   console.log("llm", model, tokensIn, "in", tokensOut, "out", `$${costUsd.toFixed(4)}`);
   return { text, model, tokensIn, tokensOut, costUsd };
 }

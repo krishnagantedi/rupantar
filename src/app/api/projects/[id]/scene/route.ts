@@ -5,6 +5,8 @@ import { locate } from "@/lib/server/locate";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 import { MOODS } from "@/lib/explainerLook";
+import { startMeter } from "@/lib/server/meter";
+import { record } from "@/lib/server/usage";
 
 export const maxDuration = 90;
 
@@ -22,7 +24,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: project } = await supabase.from("projects").select("id, status").eq("id", id).maybeSingle();
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => null)) as { visual?: string; labels?: string[]; world?: string; topic?: string; mood?: string; ref?: { data?: string; mime?: string } } | null;
+  const body = (await request.json().catch(() => null)) as { visual?: string; labels?: string[]; world?: string; topic?: string; mood?: string; video?: string; ref?: { data?: string; mime?: string } } | null;
   const visual = body?.visual?.trim().slice(0, 300);
   if (!visual) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   const labels = (body?.labels ?? []).filter((l) => typeof l === "string" && l.trim()).map((l) => l.trim().slice(0, 24)).slice(0, 3);
@@ -37,11 +39,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const { data: who } = await supabase.auth.getClaims();
   const premium = await isPremiumUser(who?.claims?.sub as string | undefined);
+  const meter = startMeter();
   const img = await withPremium(premium, () =>
     drawScene({ world: (body?.world ?? "").slice(0, 300), light: mood.light, visual, topic: (body?.topic ?? "").slice(0, 120), ref }),
   );
   if (!img) return NextResponse.json({ error: "Couldn't draw it." }, { status: 502 });
   const where = await locate(img.data, img.mime, labels);
+  await record({ userId: who?.claims?.sub as string, projectId: id, video: body?.video?.slice(0, 40) || null, kind: "picture", usd: meter.usd, detail: { parts: meter.parts } });
   // Re-read before counting: several pictures are drawn at once
   const { data: fresh } = await admin.from("generations").select("output").eq("id", gen.id).single();
   const now = (fresh?.output ?? output) as WeekOutput & { illustrations?: number };
