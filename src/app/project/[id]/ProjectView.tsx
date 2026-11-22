@@ -19,6 +19,7 @@ import {
 } from "@/components/icons";
 import { ProjectMenu, shareText } from "@/components/ProjectMenu";
 import { ClipMaker } from "./ClipMaker";
+import { WeekFormulaButton } from "@/components/formulas/WeekFormulaButton";
 import { isApp } from "@/lib/native";
 import { IconWell, ScreenHeader, Thumb } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
@@ -183,6 +184,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
       </div>
 
       <div role="tabpanel" aria-label={tab} className="mt-4">
+        {tab === "shorts" && !sample && <WeekFormulaButton project={{ id: project.id, title: project.title, durationMin: project.durationMin }} shorts={pack.shorts} segments={segments} />}
         {tab === "shorts" && (
           <ul className="flex flex-col gap-3">
             {pack.shorts.map((s, i) => (

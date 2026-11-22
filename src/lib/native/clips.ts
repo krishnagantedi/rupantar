@@ -39,6 +39,17 @@ export interface ClipsPlugin {
     chunks?: string[];
     audioBase64?: string;
   }): Promise<VideoJob>;
+  /** A clip made with a formula's edits (app builds from 22 Nov 2026) */
+  makeFormula(o: JobInfo & {
+    uri: string;
+    startMs: number;
+    endMs: number;
+    title: string;
+    captions: Caption[];
+    speech: string;
+    baseUrl: string;
+    steps: Record<string, unknown>;
+  }): Promise<VideoJob>;
   /** The whole AI video on the phone, so it survives the screen turning off (app builds from Nov 2026) */
   makeAiFromServer(o: JobInfo & { baseUrl: string; body: Record<string, unknown> }): Promise<VideoJob>;
   makeAi(o: JobInfo & { presenterUrl?: string; audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; style?: unknown; lines: unknown[] }): Promise<VideoJob>;

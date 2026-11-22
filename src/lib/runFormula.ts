@@ -1,0 +1,86 @@
+"use client";
+
+import type { Segment } from "@/lib/data";
+import type { Formula } from "@/lib/formulas";
+import type { ShortScript } from "@/lib/mock";
+
+/* Runs a formula on one Short: hands everything to the phone, which works in the background */
+
+export type ShortRef = { index: number; short: ShortScript };
+export type ProjectRef = { id: string; title: string; durationMin?: number; segments?: Segment[] };
+
+/** Where a Short sits in the source video, and how long its clip runs */
+export function clipRange(short: ShortScript, segments: Segment[] | undefined, lengthSec: number) {
+  if (!segments || !short.fromLine || !short.toLine) return null;
+  const first = segments[short.fromLine - 1];
+  const last = segments[short.toLine - 1];
+  if (!first || !last) return null;
+  const section = Math.max(5, (last.end || last.start + 10) - first.start);
+  const seconds = lengthSec > 0 ? Math.min(lengthSec, section) : section;
+  return { startSec: first.start, endSec: first.start + seconds };
+}
+
+/** The original video on this phone, if it's still there */
+export async function knownVideo(projectId: string): Promise<string | null> {
+  const { Clips, savedVideo, forgetVideo } = await import("@/lib/native/clips");
+  const saved = savedVideo(projectId);
+  if (!saved) return null;
+  const { ok } = await Clips.check({ uri: saved }).catch(() => ({ ok: false }));
+  if (ok) return saved;
+  forgetVideo(projectId);
+  return null;
+}
+
+/** Asks for the original video; checks it's the same length as the project's */
+export async function chooseVideo(project: ProjectRef): Promise<string> {
+  const { Clips, rememberVideo } = await import("@/lib/native/clips");
+  const picked = await Clips.pickVideo();
+  const minutes = picked.durationMs / 60000;
+  if (project.durationMin && Math.abs(minutes - project.durationMin) > Math.max(1, project.durationMin * 0.1)) {
+    throw new Error(`That video is ${Math.round(minutes)} min; this project's is ${project.durationMin} min. Pick the same video you uploaded.`);
+  }
+  rememberVideo(project.id, picked.uri);
+  return picked.uri;
+}
+
+/** Starts one Short with the formula. uri is needed for clip formulas. */
+export async function runFormula(formula: Formula, project: ProjectRef, ref: ShortRef, uri: string | null) {
+  const { Clips, captionsFor } = await import("@/lib/native/clips");
+  const info = { projectId: project.id, projectTitle: project.title, shortIndex: ref.index, title: ref.short.hook };
+
+  if (formula.kind === "ai") {
+    const s = formula.steps;
+    return Clips.makeAiFromServer({
+      ...info,
+      baseUrl: window.location.origin,
+      body: {
+        index: ref.index,
+        voice: s.voice,
+        preset: s.preset || null,
+        type: s.type || null,
+        presenter: false,
+        pictures: s.pictures,
+        camera: s.cameraMotion,
+        transitions: s.transitions,
+      },
+    });
+  }
+
+  if (!uri) throw new Error("Pick your original video first.");
+  const range = clipRange(ref.short, project.segments, formula.steps.length);
+  if (!range) throw new Error("This Short doesn't have a matching part of your video.");
+  const lines = (project.segments ?? [])
+    .filter((x) => x.end > range.startSec && x.start < range.endSec)
+    .map((x) => ({ ...x, end: Math.min(x.end, range.endSec) }));
+  const seconds = range.endSec - range.startSec;
+  return Clips.makeFormula({
+    ...info,
+    uri,
+    startMs: Math.round(range.startSec * 1000),
+    endMs: Math.round(range.endSec * 1000),
+    captions: captionsFor(lines, range.startSec).filter((c) => c.startMs < seconds * 1000),
+    speech: lines.map((l) => l.text).join(" "),
+    baseUrl: window.location.origin,
+    steps: formula.steps,
+  });
+}

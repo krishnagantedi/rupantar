@@ -54,6 +54,7 @@
   --color-surface: var(--surface);
   --color-raised: var(--raised);
   --color-edge: var(--edge);
+  --color-edge-strong: var(--edge-strong);
   --color-mint: var(--mint);
   --color-mint-soft: var(--mint-soft);
   --color-peach: var(--peach);

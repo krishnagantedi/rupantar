@@ -1,15 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
-import { IconCheck, IconPlay, IconWave } from "@/components/icons";
+import { useState, useSyncExternalStore } from "react";
+import { IconCheck, IconPlay, IconWave, IconSliders } from "@/components/icons";
 import type { Segment } from "@/lib/data";
 import type { ShortScript } from "@/lib/mock";
 import { isApp } from "@/lib/native";
 import { WaitCard } from "@/components/WaitCard";
 import { FONT_SETS } from "@/lib/styles";
 import { LookPicker } from "@/components/LookPicker";
+import { Sheet } from "@/components/Sheet";
+import { ApplySheet } from "@/components/formulas/ApplySheet";
 import { LOOK_KEY } from "@/lib/make";
 
 function savedLook(): { preset: string; type: string } {
@@ -39,33 +40,7 @@ const VOICES: { id: Voice; label: string; hint: string; tag?: string; wave: numb
   { id: "male", label: "Standard male", hint: "Clear, steady narration", wave: [55, 65, 50, 60, 55, 62] },
 ];
 
-/** A full-screen step with a pinned action at the bottom */
-function Sheet({ title, sub, onClose, footer, children }: { title: string; sub?: string; onClose: () => void; footer: React.ReactNode; children: React.ReactNode }) {
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
-  // On document.body, so no animated parent can trap the fixed layer
-  return createPortal(
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-bg animate-[sheet_.34s_cubic-bezier(.2,.9,.25,1)]" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="mx-auto max-w-[460px] px-5 pb-44 pt-[max(14px,env(safe-area-inset-top))]">
-        <div className="flex items-center justify-between">
-          <button type="button" onClick={onClose} className="rounded-full border border-edge bg-surface px-4 py-2 text-[13px] font-medium">Cancel</button>
-        </div>
-        <h2 className="h-large mt-5">{title}</h2>
-        {sub && <p className="mt-1.5 line-clamp-2 text-[14px] text-ink-soft">{sub}</p>}
-        <div className="mt-7">{children}</div>
-      </div>
-      <div className="fixed inset-x-0 bottom-0 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))]">
-        <div className="frost rounded-[26px] p-3">{footer}</div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
+
 const noop = () => () => {};
 
 /** Make clip (cut from the creator's video) or AI video (AI voice over the clip), made on the phone */
@@ -92,6 +67,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     } catch {}
   };
   const [clipPick, setClipSec] = useState<number | null>(null);
+  const [formulaOpen, setFormulaOpen] = useState(false);
   // What's left before making one: shown on the Make AI video screen
   const [allow, setAllow] = useState<{ aiLeft: number; aiLimit: number; expressive: boolean } | null>(null);
   function openAi() {
@@ -317,7 +293,18 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={openAi}>
             <IconWave size={16} /> AI video
           </button>
+          <button type="button" className="btn btn-ghost btn-sm shrink-0 px-3" onClick={() => setFormulaOpen(true)} aria-label="Make with a formula">
+            <IconSliders size={16} />
+          </button>
         </div>
+      )}
+      {formulaOpen && (
+        <ApplySheet
+          project={{ id: projectId, title: projectTitle, durationMin, segments }}
+          shorts={[{ index, short }]}
+          only
+          onClose={() => setFormulaOpen(false)}
+        />
       )}
 
       {stage.kind === "choose" && (

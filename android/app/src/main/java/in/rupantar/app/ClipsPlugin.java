@@ -195,6 +195,300 @@ public class ClipsPlugin extends Plugin {
         });
     }
 
+    /**
+     * A clip made with a formula: the creator's chosen set of edits in one go.
+     * uri, startMs, endMs, title (the hook), captions [{text, startMs, endMs}] from the clip start,
+     * speech (the words said, for dubbing), baseUrl, projectId, shortIndex, and steps:
+     * framing, trimPauses, punchIn, captions, captionStyle, hook, progressBar, evenVolume,
+     * pictures, dub, dubLanguage, dubVoice.
+     */
+    @PluginMethod
+    public void makeFormula(PluginCall call) {
+        String uriString = call.getString("uri");
+        Long startArg = number(call, "startMs");
+        Long endArg = number(call, "endMs");
+        JSObject steps = call.getObject("steps");
+        if (uriString == null || startArg == null || endArg == null || endArg <= startArg || steps == null) {
+            call.reject("Missing video, times or formula.");
+            return;
+        }
+        final long startMs = startArg, endMs = endArg;
+        final String base = call.getString("baseUrl", ""), projectId = call.getString("projectId", "");
+        final int shortIndex = call.getInt("shortIndex", 0);
+        final String title = call.getString("title", "");
+        final String speech = call.getString("speech", "");
+        final JSArray capsIn = call.getArray("captions", new JSArray());
+        VideoWorkService.start(getContext());
+        Job job = newJob("clip", call);
+        job.stage = "preparing";
+        job.percent = 2;
+        publishJobs(true);
+        call.resolve(job.toJs());
+
+        new Thread(() -> {
+            File voice = null;
+            try {
+                Uri uri = Uri.parse(uriString);
+                long stamp = System.currentTimeMillis();
+                File dir = new File(getContext().getCacheDir(), "clips");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                String api = base + "/api/projects/" + projectId;
+                List<String> notes = new ArrayList<>();
+
+                // 1. Dub: the words translated and spoken, with captions timed to the new voice
+                List<FormulaOverlays.Cap> dubCaps = null;
+                long voiceMs = 0;
+                if (steps.optBoolean("dub")) {
+                    JSONObject q = new JSONObject();
+                    q.put("index", shortIndex);
+                    q.put("language", steps.optString("dubLanguage", "hi"));
+                    q.put("voice", steps.optString("dubVoice", "xfemale"));
+                    q.put("text", speech);
+                    JSONObject r = new JSONObject(new String(post(api + "/dub/", q.toString(), 200_000), java.nio.charset.StandardCharsets.UTF_8));
+                    if (!r.has("audio")) throw new IllegalStateException(r.optString("error", "The dub didn't work. Try again."));
+                    voice = new File(dir, "dub-" + stamp + ".wav");
+                    try (OutputStream os = new FileOutputStream(voice)) {
+                        os.write(Base64.decode(r.optString("audio"), Base64.DEFAULT));
+                    }
+                    voiceMs = durationOf(voice);
+                    if (voiceMs <= 0) voiceMs = r.optLong("durationMs", 0);
+                    if (voiceMs <= 0) throw new IllegalStateException("The dubbed voice couldn't be read.");
+                    dubCaps = new ArrayList<>();
+                    org.json.JSONArray dc = r.optJSONArray("captions");
+                    for (int i = 0; dc != null && i < dc.length(); i++) {
+                        JSONObject c = dc.getJSONObject(i);
+                        dubCaps.add(new FormulaOverlays.Cap(c.optString("text"), c.optLong("startMs") * 1000, c.optLong("endMs") * 1000));
+                    }
+                }
+                job.percent = 15;
+                handler.post(() -> publishJobs(false));
+
+                // 2. AI pictures at the moments they explain best (the clip is still made if they fail)
+                List<long[]> picAt = new ArrayList<>(); // [captionStartMs from clip start]
+                List<Bitmap[]> picFrames = new ArrayList<>();
+                if (steps.optBoolean("pictures") && capsIn.length() >= 3) {
+                    try {
+                        org.json.JSONArray texts = new org.json.JSONArray();
+                        for (int i = 0; i < capsIn.length(); i++) texts.put(capsIn.getJSONObject(i).optString("text"));
+                        JSONObject q = new JSONObject();
+                        q.put("index", shortIndex);
+                        q.put("captions", texts);
+                        JSONObject r = new JSONObject(new String(post(api + "/broll/", q.toString(), 90_000), java.nio.charset.StandardCharsets.UTF_8));
+                        org.json.JSONArray pics = r.optJSONArray("pictures");
+                        for (int i = 0; pics != null && i < pics.length(); i++) {
+                            JSONObject pic = pics.getJSONObject(i);
+                            int at = pic.optInt("at", -1);
+                            if (at < 0 || at >= capsIn.length()) continue;
+                            byte[] bytes = Base64.decode(pic.optString("image"), Base64.DEFAULT);
+                            Bitmap img = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                            if (img == null) continue;
+                            picFrames.add(FormulaOverlays.Picture.frames(img));
+                            img.recycle();
+                            picAt.add(new long[]{capsIn.getJSONObject(at).optLong("startMs")});
+                        }
+                    } catch (Exception e) {
+                        String m = e.getMessage();
+                        notes.add(m != null && m.length() < 160 ? m : "Made without AI pictures this time.");
+                    }
+                }
+                job.percent = 30;
+                handler.post(() -> publishJobs(false));
+
+                // 3. Framing and the sound: which parts to keep, and how much to lift the volume
+                long s0 = startMs, e0 = endMs;
+                if (voice != null) {
+                    long srcMs = durationOf(uri);
+                    e0 = srcMs > 0 ? Math.min(srcMs, s0 + voiceMs) : s0 + voiceMs;
+                }
+                final long from = s0, to = e0;
+                job.stage = "framing";
+                handler.post(() -> publishJobs(false));
+                float aspect = SmartFrame.aspect(getContext(), uri);
+                List<SmartFrame.Shot> shots;
+                if ("smart".equals(steps.optString("framing", "smart"))) {
+                    shots = SmartFrame.analyse(getContext(), uri, from, to, aspect, pct -> {
+                        job.percent = 30 + pct * 40 / 100;
+                        publishJobs(false);
+                    });
+                } else {
+                    shots = new ArrayList<>();
+                    shots.add(new SmartFrame.Shot(aspect > 0.7f, 0.5f, from, to));
+                }
+                boolean trim = voice == null && steps.optBoolean("trimPauses");
+                boolean even = voice == null && steps.optBoolean("evenVolume");
+                AudioScan.Result scan = AudioScan.scan(getContext(), uri, from, to, trim, even, null);
+                if ((trim || even) && !scan.hadAudio) notes.add("This video has no sound track, so pauses and volume were left as they are.");
+
+                // 4. Pieces: each framing shot, minus the cut pauses, in order
+                List<long[]> pieces = new ArrayList<>(); // {srcStart, srcEnd, shotIndex}
+                for (int si = 0; si < shots.size(); si++) {
+                    SmartFrame.Shot sh = shots.get(si);
+                    for (long[] k : scan.keep) {
+                        long a = Math.max(sh.startMs, k[0]), b = Math.min(sh.endMs, k[1]);
+                        if (b - a >= 120) pieces.add(new long[]{a, b, si});
+                    }
+                }
+                pieces.sort((x, y) -> Long.compare(x[0], y[0]));
+                if (pieces.isEmpty()) pieces.add(new long[]{from, to, 0});
+                long totalMs = 0;
+                for (long[] pc : pieces) totalMs += pc[1] - pc[0];
+
+                // Source time (from the clip start) to time in the finished clip
+                final List<long[]> keep = scan.keep;
+                java.util.function.LongUnaryOperator out = rel -> {
+                    long abs = from + rel, acc = 0;
+                    for (long[] k : keep) {
+                        if (abs <= k[0]) break;
+                        acc += Math.min(abs, k[1]) - k[0];
+                    }
+                    return acc;
+                };
+                List<FormulaOverlays.Cap> caps = new ArrayList<>();
+                if (steps.optBoolean("captions", true)) {
+                    if (dubCaps != null) caps = dubCaps;
+                    else for (int i = 0; i < capsIn.length(); i++) {
+                        JSONObject c = capsIn.getJSONObject(i);
+                        long a = out.applyAsLong(c.optLong("startMs")), b = out.applyAsLong(c.optLong("endMs"));
+                        if (b - a >= 120) caps.add(new FormulaOverlays.Cap(c.optString("text"), a * 1000, b * 1000));
+                    }
+                }
+                List<Long> picUs = new ArrayList<>();
+                for (long[] pa : picAt) picUs.add(voice != null ? pa[0] * 1000 : out.applyAsLong(pa[0]) * 1000);
+                final List<FormulaOverlays.Cap> finalCaps = caps;
+                final long totalUs = (voice != null ? Math.max(voiceMs, totalMs) : totalMs) * 1000;
+                final File voiceFile = voice;
+                final float gain = scan.gain;
+                job.note = notes.isEmpty() ? null : String.join(" ", notes);
+                handler.post(() -> {
+                    job.stage = "queued";
+                    job.percent = 0;
+                    publishJobs(true);
+                    enqueue(job, () -> {
+                        job.stage = "rendering";
+                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile);
+                    });
+                });
+                voice = null; // handed to the render, which cleans it up
+            } catch (Exception e) {
+                if (voice != null) //noinspection ResultOfMethodCallIgnored
+                    voice.delete();
+                String m = e.getMessage();
+                handler.post(() -> job.fail(m == null || m.isEmpty() ? "The clip couldn't be made. Try again." : m));
+            }
+        }).start();
+    }
+
+    private void formulaOnMain(Job job, Uri uri, JSObject steps, String title, float aspect, List<SmartFrame.Shot> shots, List<long[]> pieces,
+                               List<FormulaOverlays.Cap> caps, List<Long> picUs, List<Bitmap[]> picFrames, long totalUs, float gain, File voice) {
+        try {
+            File out = new File(videosDir(), "rupantar-" + System.currentTimeMillis() + ".mp4");
+            android.content.res.AssetManager assets = getContext().getAssets();
+            float window = Math.min(1f, (9f / 16f) / aspect);
+            float videoBand = Math.min(1f, (1080f / aspect) / 1920f);
+            boolean hook = steps.optBoolean("hook", true), punch = steps.optBoolean("punchIn"), bar = steps.optBoolean("progressBar");
+            String style = steps.optString("captionStyle", "pop");
+
+            ImmutableList.Builder<EditedMediaItem> items = ImmutableList.builder();
+            long offUs = 0;
+            int cut = 0;
+            for (long[] pc : pieces) {
+                SmartFrame.Shot shot = shots.get((int) pc[2]);
+                long lenUs = (pc[1] - pc[0]) * 1000;
+                MediaItem part = new MediaItem.Builder()
+                    .setUri(uri)
+                    .setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder().setStartPositionMs(pc[0]).setEndPositionMs(pc[1]).build())
+                    .build();
+                ImmutableList.Builder<androidx.media3.common.Effect> fx = ImmutableList.builder();
+                ImmutableList.Builder<TextureOverlay> overlays = ImmutableList.builder();
+                if (shot.fit) {
+                    fx.add(Presentation.createForWidthAndHeight(1080, 1920, Presentation.LAYOUT_SCALE_TO_FIT));
+                    overlays.add(new FitFrame(assets, hook ? title : "", videoBand));
+                } else {
+                    float tx = (0.5f - shot.centerX) * 2f;
+                    float limit = Math.max(0f, 1f - window);
+                    final float shift = Math.max(-limit, Math.min(limit, tx));
+                    if (Math.abs(shift) > 0.001f) {
+                        fx.add((androidx.media3.effect.MatrixTransformation) t -> {
+                            android.graphics.Matrix m = new android.graphics.Matrix();
+                            m.postTranslate(shift, 0);
+                            return m;
+                        });
+                    }
+                    fx.add(Presentation.createForWidthAndHeight(1080, 1920, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
+                    // Punch-in: every other piece slightly closer, so each cut reads as a deliberate edit
+                    if (punch && cut % 2 == 1) {
+                        fx.add((androidx.media3.effect.MatrixTransformation) t -> {
+                            android.graphics.Matrix m = new android.graphics.Matrix();
+                            m.postScale(1.12f, 1.12f);
+                            return m;
+                        });
+                    }
+                    if (hook && offUs < 3_000_000 && !title.isEmpty()) overlays.add(new FormulaOverlays.Hook(assets, title, offUs, 3_000_000));
+                }
+                if (!caps.isEmpty()) overlays.add(new FormulaOverlays.Captions(assets, caps, style, offUs, shot.fit ? -Math.min(0.8f, videoBand + 0.22f) : -0.55f));
+                for (int i = 0; i < picUs.size(); i++) {
+                    long at = picUs.get(i);
+                    if (at < offUs + lenUs && at + FormulaOverlays.Picture.SHOW_US > offUs) overlays.add(new FormulaOverlays.Picture(picFrames.get(i), at, offUs));
+                }
+                if (bar) overlays.add(new FormulaOverlays.Progress(offUs, totalUs));
+                fx.add(new OverlayEffect(overlays.build()));
+
+                ImmutableList<androidx.media3.common.audio.AudioProcessor> audio = ImmutableList.of();
+                if (voice == null && gain > 1.05f) {
+                    androidx.media3.common.audio.ChannelMixingAudioProcessor lift = new androidx.media3.common.audio.ChannelMixingAudioProcessor();
+                    lift.putChannelMixingMatrix(androidx.media3.common.audio.ChannelMixingMatrix.create(1, 1).scaleBy(gain));
+                    lift.putChannelMixingMatrix(androidx.media3.common.audio.ChannelMixingMatrix.create(2, 2).scaleBy(gain));
+                    audio = ImmutableList.of(lift);
+                }
+                EditedMediaItem.Builder item = new EditedMediaItem.Builder(part).setEffects(new Effects(audio, fx.build()));
+                if (voice != null) item.setRemoveAudio(true);
+                items.add(item.build());
+                offUs += lenUs;
+                cut++;
+            }
+            ImmutableList.Builder<EditedMediaItemSequence> seqs = ImmutableList.builder();
+            seqs.add(new EditedMediaItemSequence(items.build()));
+            if (voice != null) seqs.add(new EditedMediaItemSequence(ImmutableList.of(new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(voice))).build())));
+            Composition composition = new Composition.Builder(seqs.build()).build();
+
+            final File voiceFile = voice;
+            transformer = new Transformer.Builder(getContext())
+                .setVideoMimeType(MimeTypes.VIDEO_H264)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .addListener(new Transformer.Listener() {
+                    @Override
+                    public void onCompleted(Composition c, ExportResult r) {
+                        finish();
+                        if (voiceFile != null) //noinspection ResultOfMethodCallIgnored
+                            voiceFile.delete();
+                        JSObject ret = new JSObject();
+                        ret.put("path", out.getAbsolutePath());
+                        ret.put("durationMs", r.durationMs);
+                        ret.put("savedToGallery", saveToGallery(out, title.isEmpty() ? "Rupantar clip" : title));
+                        ret.put("cuts", pieces.size() - 1);
+                        job.done(ret);
+                    }
+
+                    @Override
+                    public void onError(Composition c, ExportResult r, ExportException e) {
+                        finish();
+                        if (voiceFile != null) //noinspection ResultOfMethodCallIgnored
+                            voiceFile.delete();
+                        job.fail("The clip couldn't be made: " + e.getMessage());
+                    }
+                })
+                .build();
+            transformer.start(composition, out.getAbsolutePath());
+            reportProgress();
+        } catch (Throwable e) {
+            finish();
+            if (voice != null) //noinspection ResultOfMethodCallIgnored
+                voice.delete();
+            job.fail("The clip couldn't be made: " + e.getMessage());
+        }
+    }
+
     private void makeOnMain(Job job, Args call, Uri uri, long startMs, long endMs, float aspect, List<SmartFrame.Shot> shots) {
         try {
             File dir = new File(getContext().getCacheDir(), "clips");

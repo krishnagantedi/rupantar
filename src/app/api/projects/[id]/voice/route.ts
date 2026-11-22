@@ -53,7 +53,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: project } = await supabase.from("projects").select("id, status, content_language").eq("id", id).maybeSingle();
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean } | null;
+  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string } | null;
   const voice = (body?.voice ?? "male") as VoiceId | ExpressiveId | "mine";
   if (typeof body?.index !== "number" || !(voice === "mine" || voice in VOICES || voice in EXPRESSIVE)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   let myVoice: string | null = null;
@@ -107,6 +107,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           : { stock: (voice === "xfemale" ? "female" : "male") as VoiceId }
         : { stock: voice as VoiceId };
     const lookStyle = pickStyle(body.preset, body.type, language);
+    // Formula switches: still frames and simple fades
+    if (body.camera === false) lookStyle.variants.camera = 3;
+    if (body.transitions === "simple") lookStyle.variants.transition = 0;
     let voiceNote = voice in EXPRESSIVE && !("gemini" in speaker) ? "The expressive voice isn't available right now, so the standard voice was used." : "";
     const performed = await performLines(plan.lines, language, speaker).catch((e) => {
       if (!("gemini" in speaker)) throw e;
@@ -118,7 +121,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return performLines(plan.lines, language, { stock: (voice === "xfemale" ? "female" : "male") as VoiceId });
     });
     // Topic illustrations: the app fetches each one from /illustration before rendering
-    const illustrations = (await geminiAllowed()) ? chooseIllustrations(plan.lines, premium ? 4 : 3) : [];
+    const illustrations = body.pictures !== false && (await geminiAllowed()) ? chooseIllustrations(plan.lines, premium ? 4 : 3) : [];
     for (const i of illustrations) {
       plan.lines[i].scene.alt = plan.lines[i].scene.template;
       plan.lines[i].scene.template = "illustration";
