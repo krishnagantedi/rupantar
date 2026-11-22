@@ -50,7 +50,7 @@ export function LookSample({ type, palette, size = 16 }: { type: string; palette
 }
 
 /** Font pairing and colours for AI videos, with a live preview */
-export function LookPicker({ look, onChange }: { look: Look; onChange: (l: Look) => void }) {
+export function LookPicker({ look, onChange, captions }: { look: Look; onChange: (l: Look) => void; captions?: boolean }) {
   const palette = PALETTES.find((p) => p.name === look.preset);
   const shown = palette ?? AUTO_PALETTE;
   const type = look.type || AUTO_TYPE;
@@ -81,8 +81,12 @@ export function LookPicker({ look, onChange }: { look: Look; onChange: (l: Look)
           <p className="text-[13px] text-ink-soft">{palette ? <><span className="capitalize">{palette.name}</span> colours</> : "Any colours"}</p>
           <p className="mt-1 text-[12.5px] leading-relaxed text-ink-soft">
             {look.type || look.preset
-              ? "Every AI video you make uses this look. Telugu, Hindi and Tamil get the matching Indian-script font."
-              : "Each AI video gets a fresh pairing that suits its topic, so no two look the same."}
+              ? captions
+                ? "Captions use this pairing: the key word in the second font and colour. Telugu, Hindi and Tamil get the matching Indian-script font."
+                : "Every AI video you make uses this look. Telugu, Hindi and Tamil get the matching Indian-script font."
+              : captions
+                ? "Each clip gets a different pairing and colours, so no two look the same."
+                : "Each AI video gets a fresh pairing that suits its topic, so no two look the same."}
           </p>
           {(look.type || look.preset) && (
             <button type="button" onClick={() => onChange({ preset: "", type: "" })} className="mt-2 self-start text-[12.5px] font-medium text-teal">

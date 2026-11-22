@@ -3,11 +3,12 @@
 import type { Segment } from "@/lib/data";
 import type { Formula } from "@/lib/formulas";
 import type { ShortScript } from "@/lib/mock";
+import { pickStyle } from "@/lib/styles";
 
 /* Runs a formula on one Short: hands everything to the phone, which works in the background */
 
 export type ShortRef = { index: number; short: ShortScript };
-export type ProjectRef = { id: string; title: string; durationMin?: number; segments?: Segment[] };
+export type ProjectRef = { id: string; title: string; durationMin?: number; segments?: Segment[]; language?: string };
 
 /** Where a Short sits in the source video, and how long its clip runs */
 export function clipRange(short: ShortScript, segments: Segment[] | undefined, lengthSec: number) {
@@ -82,5 +83,7 @@ export async function runFormula(formula: Formula, project: ProjectRef, ref: Sho
     speech: lines.map((l) => l.text).join(" "),
     baseUrl: window.location.origin,
     steps: formula.steps,
+    // Styled captions: the chosen (or a fresh) font pairing and colours, with the Indian-script font for this language
+    captionLook: formula.steps.captionStyle === "styled" ? pickStyle(formula.steps.captionPalette, formula.steps.captionFont, project.language ?? "en") : undefined,
   });
 }

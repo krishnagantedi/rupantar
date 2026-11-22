@@ -184,12 +184,12 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
       </div>
 
       <div role="tabpanel" aria-label={tab} className="mt-4">
-        {tab === "shorts" && !sample && <WeekFormulaButton project={{ id: project.id, title: project.title, durationMin: project.durationMin }} shorts={pack.shorts} segments={segments} />}
+        {tab === "shorts" && !sample && <WeekFormulaButton project={{ id: project.id, title: project.title, durationMin: project.durationMin, language }} shorts={pack.shorts} segments={segments} />}
         {tab === "shorts" && (
           <ul className="flex flex-col gap-3">
             {pack.shorts.map((s, i) => (
               <ShortRow key={i} s={s} index={i} total={pack.shorts.length} open={open === i} onToggle={() => setOpen(open === i ? null : i)} sc={sc} onCopied={() => notify("Copied")} onRewrite={() => rewrite("short", i)}
-                clip={sample ? undefined : <ClipMaker projectId={project.id} projectTitle={project.title} index={i} short={s} segments={segments} durationMin={project.durationMin} />} />
+                clip={sample ? undefined : <ClipMaker projectId={project.id} projectTitle={project.title} index={i} short={s} segments={segments} durationMin={project.durationMin} language={language} />} />
             ))}
             {sample && <li className="px-1 text-[12px] text-ink-faint">Sample week. Sign in and bring a video to make your own.</li>}
           </ul>

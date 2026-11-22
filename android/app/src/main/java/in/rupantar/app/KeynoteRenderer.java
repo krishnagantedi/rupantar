@@ -262,7 +262,7 @@ final class KeynoteRenderer extends BitmapOverlay {
     }
 
     /** One font role: the Latin font (with its weight and axes) and, behind it, the Indian-language font */
-    private static Typeface build(AssetManager a, JSONObject spec, JSONObject indic, Typeface fallback) {
+    static Typeface build(AssetManager a, JSONObject spec, JSONObject indic, Typeface fallback) {
         if (spec == null || spec.optString("file", "").isEmpty()) return fallback;
         try {
             if (Build.VERSION.SDK_INT >= 29) {

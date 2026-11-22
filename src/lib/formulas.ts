@@ -4,17 +4,24 @@
  * Every step can be switched on or off, and some have options. Rupantar ships a few; creators save their own.
  */
 
-export type CaptionStyle = "pop" | "box" | "clean" | "marker";
+export type CaptionStyle = "styled" | "pop" | "box" | "clean" | "marker";
 export type ClipLength = 15 | 30 | 45 | 60 | 0; // 0 = the whole part the Short was written from
 export type DubLanguage = "hi" | "te" | "ta" | "en";
 export type FormulaVoice = "mine" | "xfemale" | "xmale" | "female" | "male";
 
 export type ClipSteps = {
-  framing: "smart" | "fit";
+  framing: "smart" | "track" | "fit";
   trimPauses: boolean;
   punchIn: boolean;
   captions: boolean;
   captionStyle: CaptionStyle;
+  /** Styled captions: a font pairing and colour set from the look library ("" = matched per clip) */
+  captionFont: string;
+  captionPalette: string;
+  /** Where styled captions sit: moving around the face, or always at the bottom */
+  captionPlace: "smart" | "bottom";
+  /** Words appear as they're spoken */
+  captionAnimate: boolean;
   hook: boolean;
   progressBar: boolean;
   evenVolume: boolean;
@@ -42,6 +49,7 @@ export type Formula =
 export type Art = { bg: string; ink: string; accent: string };
 
 export const CAPTION_STYLES: Record<CaptionStyle, { label: string; hint: string }> = {
+  styled: { label: "Styled", hint: "Your font pairing: the key word in a second font and colour, words appearing as they're said" },
   pop: { label: "Pop", hint: "Big outlined words, the key word in yellow" },
   box: { label: "Box", hint: "White words on a dark rounded box" },
   clean: { label: "Clean", hint: "Small white words with a soft shadow" },
@@ -65,10 +73,10 @@ export const VOICE_LABEL: Record<FormulaVoice, string> = {
 
 /* What each step does, shown in the editor. "ai" steps use paid AI and count toward daily limits. */
 export const CLIP_STEP_INFO = {
-  framing: { label: "Reframe to vertical", hint: "Follow the speaker, or show the whole frame", cost: "free" },
+  framing: { label: "Reframe to vertical", hint: "How the wide video fits a vertical frame", cost: "free" },
   trimPauses: { label: "Cut pauses", hint: "Removes silences longer than half a second", cost: "free" },
   punchIn: { label: "Punch-in zooms", hint: "Alternates a slight zoom at each cut, so jumps feel deliberate", cost: "free" },
-  captions: { label: "Captions", hint: "Word groups timed to the speech", cost: "free" },
+  captions: { label: "Captions", hint: "Timed to the speech, in the style you pick", cost: "free" },
   hook: { label: "Hook headline", hint: "The Short's hook on screen for the first 3 seconds", cost: "free" },
   progressBar: { label: "Progress bar", hint: "A thin bar along the top that fills as it plays", cost: "free" },
   evenVolume: { label: "Even out volume", hint: "Lifts quiet speech so every clip sounds as loud", cost: "free" },
@@ -89,7 +97,11 @@ const CLIP_BASE: ClipSteps = {
   trimPauses: true,
   punchIn: true,
   captions: true,
-  captionStyle: "pop",
+  captionStyle: "styled",
+  captionFont: "",
+  captionPalette: "",
+  captionPlace: "smart",
+  captionAnimate: true,
   hook: true,
   progressBar: true,
   evenVolume: true,
@@ -109,7 +121,7 @@ export const BUILT_IN: Formula[] = [
     blurb: "Everything a face-to-camera Short needs: tight framing, no dead air, bold captions.",
     kind: "clip",
     builtIn: true,
-    steps: { ...CLIP_BASE },
+    steps: { ...CLIP_BASE, framing: "track" },
     art: { bg: "#1d2a14", ink: "#f5f5f7", accent: "#c8f560" },
   },
   {
@@ -118,7 +130,7 @@ export const BUILT_IN: Formula[] = [
     blurb: "For wide shots with two or more people: the whole frame, a headline above, captions below.",
     kind: "clip",
     builtIn: true,
-    steps: { ...CLIP_BASE, framing: "fit", punchIn: false, captionStyle: "box" },
+    steps: { ...CLIP_BASE, framing: "fit", punchIn: false, captionPlace: "bottom" },
     art: { bg: "#241a33", ink: "#f5f5f7", accent: "#9b8cff" },
   },
   {
@@ -136,7 +148,7 @@ export const BUILT_IN: Formula[] = [
     blurb: "Talking head plus two AI pictures that show what you're describing.",
     kind: "clip",
     builtIn: true,
-    steps: { ...CLIP_BASE, pictures: true, captionStyle: "marker" },
+    steps: { ...CLIP_BASE, pictures: true },
     art: { bg: "#33200f", ink: "#f5f5f7", accent: "#ffc857" },
   },
   {
@@ -145,7 +157,7 @@ export const BUILT_IN: Formula[] = [
     blurb: "Your clip in Hindi, Telugu, Tamil or English: translated, read by an AI voice, captioned to match.",
     kind: "clip",
     builtIn: true,
-    steps: { ...CLIP_BASE, dub: true, trimPauses: false, punchIn: false, evenVolume: false, captionStyle: "box" },
+    steps: { ...CLIP_BASE, dub: true, trimPauses: false, punchIn: false, evenVolume: false },
     art: { bg: "#0f2a2a", ink: "#f5f5f7", accent: "#5fe0c8" },
   },
   {
@@ -176,7 +188,7 @@ export function summary(f: Formula): string[] {
   }
   const s = f.steps;
   return [
-    s.framing === "smart" ? "Follows speaker" : "Full frame",
+    s.framing === "track" ? "Tracks face" : s.framing === "smart" ? "Follows speaker" : "Full frame",
     s.trimPauses ? "Cuts pauses" : "",
     s.punchIn ? "Punch-ins" : "",
     s.captions ? `${CAPTION_STYLES[s.captionStyle].label} captions` : "",
@@ -215,7 +227,8 @@ export function cleanFormula(v: unknown): Formula | null {
   }
   const s = pick(CLIP_BASE);
   if (!(s.captionStyle in CAPTION_STYLES)) s.captionStyle = "pop";
-  if (s.framing !== "fit") s.framing = "smart";
+  if (s.framing !== "fit" && s.framing !== "track") s.framing = "smart";
+  if (s.captionPlace !== "bottom") s.captionPlace = "smart";
   if (!(s.dubLanguage in DUB_LANGUAGES)) s.dubLanguage = "hi";
   if (!(s.dubVoice in VOICE_LABEL)) s.dubVoice = "xfemale";
   if (![15, 30, 45, 60, 0].includes(s.length)) s.length = 0;

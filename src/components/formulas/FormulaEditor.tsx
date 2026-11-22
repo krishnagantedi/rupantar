@@ -7,6 +7,7 @@ import { FormulaArt } from "@/components/formulas/FormulaArt";
 import { useFormulas } from "@/components/formulas/useFormulas";
 import {
   AI_STEP_INFO,
+  BUILT_IN,
   ART_CHOICES,
   CAPTION_STYLES,
   CLIP_STEP_INFO,
@@ -163,10 +164,7 @@ export function FormulaEditor({
   );
 }
 
-const CLIP_DEFAULT: ClipSteps = {
-  framing: "smart", trimPauses: true, punchIn: true, captions: true, captionStyle: "pop", hook: true, progressBar: true, evenVolume: true,
-  pictures: false, dub: false, dubLanguage: "hi", dubVoice: "xfemale", length: 0,
-};
+const CLIP_DEFAULT: ClipSteps = { ...(BUILT_IN[0].steps as ClipSteps) };
 const AI_DEFAULT: AiSteps = { voice: "xfemale", preset: "", type: "", pictures: true, cameraMotion: true, transitions: "lively" };
 
 /* ---------- rows ---------- */
@@ -219,7 +217,14 @@ function ClipEdits({ s, set }: { s: ClipSteps; set: (p: Partial<ClipSteps>) => v
   return (
     <ul className="rounded-[20px] border border-edge bg-surface px-4">
       <Row label={I.framing.label} hint={I.framing.hint} ai={false}>
-        <Chips label="Framing" value={s.framing} onChange={(v) => set({ framing: v })} options={[["smart", "Follow speaker"], ["fit", "Whole frame"]]} />
+        <Chips label="Framing" value={s.framing} onChange={(v) => set({ framing: v })} options={[["track", "Track face"], ["smart", "Follow speaker"], ["fit", "Whole frame"]]} />
+        <p className="mt-2 text-[12px] leading-snug text-ink-faint">
+          {s.framing === "track"
+            ? "Always vertical: the frame pans smoothly to keep the face centred, every half second."
+            : s.framing === "smart"
+              ? "Crops to the speaker, but shows the whole frame for slides, text or people far apart."
+              : "The whole wide frame, with a headline above and captions below."}
+        </p>
       </Row>
       <Row label={I.trimPauses.label} hint={I.trimPauses.hint} ai={false} on={s.trimPauses} onChange={(v) => set({ trimPauses: v })}
         disabled={dubbing} why="Skipped when dubbing: the new voice sets the timing" />
@@ -229,12 +234,32 @@ function ClipEdits({ s, set }: { s: ClipSteps; set: (p: Partial<ClipSteps>) => v
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Caption style">
           {(Object.keys(CAPTION_STYLES) as CaptionStyle[]).map((k) => (
             <button key={k} type="button" role="radio" aria-checked={s.captionStyle === k} onClick={() => set({ captionStyle: k })}
-              className={`flex h-[74px] flex-col items-center justify-center gap-1 rounded-[14px] border bg-[#1f2a33] ${s.captionStyle === k ? "border-teal ring-1 ring-teal" : "border-edge"}`}>
+              className={`flex h-[74px] flex-col items-center justify-center gap-1 rounded-[14px] border bg-[#1f2a33] ${k === "styled" ? "col-span-2 h-[88px]" : ""} ${s.captionStyle === k ? "border-teal ring-1 ring-teal" : "border-edge"}`}>
               <CaptionSample style={k} />
               <span className="text-[11px] text-white/70">{CAPTION_STYLES[k].label}</span>
             </button>
           ))}
         </div>
+        {s.captionStyle === "styled" && (
+          <div className="mt-5">
+            <p className="label mb-2">WHERE THEY SIT</p>
+            <Chips label="Caption placement" value={s.captionPlace} onChange={(v) => set({ captionPlace: v })} options={[["smart", "Around the face"], ["bottom", "Always bottom"]]} />
+            <p className="mt-2 text-[12px] leading-snug text-ink-faint">
+              {s.captionPlace === "smart"
+                ? "Each caption moves to where it fits: bottom, top, left, right or middle, never over the face."
+                : "Every caption sits low in the frame, in the same place."}
+            </p>
+            <div className="mt-4 flex items-center gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-medium">Words appear as they&rsquo;re said</span>
+                <span className="block text-[12px] text-ink-faint">Each word pops in with the voice</span>
+              </span>
+              <Switch on={s.captionAnimate} onChange={(v) => set({ captionAnimate: v })} label="Words appear as they're said" />
+            </div>
+            <p className="label mb-3 mt-6">FONTS AND COLOURS</p>
+            <LookPicker captions look={{ preset: s.captionPalette, type: s.captionFont }} onChange={(l) => set({ captionPalette: l.preset, captionFont: l.type })} />
+          </div>
+        )}
       </Row>
       <Row label={I.hook.label} hint={I.hook.hint} ai={false} on={s.hook} onChange={(v) => set({ hook: v })} />
       <Row label={I.progressBar.label} hint={I.progressBar.hint} ai={false} on={s.progressBar} onChange={(v) => set({ progressBar: v })} />
@@ -256,6 +281,13 @@ function ClipEdits({ s, set }: { s: ClipSteps; set: (p: Partial<ClipSteps>) => v
 
 /* The caption styles as they'll actually look (a web approximation of what the phone draws) */
 function CaptionSample({ style }: { style: CaptionStyle }) {
+  if (style === "styled")
+    return (
+      <span className="flex items-baseline gap-1.5 leading-none">
+        <span className="text-[17px] font-black tracking-[-0.03em] text-white">Nobody tells</span>
+        <span className="font-serif text-[20px] italic text-[#ff6b5b]">you</span>
+      </span>
+    );
   if (style === "pop")
     return (
       <span className="text-[15px] font-black leading-none text-white [-webkit-text-stroke:1.2px_#0b0b0b] [paint-order:stroke_fill]">

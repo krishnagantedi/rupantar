@@ -44,12 +44,13 @@ const VOICES: { id: Voice; label: string; hint: string; tag?: string; wave: numb
 const noop = () => () => {};
 
 /** Make clip (cut from the creator's video) or AI video (AI voice over the clip), made on the phone */
-export function ClipMaker({ projectId, projectTitle, index, short, segments, durationMin }: {
+export function ClipMaker({ projectId, projectTitle, index, short, segments, durationMin, language }: {
   projectId: string;
   projectTitle: string;
   index: number;
   short: ShortScript;
   segments?: Segment[];
+  language?: string;
   durationMin: number;
 }) {
   const router = useRouter();
@@ -300,7 +301,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       )}
       {formulaOpen && (
         <ApplySheet
-          project={{ id: projectId, title: projectTitle, durationMin, segments }}
+          project={{ id: projectId, title: projectTitle, durationMin, segments, language }}
           shorts={[{ index, short }]}
           only
           onClose={() => setFormulaOpen(false)}

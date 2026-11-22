@@ -190,6 +190,124 @@ final class SmartFrame {
         return out;
     }
 
+    /**
+     * Where the main face is through a clip, every half second, for "Track face" framing and for
+     * placing captions so they never cover it. Positions are shares of the source picture (0..1).
+     */
+    static final class FaceTrack {
+        final long startMs, step;
+        final float window;
+        final float[] cx, cy, fh, cam;
+        final boolean any;
+
+        FaceTrack(long startMs, long step, float window, float[] cx, float[] cy, float[] fh, float[] cam, boolean any) {
+            this.startMs = startMs;
+            this.step = step;
+            this.window = window;
+            this.cx = cx;
+            this.cy = cy;
+            this.fh = fh;
+            this.cam = cam;
+            this.any = any;
+        }
+
+        private float lerp(float[] a, long srcMs) {
+            if (a.length == 0) return 0.5f;
+            float pos = (srcMs - startMs - step / 2f) / step;
+            if (pos <= 0) return a[0];
+            if (pos >= a.length - 1) return a[a.length - 1];
+            int i = (int) pos;
+            float f = pos - i;
+            return a[i] + (a[i + 1] - a[i]) * f;
+        }
+
+        /** Centre of the 9:16 window at a moment, smoothed so the camera glides */
+        float camAt(long srcMs) {
+            return lerp(cam, srcMs);
+        }
+
+        /** {x, y, height} of the face at a moment, as shares of the source; height 0 if no face was seen */
+        float[] faceAt(long srcMs) {
+            return new float[]{lerp(cx, srcMs), lerp(cy, srcMs), any ? lerp(fh, srcMs) : 0};
+        }
+    }
+
+    /** Runs on a background thread */
+    static FaceTrack track(Context ctx, Uri uri, long startMs, long endMs, float aspect, Progress progress) {
+        float window = Math.min(1f, (9f / 16f) / aspect);
+        long step = 500;
+        int n = (int) Math.max(1, (endMs - startMs) / step);
+        float[] cx = new float[n], cy = new float[n], fh = new float[n];
+        boolean[] seen = new boolean[n];
+        FaceDetector faces = FaceDetection.getClient(new FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setMinFaceSize(0.06f)
+            .build());
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(ctx, uri);
+            for (int i = 0; i < n; i++) {
+                long t = startMs + i * step + step / 2;
+                Bitmap frame = Build.VERSION.SDK_INT >= 27
+                    ? r.getScaledFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST, 960, 960)
+                    : r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST);
+                if (frame != null) {
+                    List<Face> fs = Collections.emptyList();
+                    try { fs = Tasks.await(faces.process(InputImage.fromBitmap(frame, 0))); } catch (Exception ignored) { }
+                    Face main = null;
+                    for (Face f : fs) if (main == null || area(f.getBoundingBox()) > area(main.getBoundingBox())) main = f;
+                    if (main != null) {
+                        Rect b = main.getBoundingBox();
+                        cx[i] = b.exactCenterX() / frame.getWidth();
+                        cy[i] = b.exactCenterY() / frame.getHeight();
+                        fh[i] = b.height() / (float) frame.getHeight();
+                        seen[i] = true;
+                    }
+                    frame.recycle();
+                }
+                if (progress != null) progress.at((int) (100f * (i + 1) / n));
+            }
+        } catch (Exception ignored) {
+            // No track: the window stays centred
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+            faces.close();
+        }
+
+        // Fill moments without a face from the nearest moment with one
+        boolean any = false;
+        for (boolean b : seen) any |= b;
+        int last = -1;
+        for (int i = 0; i < n; i++) {
+            if (seen[i]) {
+                if (last < 0) for (int k = 0; k < i; k++) { cx[k] = cx[i]; cy[k] = cy[i]; fh[k] = fh[i]; }
+                last = i;
+            } else if (last >= 0) {
+                cx[i] = cx[last];
+                cy[i] = cy[last];
+                fh[i] = fh[last];
+            } else {
+                cx[i] = 0.5f;
+                cy[i] = 0.35f;
+            }
+        }
+
+        // The camera: ignores small moves, eases toward big ones, smoothed both ways so it never lags behind
+        float[] fwd = new float[n], back = new float[n], cam = new float[n];
+        for (int i = 0; i < n; i++) {
+            float target = clampCentre(cx[i], window);
+            float prev = i == 0 ? target : fwd[i - 1];
+            fwd[i] = Math.abs(target - prev) < window * 0.08f ? prev : prev + (target - prev) * 0.5f;
+        }
+        for (int i = n - 1; i >= 0; i--) {
+            float target = clampCentre(cx[i], window);
+            float prev = i == n - 1 ? target : back[i + 1];
+            back[i] = Math.abs(target - prev) < window * 0.08f ? prev : prev + (target - prev) * 0.5f;
+        }
+        for (int i = 0; i < n; i++) cam[i] = clampCentre((fwd[i] + back[i]) / 2f, window);
+        return new FaceTrack(startMs, step, window, cx, cy, fh, cam, any);
+    }
+
     private static float clampCentre(float c, float window) {
         return Math.max(window / 2, Math.min(1 - window / 2, c));
     }

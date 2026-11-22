@@ -218,6 +218,7 @@ public class ClipsPlugin extends Plugin {
         final String title = call.getString("title", "");
         final String speech = call.getString("speech", "");
         final JSArray capsIn = call.getArray("captions", new JSArray());
+        final JSObject captionLook = call.getObject("captionLook");
         VideoWorkService.start(getContext());
         Job job = newJob("clip", call);
         job.stage = "preparing";
@@ -305,15 +306,28 @@ public class ClipsPlugin extends Plugin {
                 job.stage = "framing";
                 handler.post(() -> publishJobs(false));
                 float aspect = SmartFrame.aspect(getContext(), uri);
+                String framing = steps.optString("framing", "smart");
+                boolean styled = steps.optBoolean("captions", true) && "styled".equals(steps.optString("captionStyle"));
+                // Where the face is over time: to follow it ("Track face"), and to keep styled captions off it
+                boolean needTrack = "track".equals(framing) || (styled && "smart".equals(steps.optString("captionPlace", "smart")) && !"fit".equals(framing));
+                SmartFrame.FaceTrack track = null;
                 List<SmartFrame.Shot> shots;
-                if ("smart".equals(steps.optString("framing", "smart"))) {
+                if ("smart".equals(framing)) {
                     shots = SmartFrame.analyse(getContext(), uri, from, to, aspect, pct -> {
-                        job.percent = 30 + pct * 40 / 100;
+                        job.percent = 30 + pct * (needTrack ? 20 : 40) / 100;
                         publishJobs(false);
                     });
                 } else {
                     shots = new ArrayList<>();
-                    shots.add(new SmartFrame.Shot(aspect > 0.7f, 0.5f, from, to));
+                    // Track face always crops to vertical; whole frame keeps everything
+                    shots.add(new SmartFrame.Shot(!"track".equals(framing) && aspect > 0.7f, 0.5f, from, to));
+                }
+                if (needTrack) {
+                    final int pFrom = "smart".equals(framing) ? 50 : 30, pSpan = "smart".equals(framing) ? 20 : 40;
+                    track = SmartFrame.track(getContext(), uri, from, to, aspect, pct -> {
+                        job.percent = pFrom + pct * pSpan / 100;
+                        publishJobs(false);
+                    });
                 }
                 boolean trim = voice == null && steps.optBoolean("trimPauses");
                 boolean even = voice == null && steps.optBoolean("evenVolume");
@@ -359,6 +373,7 @@ public class ClipsPlugin extends Plugin {
                 final long totalUs = (voice != null ? Math.max(voiceMs, totalMs) : totalMs) * 1000;
                 final File voiceFile = voice;
                 final float gain = scan.gain;
+                final SmartFrame.FaceTrack faceTrack = track;
                 job.note = notes.isEmpty() ? null : String.join(" ", notes);
                 handler.post(() -> {
                     job.stage = "queued";
@@ -366,7 +381,7 @@ public class ClipsPlugin extends Plugin {
                     publishJobs(true);
                     enqueue(job, () -> {
                         job.stage = "rendering";
-                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile);
+                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook);
                     });
                 });
                 voice = null; // handed to the render, which cleans it up
@@ -380,7 +395,8 @@ public class ClipsPlugin extends Plugin {
     }
 
     private void formulaOnMain(Job job, Uri uri, JSObject steps, String title, float aspect, List<SmartFrame.Shot> shots, List<long[]> pieces,
-                               List<FormulaOverlays.Cap> caps, List<Long> picUs, List<Bitmap[]> picFrames, long totalUs, float gain, File voice) {
+                               List<FormulaOverlays.Cap> caps, List<Long> picUs, List<Bitmap[]> picFrames, long totalUs, float gain, File voice,
+                               SmartFrame.FaceTrack track, JSObject captionLook) {
         try {
             File out = new File(videosDir(), "rupantar-" + System.currentTimeMillis() + ".mp4");
             android.content.res.AssetManager assets = getContext().getAssets();
@@ -388,6 +404,12 @@ public class ClipsPlugin extends Plugin {
             float videoBand = Math.min(1f, (1080f / aspect) / 1920f);
             boolean hook = steps.optBoolean("hook", true), punch = steps.optBoolean("punchIn"), bar = steps.optBoolean("progressBar");
             String style = steps.optString("captionStyle", "pop");
+            boolean tracking = track != null && "track".equals(steps.optString("framing"));
+            List<long[]> picWindows = new ArrayList<>();
+            for (long at : picUs) picWindows.add(new long[]{at, at + FormulaOverlays.Picture.SHOW_US});
+            StyledCaptions.Look styledLook = "styled".equals(style) && !caps.isEmpty()
+                ? new StyledCaptions.Look(assets, captionLook, caps, steps.optBoolean("captionAnimate", true), "smart".equals(steps.optString("captionPlace", "smart")), picWindows)
+                : null;
 
             ImmutableList.Builder<EditedMediaItem> items = ImmutableList.builder();
             long offUs = 0;
@@ -406,9 +428,25 @@ public class ClipsPlugin extends Plugin {
                     overlays.add(new FitFrame(assets, hook ? title : "", videoBand));
                 } else {
                     float tx = (0.5f - shot.centerX) * 2f;
-                    float limit = Math.max(0f, 1f - window);
+                    final float limit = Math.max(0f, 1f - window);
                     final float shift = Math.max(-limit, Math.min(limit, tx));
-                    if (Math.abs(shift) > 0.001f) {
+                    if (tracking) {
+                        // The window glides with the face, moment by moment
+                        final long pieceSrc = pc[0];
+                        fx.add(new androidx.media3.effect.MatrixTransformation() {
+                            long base = -1;
+
+                            @Override
+                            public android.graphics.Matrix getMatrix(long presentationTimeUs) {
+                                if (base < 0) base = presentationTimeUs;
+                                float cam = track.camAt(pieceSrc + (presentationTimeUs - base) / 1000);
+                                float sh = Math.max(-limit, Math.min(limit, (0.5f - cam) * 2f));
+                                android.graphics.Matrix m = new android.graphics.Matrix();
+                                m.postTranslate(sh, 0);
+                                return m;
+                            }
+                        });
+                    } else if (Math.abs(shift) > 0.001f) {
                         fx.add((androidx.media3.effect.MatrixTransformation) t -> {
                             android.graphics.Matrix m = new android.graphics.Matrix();
                             m.postTranslate(shift, 0);
@@ -426,7 +464,23 @@ public class ClipsPlugin extends Plugin {
                     }
                     if (hook && offUs < 3_000_000 && !title.isEmpty()) overlays.add(new FormulaOverlays.Hook(assets, title, offUs, 3_000_000));
                 }
-                if (!caps.isEmpty()) overlays.add(new FormulaOverlays.Captions(assets, caps, style, offUs, shot.fit ? -Math.min(0.8f, videoBand + 0.22f) : -0.55f));
+                if (styledLook != null) {
+                    // Styled captions: placed around the face (where it is in the finished frame)
+                    final long pieceSrc = pc[0], pieceOff = offUs;
+                    final float shotCentre = shot.centerX;
+                    StyledCaptions.FaceAt faceAt = track == null || shot.fit ? null : clipUs -> {
+                        long src = pieceSrc + (clipUs - pieceOff) / 1000;
+                        float[] f = track.faceAt(src);
+                        float cam = tracking ? track.camAt(src) : Math.max(window / 2, Math.min(1 - window / 2, shotCentre));
+                        float x = window >= 0.99f ? f[0] : 0.5f + (f[0] - cam) / window;
+                        return new float[]{x, f[1], f[2]};
+                    };
+                    float vh = 1920f * videoBand, top = (1920f - vh) / 2f;
+                    float band = shot.fit && videoBand < 0.85f ? top + vh + (1920f - top - vh) / 2f : 0;
+                    overlays.add(new StyledCaptions.Overlay(styledLook, faceAt, band, offUs));
+                } else if (!caps.isEmpty()) {
+                    overlays.add(new FormulaOverlays.Captions(assets, caps, style, offUs, shot.fit ? -Math.min(0.8f, videoBand + 0.22f) : -0.55f));
+                }
                 for (int i = 0; i < picUs.size(); i++) {
                     long at = picUs.get(i);
                     if (at < offUs + lenUs && at + FormulaOverlays.Picture.SHOW_US > offUs) overlays.add(new FormulaOverlays.Picture(picFrames.get(i), at, offUs));

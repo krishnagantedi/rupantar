@@ -49,6 +49,7 @@ export interface ClipsPlugin {
     speech: string;
     baseUrl: string;
     steps: Record<string, unknown>;
+    captionLook?: unknown;
   }): Promise<VideoJob>;
   /** The whole AI video on the phone, so it survives the screen turning off (app builds from Nov 2026) */
   makeAiFromServer(o: JobInfo & { baseUrl: string; body: Record<string, unknown> }): Promise<VideoJob>;

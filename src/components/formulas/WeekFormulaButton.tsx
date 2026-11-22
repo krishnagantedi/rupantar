@@ -10,7 +10,7 @@ import { isApp } from "@/lib/native";
 const noop = () => () => {};
 
 /** "Apply a formula to this week": every Short made with one set of edits, in the background */
-export function WeekFormulaButton({ project, shorts, segments }: { project: { id: string; title: string; durationMin?: number }; shorts: ShortScript[]; segments?: Segment[] }) {
+export function WeekFormulaButton({ project, shorts, segments }: { project: { id: string; title: string; durationMin?: number; language?: string }; shorts: ShortScript[]; segments?: Segment[] }) {
   const app = useSyncExternalStore(noop, isApp, () => false);
   const [open, setOpen] = useState(false);
   if (!app) return null;
