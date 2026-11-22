@@ -5,6 +5,12 @@ export const EXPLAINER_VERSION = "explainer.v1";
 
 export const MOVES = ["push", "pull", "left", "right", "up"] as const;
 export const FX = ["rings", "pulse", "path", "scan", "none"] as const;
+export const GRAPHICS = ["stat", "icons", "cards", "checks", "flow", "chip", "none"] as const;
+export const GRAPHIC_ICONS = [
+  "card", "chat", "search", "key", "sparkle", "download", "upload", "users", "phone", "rupee", "dollar", "chart", "trend", "check",
+  "cross", "calendar", "link", "plus", "grid", "doc", "copy", "clock", "rocket", "globe", "lock", "mic", "video", "play", "bulb",
+  "target", "heart", "star", "bell", "code", "gift", "home", "eye", "share", "bookmark", "scissors", "hash", "bolt", "wallet", "shield",
+] as const;
 
 /**
  * An explainer Short: every few words a new shot, each one a picture of exactly what is being said,
@@ -29,6 +35,7 @@ Closing line: ${script.cta}
    - a person from behind or as a faceless figure doing the action, hands holding a phone with the relevant screen,
    - a concept made physical (money as a stack of coins, growth as a staircase of blocks, data as glowing cubes, a lock for privacy).
    "visual": English, max 30 words, concrete: subject, what it is doing, camera angle. No text, numbers, logos or brands in the picture.
+   Every scene must look clearly DIFFERENT from the others: a different main object and a different framing (extreme close-up, wide room, top-down, low angle, hands in frame). Never the same desk or device twice.
    "labels": 0-3 parts of that picture worth pointing at (max 2 words each, English or the common English word used in the script, e.g. "battery", "Bluetooth chip", "speaker"). Only parts that will really be visible.
 
 4. SHOTS: split each line into 1-3 shots at natural breaks (clauses, commas, "and", "but"). A shot lasts 1.5-3.5 seconds of speech.
@@ -38,10 +45,18 @@ Closing line: ${script.cta}
    "focus": one of the scene's labels to move the camera toward, or "".
    "fx": overlay, one of ${FX.join(", ")} (rings = signal or range spreading out, pulse = something important or alive, path = movement between places, scan = searching or reading data, none). Use none for at least a third of shots.
    "key": the ONE word from "text" a viewer must notice (a noun, term or number, copied exactly), or "".
+   "graphic": an animated diagram drawn over the picture that makes THIS shot's words visible. Give one to at least two thirds of the shots, and ALWAYS for numbers, prices, lists, steps, results, comparisons and abstract claims:
+     stat = one big figure (value: "$29", "5 min", "100") with a short label;
+     icons = 2-5 things named in the words (e.g. views, comments, shares, saves), each an icon + label;
+     cards = 2-4 options or plans compared (label + value + sub, e.g. "Basic", "$29", "100 clips");
+     checks = 2-4 benefits or done items; flow = 2-4 steps in order (icon + label);
+     chip = one icon + a 1-3 word phrase for an idea or claim (e.g. "auto-generated", "no daily grind").
+     Labels are 1-3 words in the same language and script as "say" (numbers as digits, English product terms stay English). "icon" from: ${GRAPHIC_ICONS.join(", ")}.
+     Use {"type":"none"} only when the picture alone shows the words. Spread the content: don't repeat the same items in back-to-back shots.
 
 Return ONLY JSON, no other text:
-{"topic":"","world":"","scenes":[{"visual":"","labels":[""]}],"lines":[{"say":"","pace":1.0,"pause":300,"shots":[{"text":"","scene":0,"move":"push","focus":"","fx":"none","key":""}]}]}
+{"topic":"","world":"","scenes":[{"visual":"","labels":[""]}],"lines":[{"say":"","pace":1.0,"pause":300,"shots":[{"text":"","scene":0,"move":"push","focus":"","fx":"none","key":"","graphic":{"type":"icons","title":"","items":[{"icon":"","label":"","value":"","sub":""}]}}]}]}
 
 LANGUAGE of "say" and "text" (most important): ${voiceRules(language, style)}
-Everything else (world, visual, labels) is in English.`;
+World, visual and scene labels are in English; graphic labels follow "say".`;
 }

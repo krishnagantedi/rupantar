@@ -2,11 +2,50 @@ import "server-only";
 import { z } from "zod";
 import { jsonrepair } from "jsonrepair";
 import type { LangId, WritingStyle } from "@/lib/prefs";
-import { EXPLAINER_VERSION, explainerPrompt, FX, MOVES } from "@/prompts/explainer.v1";
+import { EXPLAINER_VERSION, explainerPrompt, FX, GRAPHIC_ICONS, GRAPHICS, MOVES } from "@/prompts/explainer.v1";
 import { complete, extractJson } from "@/lib/server/llm";
 import type { TimedWord } from "@/lib/server/scribe";
 
 /* ---------- the plan ---------- */
+
+const ItemSchema = z.object({
+  icon: z.coerce.string().catch("").default(""),
+  label: z.coerce.string().catch("").default(""),
+  value: z.coerce.string().catch("").default(""),
+  sub: z.coerce.string().catch("").default(""),
+});
+const GraphicSchema = z.object({
+  type: z.enum(GRAPHICS).catch("none"),
+  title: z.coerce.string().catch("").default(""),
+  items: z.array(z.unknown()).catch([]).default([]).transform((xs) =>
+    xs
+      .map((x) => ItemSchema.safeParse(typeof x === "string" ? { label: x } : x))
+      .filter((r) => r.success)
+      .map((r) => {
+        const it = r.data!;
+        return {
+          icon: (GRAPHIC_ICONS as readonly string[]).includes(it.icon) ? it.icon : "sparkle",
+          label: it.label.trim().slice(0, 28),
+          value: it.value.trim().slice(0, 14),
+          sub: it.sub.trim().slice(0, 28),
+        };
+      })
+      .filter((it) => it.label || it.value)
+      .slice(0, 5),
+  ),
+});
+export type Graphic = z.infer<typeof GraphicSchema>;
+
+/** A graphic needs enough to show; otherwise none */
+function usable(g: Graphic | undefined): Graphic {
+  if (!g) return { type: "none", title: "", items: [] };
+  const n = g.items.length;
+  const ok =
+    (g.type === "stat" && n >= 1 && Boolean(g.items[0].value || g.items[0].label)) ||
+    (g.type === "chip" && n >= 1) ||
+    (["icons", "cards", "checks", "flow"].includes(g.type) && n >= 2);
+  return ok ? { ...g, items: g.type === "stat" || g.type === "chip" ? g.items.slice(0, 1) : g.items.slice(0, g.type === "icons" ? 5 : 4) } : { type: "none", title: "", items: [] };
+}
 
 const ShotSchema = z.object({
   text: z.coerce.string(),
@@ -15,6 +54,7 @@ const ShotSchema = z.object({
   focus: z.coerce.string().catch("").default(""),
   fx: z.enum(FX).catch("none"),
   key: z.coerce.string().catch("").default(""),
+  graphic: z.unknown().optional().transform((g) => usable(GraphicSchema.safeParse(g ?? {}).data)),
 });
 const LineSchema = z.object({
   say: z.string().min(2),
@@ -45,7 +85,7 @@ const words = (s: string) => s.trim().split(/\s+/).filter(Boolean);
 function fitShots(say: string, shots: Shot[], sceneCount: number, last: number): Shot[] {
   const all = words(say);
   const given = shots.filter((s) => words(s.text).length > 0);
-  const fallback: Shot = { text: say, scene: last, move: "push", focus: "", fx: "none", key: "" };
+  const fallback: Shot = { text: say, scene: last, move: "push", focus: "", fx: "none", key: "", graphic: { type: "none", title: "", items: [] } };
   if (!given.length) return [fallback];
   const counts = given.map((s) => words(s.text).length);
   const total = counts.reduce((a, b) => a + b, 0);
@@ -155,7 +195,7 @@ export function timeWords(lines: { say: string }[], timings: { startMs: number; 
 }
 
 export type CaptionGroup = { startMs: number; endMs: number; words: { text: string; at: number; key: boolean }[] };
-export type TimedShot = Shot & { startMs: number; endMs: number };
+export type TimedShot = Shot & { startMs: number; endMs: number; itemsAt: number[] };
 
 /** Shots and caption groups (1-4 words, cut at punctuation) on the voice's clock */
 export function layOutTimes(lines: ExplainerLine[], timed: Word[][], totalMs: number) {
@@ -169,7 +209,16 @@ export function layOutTimes(lines: ExplainerLine[], timed: Word[][], totalMs: nu
       const mine = ws.slice(at, at + n);
       at += n;
       if (!mine.length) continue;
-      shots.push({ ...s, startMs: Math.max(0, mine[0].startMs - 120), endMs: 0 });
+      // Each graphic item appears when its word is said, otherwise one after another through the shot
+      const span = Math.max(600, (mine[mine.length - 1].endMs - mine[0].startMs) * 0.8);
+      const itemsAt = s.graphic.items.map((it, k) => {
+        const firstWord = strip(words(it.label || it.value)[0] ?? "");
+        const hit = firstWord ? mine.find((w) => strip(w.text) === firstWord || (firstWord.length > 3 && strip(w.text).startsWith(firstWord.slice(0, 4)))) : undefined;
+        return hit ? hit.startMs : Math.round(mine[0].startMs + 150 + (span * k) / Math.max(1, s.graphic.items.length));
+      });
+      // Never earlier than the item before it
+      for (let k = 1; k < itemsAt.length; k++) itemsAt[k] = Math.max(itemsAt[k], itemsAt[k - 1] + 150);
+      shots.push({ ...s, startMs: Math.max(0, mine[0].startMs - 120), endMs: 0, itemsAt });
       // Caption groups inside the shot
       let cur: Word[] = [];
       const flush = () => {

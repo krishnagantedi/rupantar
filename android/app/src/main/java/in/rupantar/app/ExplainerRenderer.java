@@ -47,10 +47,17 @@ final class ExplainerRenderer extends BitmapOverlay {
         final List<Spot> spots = new ArrayList<>();
     }
 
+    static final class Item {
+        String icon = "sparkle", label = "", value = "", sub = "";
+        long atUs;
+    }
+
     static final class Shot {
         long startUs, endUs;
         int scene;
         String move = "push", focus = "", fx = "none";
+        String graphic = "none", title = "";
+        final List<Item> items = new ArrayList<>();
     }
 
     static final class Word {
@@ -70,7 +77,8 @@ final class ExplainerRenderer extends BitmapOverlay {
     private final List<Shot> shots;
     private final List<Group> groups;
     private final int bg, accent, select;
-    private final Typeface capFace, labelFace;
+    private final Typeface capFace, labelFace, boldFace;
+    private final Icons icons = new Icons();
     private final Bitmap[] frames = new Bitmap[2];
     private int flip;
     private long baseUs = -1;
@@ -95,6 +103,7 @@ final class ExplainerRenderer extends BitmapOverlay {
         select = color(mood, "select", 0xFF3D7BFF);
         capFace = face(assets, 620, language);
         labelFace = face(assets, 520, language);
+        boldFace = face(assets, 760, language);
         frames[0] = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         frames[1] = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         line.setStyle(Paint.Style.STROKE);
@@ -116,6 +125,25 @@ final class ExplainerRenderer extends BitmapOverlay {
             s.move = o.optString("move", "push");
             s.focus = o.optString("focus", "");
             s.fx = o.optString("fx", "none");
+            JSONObject g = o.optJSONObject("graphic");
+            JSONArray at = o.optJSONArray("itemsAt");
+            if (g != null) {
+                s.graphic = g.optString("type", "none");
+                s.title = g.optString("title", "");
+                JSONArray items = g.optJSONArray("items");
+                for (int k = 0; items != null && k < items.length() && k < 5; k++) {
+                    JSONObject it = items.optJSONObject(k);
+                    if (it == null) continue;
+                    Item x = new Item();
+                    x.icon = it.optString("icon", "sparkle");
+                    x.label = it.optString("label", "");
+                    x.value = it.optString("value", "");
+                    x.sub = it.optString("sub", "");
+                    x.atUs = at != null && k < at.length() ? at.optLong(k) * 1000 : s.startUs + 200_000L * (k + 1);
+                    s.items.add(x);
+                }
+                if (s.items.isEmpty()) s.graphic = "none";
+            }
             if (s.endUs > s.startUs) out.add(s);
         }
         return out;
@@ -308,8 +336,16 @@ final class ExplainerRenderer extends BitmapOverlay {
             picture(c, sceneOf(s), cam, fade);
         }
         float settle = newPicture ? clamp((local - THROUGH * 0.6f) / 0.35f) : 1f;
-        effects(c, s, sceneOf(s), cam, local, settle);
-        labels(c, s, sceneOf(s), cam, newPicture ? local - THROUGH * 0.7f : local + 1f, i);
+        boolean graphic = !"none".equals(s.graphic);
+        if (graphic) {
+            // The picture steps back so the diagram reads
+            p.setColor(bg);
+            p.setAlpha((int) (130 * smooth(local / 0.35f)));
+            c.drawRect(0, 0, W, H, p);
+            p.setAlpha(255);
+        } else effects(c, s, sceneOf(s), cam, local, settle);
+        if (!graphic) labels(c, s, sceneOf(s), cam, newPicture ? local - THROUGH * 0.7f : local + 1f, i);
+        if (graphic) graphic(c, s, tUs);
     }
 
     /** The picture, covering the frame, through the camera */
@@ -317,11 +353,26 @@ final class ExplainerRenderer extends BitmapOverlay {
         if (alpha <= 0.01f) return;
         transform(sc, k);
         if (sc.image == null) {
-            // No picture: a soft glow so the frame isn't empty
-            p.setShader(new RadialGradient(W / 2f, H * 0.55f, W * 0.7f, (accent & 0x00FFFFFF) | 0x33000000, 0x00000000, Shader.TileMode.CLAMP));
+            // No picture: a lit floor in perspective, drifting with the camera, so the frame is never empty
+            int save = c.save();
+            c.translate(k.dx * 0.5f, k.dy * 0.5f);
+            p.setShader(new RadialGradient(W / 2f, H * 0.6f, W * 0.75f, (accent & 0x00FFFFFF) | 0x38000000, 0x00000000, Shader.TileMode.CLAMP));
             p.setAlpha((int) (255 * alpha));
-            c.drawRect(0, 0, W, H, p);
+            c.drawRect(-200, -200, W + 200, H + 200, p);
             p.setShader(null);
+            line.setPathEffect(null);
+            line.setStrokeWidth(1.6f);
+            float horizon = H * 0.46f;
+            for (int n = -9; n <= 9; n++) {
+                line.setColor((accent & 0x00FFFFFF) | ((int) (46 * alpha * (1 - Math.abs(n) / 10f)) << 24));
+                c.drawLine(W / 2f + n * 40, horizon, W / 2f + n * 260 * k.zoom, H + 40, line);
+            }
+            for (int n = 1; n <= 12; n++) {
+                float f = n / 12f, y = horizon + (H + 40 - horizon) * f * f;
+                line.setColor((accent & 0x00FFFFFF) | ((int) (40 * alpha * f) << 24));
+                c.drawLine(-200, y, W + 200, y, line);
+            }
+            c.restoreToCount(save);
             p.setAlpha(255);
             return;
         }
@@ -512,6 +563,288 @@ final class ExplainerRenderer extends BitmapOverlay {
         }
         text.setAlpha(255);
         text.clearShadowLayer();
+    }
+
+    /* ---------- diagrams: stats, icons, cards, checks, steps, chips ---------- */
+
+    private static final float G_TOP = H * 0.36f, G_BOTTOM = H * 0.84f;
+
+    private int white(float a) {
+        return ((int) (255 * clamp(a)) << 24) | 0xFFFFFF;
+    }
+
+    private int accentA(float a) {
+        return ((int) (255 * clamp(a)) << 24) | (accent & 0x00FFFFFF);
+    }
+
+    /** How far an item has come in: 0 before its moment, 1 once settled */
+    private static float arrive(long tUs, long atUs) {
+        return clamp((tUs - (atUs - 60_000)) / 320_000f);
+    }
+
+    /** A frosted card: dark glass with a fine edge, lit along the top */
+    private void glass(Canvas c, float l, float t, float rt, float b, float rad, float a, boolean lit) {
+        r.set(l, t, rt, b);
+        p.setShader(new LinearGradient(0, t, 0, b, (int) (a * 0x2A) << 24 | 0xFFFFFF, (int) (a * 0x0C) << 24 | 0xFFFFFF, Shader.TileMode.CLAMP));
+        c.drawRoundRect(r, rad, rad, p);
+        p.setShader(null);
+        line.setPathEffect(null);
+        line.setStrokeWidth(lit ? 3f : 2f);
+        line.setColor(lit ? accentA(a * 0.9f) : white(a * 0.18f));
+        c.drawRoundRect(r, rad, rad, line);
+        if (lit) {
+            p.setShader(new RadialGradient((l + rt) / 2f, b, (rt - l) * 0.7f, accentA(a * 0.22f), accent & 0x00FFFFFF, Shader.TileMode.CLAMP));
+            c.drawRoundRect(r, rad, rad, p);
+            p.setShader(null);
+        }
+    }
+
+    private void label(Canvas c, String s, float x, float y, float size, Typeface tf, int color, Paint.Align align, float maxW) {
+        if (s == null || s.isEmpty()) return;
+        text.setTypeface(tf);
+        text.setTextSize(size);
+        text.setTextAlign(align);
+        text.setColor(color);
+        float w = text.measureText(s);
+        if (w > maxW) text.setTextSize(size * maxW / w);
+        c.drawText(s, x, y, text);
+        text.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void graphic(Canvas c, Shot s, long tUs) {
+        text.clearShadowLayer();
+        text.setMaskFilter(null);
+        float local = (tUs - s.startUs) / 1e6f;
+        float out = clamp((s.endUs - tUs) / 180_000f);
+        int save = c.save();
+        // A gentle float so the diagram feels alive
+        c.translate(0, (float) Math.sin(local * 1.3f) * 6);
+        switch (s.graphic) {
+            case "stat": stat(c, s, tUs, out); break;
+            case "icons": iconRow(c, s, tUs, out); break;
+            case "cards": cards(c, s, tUs, out); break;
+            case "checks": checks(c, s, tUs, out, false); break;
+            case "flow": checks(c, s, tUs, out, true); break;
+            case "chip": chip(c, s, tUs, out); break;
+            default:
+        }
+        c.restoreToCount(save);
+        text.setAlpha(255);
+    }
+
+    /** One big figure that counts up, with its label on a glass pill */
+    private void stat(Canvas c, Shot s, long tUs, float out) {
+        Item it = s.items.get(0);
+        float a = easeOut(arrive(tUs, it.atUs)) * out;
+        if (a <= 0) return;
+        String value = it.value.isEmpty() ? it.label : it.value;
+        String shown = countUp(value, clamp((tUs - it.atUs) / 650_000f));
+        float cy = H * 0.56f;
+        // Halo
+        p.setShader(new RadialGradient(W / 2f, cy - 40, 420, accentA(0.28f * a), accent & 0x00FFFFFF, Shader.TileMode.CLAMP));
+        c.drawCircle(W / 2f, cy - 40, 420, p);
+        p.setShader(null);
+        float sc = 0.85f + 0.15f * a;
+        int save = c.save();
+        c.scale(sc, sc, W / 2f, cy);
+        text.setShadowLayer(30, 0, 0, accentA(0.7f * a));
+        label(c, shown, W / 2f, cy + 40, 200, boldFace, white(a), Paint.Align.CENTER, W - 140);
+        text.clearShadowLayer();
+        c.restoreToCount(save);
+        String under = it.value.isEmpty() ? it.sub : it.label + (it.sub.isEmpty() ? "" : " · " + it.sub);
+        if (!under.isEmpty()) {
+            text.setTypeface(labelFace);
+            text.setTextSize(44);
+            float tw = Math.min(W - 160, text.measureText(under));
+            float la = clamp((tUs - it.atUs - 200_000) / 300_000f) * out;
+            glass(c, W / 2f - tw / 2 - 36, cy + 110, W / 2f + tw / 2 + 36, cy + 200, 45, la, false);
+            label(c, under, W / 2f, cy + 170, 44, labelFace, white(la * 0.92f), Paint.Align.CENTER, W - 160);
+        }
+    }
+
+    /** "$29" counting up from 0 as it lands; words stay as they are */
+    private static String countUp(String v, float k) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d[\\d,]*(?:\\.\\d+)?)").matcher(v);
+        if (!m.find() || k >= 1) return v;
+        String num = m.group(1);
+        try {
+            double target = Double.parseDouble(num.replace(",", ""));
+            double now = target * easeOut(k);
+            boolean dec = num.contains(".");
+            String n = dec ? String.format(java.util.Locale.US, "%.1f", now) : (num.contains(",") ? String.format(java.util.Locale.US, "%,d", Math.round(now)) : String.valueOf(Math.round(now)));
+            return v.substring(0, m.start(1)) + n + v.substring(m.end(1));
+        } catch (Exception e) {
+            return v;
+        }
+    }
+
+    /** Icon tiles that pop in as each is named, with a ring that ripples out */
+    private void iconRow(Canvas c, Shot s, long tUs, float out) {
+        int n = s.items.size();
+        int perRow = n == 4 ? 2 : Math.min(3, n);
+        float tile = n <= 3 ? 250 : 220, gap = 36;
+        int rows = (n + perRow - 1) / perRow;
+        float totalH = rows * (tile + 70) + (rows - 1) * gap;
+        float top = (G_TOP + G_BOTTOM) / 2f - totalH / 2f;
+        for (int i = 0; i < n; i++) {
+            Item it = s.items.get(i);
+            int row = i / perRow, col = i % perRow;
+            int inRow = Math.min(perRow, n - row * perRow);
+            float rowW = inRow * tile + (inRow - 1) * gap;
+            float x = (W - rowW) / 2f + col * (tile + gap), y = top + row * (tile + 70 + gap);
+            float k = arrive(tUs, it.atUs);
+            if (k <= 0) continue;
+            float a = easeOut(k) * out;
+            boolean latest = i == n - 1 || arrive(tUs, s.items.get(i + 1).atUs) <= 0;
+            float sc = 0.7f + 0.3f * back(k);
+            int save = c.save();
+            c.scale(sc, sc, x + tile / 2, y + tile / 2);
+            glass(c, x, y, x + tile, y + tile, 44, a, latest);
+            icons.draw(c, it.icon, x + tile * 0.3f, y + tile * 0.26f, tile * 0.4f, latest ? accentA(a) : white(a * 0.9f));
+            c.restoreToCount(save);
+            // Ripple as it lands
+            float rp = clamp((tUs - it.atUs) / 600_000f);
+            if (rp > 0 && rp < 1) {
+                line.setStrokeWidth(3);
+                line.setColor(accentA((1 - rp) * 0.7f * out));
+                r.set(x - 30 * rp, y - 30 * rp, x + tile + 30 * rp, y + tile + 30 * rp);
+                c.drawRoundRect(r, 44 + 20 * rp, 44 + 20 * rp, line);
+            }
+            label(c, it.label.isEmpty() ? it.value : it.label, x + tile / 2, y + tile + 52, 38, labelFace, white(a * 0.95f), Paint.Align.CENTER, tile + gap - 6);
+        }
+    }
+
+    /** Overshoot ease for pops */
+    private static float back(float k) {
+        k = clamp(k);
+        float c1 = 1.70158f, c3 = c1 + 1;
+        return 1 + c3 * (float) Math.pow(k - 1, 3) + c1 * (float) Math.pow(k - 1, 2);
+    }
+
+    /** Plans or options side by side as stacked cards; the newest lit */
+    private void cards(Canvas c, Shot s, long tUs, float out) {
+        int n = s.items.size();
+        float h = n <= 2 ? 230 : n == 3 ? 190 : 160, gap = 28, w = 860;
+        float totalH = n * h + (n - 1) * gap;
+        float top = (G_TOP + G_BOTTOM) / 2f - totalH / 2f + 20;
+        float l = (W - w) / 2f;
+        for (int i = 0; i < n; i++) {
+            Item it = s.items.get(i);
+            float k = arrive(tUs, it.atUs);
+            if (k <= 0) continue;
+            float a = easeOut(k) * out;
+            float y = top + i * (h + gap) + (1 - easeOut(k)) * 60;
+            boolean latest = i == n - 1 || arrive(tUs, s.items.get(i + 1).atUs) <= 0;
+            glass(c, l, y, l + w, y + h, 40, a, latest);
+            float mid = y + h / 2f;
+            boolean hasIcon = !it.icon.isEmpty() && !"sparkle".equals(it.icon);
+            float tx = l + 48;
+            if (hasIcon) {
+                icons.draw(c, it.icon, l + 44, mid - 34, 68, latest ? accentA(a) : white(a * 0.8f));
+                tx = l + 140;
+            }
+            float valW = 0;
+            if (!it.value.isEmpty()) {
+                text.setTypeface(boldFace);
+                text.setTextSize(h > 180 ? 86 : 70);
+                valW = Math.min(w * 0.45f, text.measureText(it.value));
+                label(c, countUp(it.value, clamp((tUs - it.atUs) / 500_000f)), l + w - 48, mid + (h > 180 ? 30 : 24), h > 180 ? 86 : 70, boldFace, latest ? accentA(a) : white(a), Paint.Align.RIGHT, w * 0.45f);
+            }
+            float room = w - (tx - l) - 48 - valW - 30;
+            if (it.sub.isEmpty()) label(c, it.label, tx, mid + 16, 48, boldFace, white(a), Paint.Align.LEFT, room);
+            else {
+                label(c, it.label, tx, mid - 6, 46, boldFace, white(a), Paint.Align.LEFT, room);
+                label(c, it.sub, tx, mid + 44, 34, labelFace, white(a * 0.62f), Paint.Align.LEFT, room);
+            }
+        }
+    }
+
+    /** A checklist that ticks itself, or steps joined by a line that draws down */
+    private void checks(Canvas c, Shot s, long tUs, float out, boolean flow) {
+        int n = s.items.size();
+        float rowH = n <= 3 ? 190 : 160;
+        float totalH = n * rowH;
+        float top = (G_TOP + G_BOTTOM) / 2f - totalH / 2f + 30;
+        float x0 = W * 0.2f;
+        for (int i = 0; i < n; i++) {
+            Item it = s.items.get(i);
+            float k = arrive(tUs, it.atUs);
+            if (k <= 0) continue;
+            float a = easeOut(k) * out;
+            float cy = top + i * rowH + rowH / 2f;
+            // The joining line grows to the next step once it arrives
+            if (flow && i > 0) {
+                float prevY = top + (i - 1) * rowH + rowH / 2f;
+                line.setPathEffect(null);
+                line.setStrokeWidth(4);
+                line.setColor(accentA(0.7f * out));
+                c.drawLine(x0, prevY + 52, x0, prevY + 52 + (cy - 52 - prevY - 52) * easeOut(k), line);
+            }
+            // Badge
+            p.setColor(bg);
+            c.drawCircle(x0, cy, 52, p);
+            line.setStrokeWidth(4);
+            line.setColor(accentA(a));
+            c.drawCircle(x0, cy, 52, line);
+            p.setShader(new RadialGradient(x0, cy, 90, accentA(0.25f * a), accent & 0x00FFFFFF, Shader.TileMode.CLAMP));
+            c.drawCircle(x0, cy, 90, p);
+            p.setShader(null);
+            if (flow) icons.draw(c, it.icon, x0 - 26, cy - 26, 52, accentA(a));
+            else {
+                // The tick draws itself
+                float d = clamp((tUs - it.atUs - 80_000) / 260_000f);
+                line.setStrokeWidth(8);
+                line.setColor(accentA(a));
+                float ax = x0 - 22, ay = cy + 2, bx = x0 - 6, by = cy + 18, cx2 = x0 + 24, cy2 = cy - 16;
+                float l1 = (float) Math.hypot(bx - ax, by - ay), l2 = (float) Math.hypot(cx2 - bx, cy2 - by);
+                float dd = d * (l1 + l2);
+                path.reset();
+                path.moveTo(ax, ay);
+                if (dd <= l1) path.lineTo(ax + (bx - ax) * dd / l1, ay + (by - ay) * dd / l1);
+                else { path.lineTo(bx, by); path.lineTo(bx + (cx2 - bx) * (dd - l1) / l2, by + (cy2 - by) * (dd - l1) / l2); }
+                c.drawPath(path, line);
+            }
+            float tx = x0 + 90 + (1 - easeOut(k)) * 40;
+            String main = it.label.isEmpty() ? it.value : it.label;
+            String sub = it.label.isEmpty() ? it.sub : (it.value.isEmpty() ? it.sub : it.value);
+            if (sub.isEmpty()) label(c, main, tx, cy + 18, 52, boldFace, white(a), Paint.Align.LEFT, W - tx - 60);
+            else {
+                label(c, main, tx, cy - 4, 50, boldFace, white(a), Paint.Align.LEFT, W - tx - 60);
+                label(c, sub, tx, cy + 46, 36, labelFace, white(a * 0.62f), Paint.Align.LEFT, W - tx - 60);
+            }
+        }
+    }
+
+    /** One idea as a glowing pill: an icon and a short phrase */
+    private void chip(Canvas c, Shot s, long tUs, float out) {
+        Item it = s.items.get(0);
+        float k = arrive(tUs, it.atUs);
+        if (k <= 0) return;
+        float a = easeOut(k) * out;
+        String t = it.label.isEmpty() ? it.value : it.label;
+        text.setTypeface(boldFace);
+        text.setTextSize(64);
+        float tw = Math.min(W - 300, text.measureText(t));
+        float w = tw + 120 + 64, h = 150;
+        float cx = W / 2f, cy = H * 0.6f;
+        float sc = 0.75f + 0.25f * back(k);
+        int save = c.save();
+        c.scale(sc, sc, cx, cy);
+        p.setShader(new RadialGradient(cx, cy, w * 0.75f, accentA(0.3f * a), accent & 0x00FFFFFF, Shader.TileMode.CLAMP));
+        c.drawCircle(cx, cy, w * 0.75f, p);
+        p.setShader(null);
+        glass(c, cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, h / 2, a, true);
+        icons.draw(c, it.icon, cx - w / 2 + 44, cy - 32, 64, accentA(a));
+        label(c, t, cx - w / 2 + 128, cy + 22, 64, boldFace, white(a), Paint.Align.LEFT, W - 300);
+        c.restoreToCount(save);
+        // Little sparks orbiting the pill
+        float local = (tUs - it.atUs) / 1e6f;
+        for (int n = 0; n < 3; n++) {
+            double ang = local * 1.4 + n * 2.1;
+            float sx = cx + (float) Math.cos(ang) * (w / 2 + 40), sy = cy + (float) Math.sin(ang) * (h / 2 + 40);
+            p.setColor(accentA(a * 0.8f));
+            c.drawCircle(sx, sy, 5, p);
+        }
     }
 
     /* ---------- caption ---------- */
