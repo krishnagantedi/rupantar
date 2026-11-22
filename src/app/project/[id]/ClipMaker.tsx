@@ -11,6 +11,8 @@ import { FONT_SETS } from "@/lib/styles";
 import { LookPicker } from "@/components/LookPicker";
 import { Sheet } from "@/components/Sheet";
 import { ApplySheet } from "@/components/formulas/ApplySheet";
+import { BUILT_IN, type Formula } from "@/lib/formulas";
+import { runFormula } from "@/lib/runFormula";
 import { LOOK_KEY } from "@/lib/make";
 
 function savedLook(): { preset: string; type: string } {
@@ -55,7 +57,31 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 }) {
   const router = useRouter();
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
-  const [smartCrop, setSmartCrop] = useState(false);
+  // Framing and caption look for Make clip, remembered on this phone
+  const [framing, setFramingState] = useState<"track" | "smart" | "fit">(() => {
+    if (typeof window === "undefined") return "track";
+    const v = localStorage.getItem("rupantar.framing");
+    return v === "fit" || v === "smart" ? v : "track";
+  });
+  const setFraming = (v: "track" | "smart" | "fit") => {
+    setFramingState(v);
+    try {
+      localStorage.setItem("rupantar.framing", v);
+    } catch {}
+  };
+  const [capLook, setCapLookState] = useState<{ preset: string; type: string; place: "smart" | "bottom" }>(() => {
+    try {
+      return { preset: "", type: "", place: "smart", ...JSON.parse(localStorage.getItem("rupantar.captionLook") ?? "{}") };
+    } catch {
+      return { preset: "", type: "", place: "smart" };
+    }
+  });
+  const setCapLook = (v: typeof capLook) => {
+    setCapLookState(v);
+    try {
+      localStorage.setItem("rupantar.captionLook", JSON.stringify(v));
+    } catch {}
+  };
   const [voice, setVoiceState] = useState<Voice>(() => {
     if (typeof window === "undefined") return "xfemale";
     const v = localStorage.getItem(VOICE_KEY) as Voice | null;
@@ -140,13 +166,48 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 
   /* Make clip: the chosen length of the creator's own video, from where this Short starts */
   async function makeClip(seconds: number, pick = false) {
-    const framing = smartCrop ? "smart" : "fit";
-    const { Clips, captionsFor } = await import("@/lib/native/clips");
-    const uri = pick ? await chooseVideo() : await knownVideo();
-    if (!uri) {
+    const uri0 = pick ? await chooseVideo() : await knownVideo();
+    if (!uri0) {
       if (!pick) setStage({ kind: "need-video", seconds });
       return;
     }
+    // Newer app builds: styled captions in the chosen fonts, placed around the face
+    try {
+      const base = BUILT_IN[0] as Extract<Formula, { kind: "clip" }>;
+      await runFormula(
+        {
+          ...base,
+          steps: {
+            ...base.steps,
+            framing,
+            trimPauses: false,
+            punchIn: false,
+            progressBar: false,
+            evenVolume: false,
+            pictures: false,
+            dub: false,
+            captionStyle: "styled",
+            captionFont: capLook.type,
+            captionPalette: capLook.preset,
+            captionPlace: capLook.place,
+            length: seconds >= sectionSec ? 0 : (seconds as 15 | 30 | 45 | 60),
+          },
+        },
+        { id: projectId, title: projectTitle, durationMin, segments, language },
+        { index, short },
+        uri0,
+      );
+      setStage({ kind: "queued", ai: false });
+      return;
+    } catch (e) {
+      if ((e as { code?: string }).code !== "UNIMPLEMENTED") {
+        setStage({ kind: "error", message: (e as Error).message || "The clip couldn't be started." });
+        return;
+      }
+    }
+    const legacyFraming = framing === "fit" ? "fit" : "smart";
+    const { Clips, captionsFor } = await import("@/lib/native/clips");
+    const uri = uri0;
     const startSec = first.start;
     const endSec = startSec + seconds;
     // Transcript lines inside the clip, trimmed to its end
@@ -162,7 +223,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         projectId,
         projectTitle,
         shortIndex: index,
-        framing,
+        framing: legacyFraming,
         captions: captionsFor(lines, startSec).filter((c) => c.startMs < seconds * 1000),
       });
       setStage({ kind: "queued", ai: false });
@@ -395,42 +456,60 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           }
         >
           <h3 className="text-[19px] font-semibold tracking-[-0.025em]">Framing</h3>
-          <div className="mt-3 grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Framing">
+          <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Framing">
             {(
               [
-                [false, "Full frame", "Your whole video, fitted to vertical"],
-                [true, "Follow speaker", "AI keeps the face in the middle"],
+                ["track", "Track face", "Always vertical; glides with the face"],
+                ["smart", "Follow speaker", "Crops, but keeps slides whole"],
+                ["fit", "Full frame", "The whole video, fitted"],
               ] as const
             ).map(([v, label, hint]) => {
-              const on = smartCrop === v;
+              const on = framing === v;
               return (
                 <button
-                  key={label}
+                  key={v}
                   type="button"
                   role="radio"
                   aria-checked={on}
-                  onClick={() => setSmartCrop(v)}
-                  className={`flex flex-col gap-3 rounded-[18px] border p-3.5 text-left ${on ? "border-teal bg-teal-tint" : "border-edge bg-surface"}`}
+                  onClick={() => setFraming(v)}
+                  className={`flex flex-col gap-2.5 rounded-[18px] border p-3 text-left ${on ? "border-teal bg-teal-tint" : "border-edge bg-surface"}`}
                 >
-                  {/* A 9:16 frame with the 16:9 video inside it, or a cropped one */}
-                  <span className="relative flex h-[84px] w-[48px] items-center justify-center overflow-hidden rounded-[8px] border border-edge-strong bg-bg" aria-hidden="true">
-                    {v ? (
-                      <span className={`h-full w-full ${on ? "bg-teal/30" : "bg-raised"}`}>
-                        <span className={`absolute left-1/2 top-[30%] h-4 w-4 -translate-x-1/2 rounded-full ${on ? "bg-teal" : "bg-ink-faint"}`} />
-                        <span className={`absolute -bottom-2 left-1/2 h-8 w-9 -translate-x-1/2 rounded-t-full ${on ? "bg-teal" : "bg-ink-faint"}`} />
-                      </span>
+                  <span className="relative flex h-[72px] w-[41px] items-center justify-center overflow-hidden rounded-[8px] border border-edge-strong bg-bg" aria-hidden="true">
+                    {v === "fit" ? (
+                      <span className={`h-[23px] w-full ${on ? "bg-teal/50" : "bg-raised"}`} />
                     ) : (
-                      <span className={`h-[27px] w-full ${on ? "bg-teal/50" : "bg-raised"}`} />
+                      <span className={`h-full w-full ${on ? "bg-teal/30" : "bg-raised"}`}>
+                        <span className={`absolute left-1/2 top-[30%] h-3.5 w-3.5 -translate-x-1/2 rounded-full ${on ? "bg-teal" : "bg-ink-faint"}`} />
+                        <span className={`absolute -bottom-2 left-1/2 h-7 w-8 -translate-x-1/2 rounded-t-full ${on ? "bg-teal" : "bg-ink-faint"}`} />
+                        {v === "track" && <span className={`absolute inset-x-1 top-[22%] h-[30%] rounded-[4px] border ${on ? "border-teal" : "border-ink-faint"}`} />}
+                      </span>
                     )}
                   </span>
                   <span>
-                    <span className="block text-[14px] font-semibold">{label}</span>
-                    <span className="mt-0.5 block text-[12px] leading-snug text-ink-faint">{hint}</span>
+                    <span className="block text-[13px] font-semibold leading-tight">{label}</span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-ink-faint">{hint}</span>
                   </span>
                 </button>
               );
             })}
           </div>
+
+          <h3 className="mt-9 text-[19px] font-semibold tracking-[-0.025em]">Captions</h3>
+          <p className="mb-3 mt-1 text-[13px] text-ink-soft">Your font pairing, the key word in a second font and colour, words appearing as they&rsquo;re said.</p>
+          <div className="mb-4 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Caption placement">
+            {(
+              [
+                ["smart", "Around the face"],
+                ["bottom", "Always bottom"],
+              ] as const
+            ).map(([v, l]) => (
+              <button key={v} type="button" role="radio" aria-checked={capLook.place === v} onClick={() => setCapLook({ ...capLook, place: v })}
+                className={`h-9 rounded-full border px-3.5 text-[12.5px] font-medium ${capLook.place === v ? "border-teal bg-teal text-on-accent" : "border-edge bg-surface text-ink-soft"}`}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <LookPicker captions look={{ preset: capLook.preset, type: capLook.type }} onChange={(l) => setCapLook({ ...capLook, preset: l.preset, type: l.type })} />
 
           <h3 className="mt-9 text-[19px] font-semibold tracking-[-0.025em]">Length</h3>
           <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Length">
