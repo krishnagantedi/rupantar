@@ -22,6 +22,8 @@ export type ClipSteps = {
   captionPlace: "smart" | "bottom";
   /** The word being said lights up */
   captionAnimate: boolean;
+  /** Two or three font pairings taking turns by sentence, in one colour set */
+  captionMix: boolean;
   /** When the video already has captions burned in: add none, or put ours near the top */
   ifCaptioned: "skip" | "top";
   hook: boolean;
@@ -105,6 +107,7 @@ const CLIP_BASE: ClipSteps = {
   captionPlace: "smart",
   captionAnimate: true,
   ifCaptioned: "skip",
+  captionMix: false,
   hook: true,
   progressBar: true,
   evenVolume: true,

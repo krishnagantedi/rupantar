@@ -9,7 +9,7 @@ import { isApp } from "@/lib/native";
 import { WaitCard } from "@/components/WaitCard";
 import { FONT_SETS } from "@/lib/styles";
 import { LookPicker } from "@/components/LookPicker";
-import { Sheet } from "@/components/Sheet";
+import { Sheet, Switch } from "@/components/Sheet";
 import { ApplySheet } from "@/components/formulas/ApplySheet";
 import { BUILT_IN, type Formula } from "@/lib/formulas";
 import { runFormula } from "@/lib/runFormula";
@@ -69,11 +69,11 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       localStorage.setItem("rupantar.framing", v);
     } catch {}
   };
-  const [capLook, setCapLookState] = useState<{ preset: string; type: string; place: "smart" | "bottom"; ifCaptioned: "skip" | "top" }>(() => {
+  const [capLook, setCapLookState] = useState<{ preset: string; type: string; place: "smart" | "bottom"; ifCaptioned: "skip" | "top"; mix: boolean }>(() => {
     try {
-      return { preset: "", type: "", place: "smart", ifCaptioned: "skip", ...JSON.parse(localStorage.getItem("rupantar.captionLook") ?? "{}") };
+      return { preset: "", type: "", place: "smart", ifCaptioned: "skip", mix: false, ...JSON.parse(localStorage.getItem("rupantar.captionLook") ?? "{}") };
     } catch {
-      return { preset: "", type: "", place: "smart", ifCaptioned: "skip" };
+      return { preset: "", type: "", place: "smart", ifCaptioned: "skip", mix: false };
     }
   });
   const setCapLook = (v: typeof capLook) => {
@@ -191,6 +191,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             captionPalette: capLook.preset,
             captionPlace: capLook.place,
             ifCaptioned: capLook.ifCaptioned,
+            captionMix: capLook.mix,
             length: seconds >= sectionSec ? 0 : (seconds as 15 | 30 | 45 | 60),
           },
         },
@@ -509,6 +510,13 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
                 {l}
               </button>
             ))}
+          </div>
+          <div className="mb-5 flex items-center gap-3">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-medium">Mix fonts within the video</span>
+              <span className="block text-[12px] text-ink-faint">Pairings take turns by sentence, same colours</span>
+            </span>
+            <Switch on={capLook.mix} onChange={(v) => setCapLook({ ...capLook, mix: v })} label="Mix fonts within the video" />
           </div>
           <p className="label mb-2 mt-1">IF THE VIDEO ALREADY HAS CAPTIONS</p>
           <div className="mb-5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="If the video already has captions">

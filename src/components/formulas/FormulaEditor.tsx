@@ -256,6 +256,13 @@ function ClipEdits({ s, set }: { s: ClipSteps; set: (p: Partial<ClipSteps>) => v
               </span>
               <Switch on={s.captionAnimate} onChange={(v) => set({ captionAnimate: v })} label="Light up the word being said" />
             </div>
+            <div className="mt-4 flex items-center gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-medium">Mix fonts within the video</span>
+                <span className="block text-[12px] text-ink-faint">Two or three pairings that suit each other, changing at each new sentence, in one set of colours</span>
+              </span>
+              <Switch on={s.captionMix} onChange={(v) => set({ captionMix: v })} label="Mix fonts within the video" />
+            </div>
             <p className="label mb-3 mt-6">FONTS AND COLOURS</p>
             <LookPicker captions look={{ preset: s.captionPalette, type: s.captionFont }} onChange={(l) => set({ captionPalette: l.preset, captionFont: l.type })} />
           </div>

@@ -33,11 +33,28 @@ final class StyledCaptions {
         float[] at(long clipUs);
     }
 
-    /** Fonts, colours and caption plans, shared by every piece of the clip */
-    static final class Look {
+    /** One font pairing: main and accent fonts, with how they're set */
+    static final class Faces {
         final Typeface display, accent;
         final float spacing, accentScale;
         final boolean boxActive;
+
+        Faces(AssetManager assets, JSONObject fonts) {
+            JSONObject indic = fonts == null ? null : fonts.optJSONObject("indic");
+            Typeface fallback = FormulaOverlays.inter(assets, 850);
+            display = fonts == null ? fallback : KeynoteRenderer.build(assets, fonts.optJSONObject("display"), indic == null ? null : indic.optJSONObject("display"), fallback);
+            Typeface acc = fonts == null ? null : KeynoteRenderer.build(assets, fonts.optJSONObject("accent"), indic == null ? null : (indic.optJSONObject("accent") != null ? indic.optJSONObject("accent") : indic.optJSONObject("display")), null);
+            accent = acc != null ? acc : display;
+            spacing = fonts == null ? -0.02f : (float) Math.max(-0.05, Math.min(0.06, fonts.optDouble("spacing", -0.02)));
+            accentScale = fonts == null ? 1.22f : (float) Math.max(1.1, Math.min(1.4, fonts.optDouble("accentScale", 1.12) + 0.12));
+            boxActive = fonts != null && fonts.optBoolean("highlight", false);
+        }
+    }
+
+    /** Fonts, colours and caption plans, shared by every piece of the clip */
+    static final class Look {
+        /** One pairing, or a few that take turns by sentence */
+        final Faces[] faces;
         final int accentColor, boxText;
         final List<FormulaOverlays.Cap> caps;
         final boolean animate, smartPlace, top;
@@ -47,15 +64,14 @@ final class StyledCaptions {
         final int[] sentenceOf;
 
         Look(AssetManager assets, JSONObject look, List<FormulaOverlays.Cap> caps, boolean animate, boolean smartPlace, List<long[]> pictureWindows, boolean top) {
-            JSONObject fonts = look == null ? null : look.optJSONObject("fonts");
-            JSONObject indic = fonts == null ? null : fonts.optJSONObject("indic");
-            Typeface fallback = FormulaOverlays.inter(assets, 850);
-            display = fonts == null ? fallback : KeynoteRenderer.build(assets, fonts.optJSONObject("display"), indic == null ? null : indic.optJSONObject("display"), fallback);
-            Typeface acc = fonts == null ? null : KeynoteRenderer.build(assets, fonts.optJSONObject("accent"), indic == null ? null : (indic.optJSONObject("accent") != null ? indic.optJSONObject("accent") : indic.optJSONObject("display")), null);
-            accent = acc != null ? acc : display;
-            spacing = fonts == null ? -0.02f : (float) Math.max(-0.05, Math.min(0.06, fonts.optDouble("spacing", -0.02)));
-            accentScale = fonts == null ? 1.22f : (float) Math.max(1.1, Math.min(1.4, fonts.optDouble("accentScale", 1.12) + 0.12));
-            boxActive = fonts != null && fonts.optBoolean("highlight", false);
+            List<Faces> fs = new ArrayList<>();
+            fs.add(new Faces(assets, look == null ? null : look.optJSONObject("fonts")));
+            org.json.JSONArray mix = look == null ? null : look.optJSONArray("mix");
+            for (int i = 0; mix != null && i < mix.length() && fs.size() < 3; i++) {
+                JSONObject m = mix.optJSONObject(i);
+                if (m != null && m.optJSONObject("fonts") != null) fs.add(new Faces(assets, m.optJSONObject("fonts")));
+            }
+            faces = fs.toArray(new Faces[0]);
 
             // The accent must read on a real video: the palette's strongest colour that isn't too dark
             JSONObject pal = look == null ? null : look.optJSONObject("palette");
@@ -122,6 +138,7 @@ final class StyledCaptions {
     static final class Plan {
         final List<Token> tokens = new ArrayList<>();
         String motion = "pop";
+        Faces face;
     }
 
     /* Spots: centre Y (share of height), left edge, width, alignment (-1 left, 0 centre, 1 right) */
@@ -175,7 +192,7 @@ final class StyledCaptions {
             // A quick fade only when silence follows; back-to-back captions simply swap
             boolean nextFollows = ci + 1 < look.caps.size() && look.caps.get(ci + 1).startUs - cap.endUs < 100_000;
             float out = nextFollows ? 1 : Math.max(0, Math.min(1, (cap.endUs - t) / 120_000f));
-            for (Token tk : plan.tokens) draw(c, tk, t, plan.motion, out);
+            for (Token tk : plan.tokens) draw(c, tk, t, plan.motion, plan.face, out);
             return b;
         }
 
@@ -227,6 +244,9 @@ final class StyledCaptions {
             int key = keyWord(words);
             Plan plan = new Plan();
             plan.motion = MOTIONS[look.sentenceOf[ci] % MOTIONS.length];
+            // Mixed pairings change at each new sentence
+            Faces fc = look.faces[look.sentenceOf[ci] % look.faces.length];
+            plan.face = fc;
 
             float x0, width, align, centreY;
             if (spot < 0) {
@@ -250,13 +270,13 @@ final class StyledCaptions {
                 float lineW = 0;
                 for (int i = 0; i < words.length; i++) {
                     boolean k = i == key;
-                    Typeface f = k ? look.accent : look.display;
-                    float size = k ? base * look.accentScale : base;
+                    Typeface f = k ? fc.accent : fc.display;
+                    float size = k ? base * fc.accentScale : base;
                     Token tk = new Token(words[i], f, size, k);
                     paint.setTypeface(f);
                     paint.setTextSize(size);
-                    paint.setLetterSpacing(k ? 0 : look.spacing);
-                    tk.width = paint.measureText(tk.text) + (look.boxActive ? size * 0.3f : 0);
+                    paint.setLetterSpacing(k ? 0 : fc.spacing);
+                    tk.width = paint.measureText(tk.text) + (fc.boxActive ? size * 0.3f : 0);
                     if (lineW > 0 && lineW + gap(base) + tk.width > width) {
                         line++;
                         lineW = 0;
@@ -312,7 +332,7 @@ final class StyledCaptions {
             return base * 0.24f;
         }
 
-        private void draw(Canvas c, Token tk, long t, String motion, float out) {
+        private void draw(Canvas c, Token tk, long t, String motion, Faces fc, float out) {
             long since = t - (tk.appearUs - 40_000);
             if (since < 0) return;
             float k = Math.min(1, since / 180_000f);
@@ -335,13 +355,13 @@ final class StyledCaptions {
 
             paint.setTypeface(tk.face);
             paint.setTextSize(tk.size);
-            paint.setLetterSpacing(tk.key ? 0 : look.spacing);
-            float pad = look.boxActive ? tk.size * 0.15f : 0;
+            paint.setLetterSpacing(tk.key ? 0 : fc.spacing);
+            float pad = fc.boxActive ? tk.size * 0.15f : 0;
             float cx = tk.x + tk.width / 2, cy = tk.baseline - tk.size * 0.35f;
             int save = c.save();
             c.translate(0, dy);
             c.scale(scale, scale, cx, cy);
-            boolean boxed = look.boxActive && active;
+            boolean boxed = fc.boxActive && active;
             if (boxed) {
                 box.setColor(look.accentColor);
                 box.setAlpha(alpha);
@@ -361,7 +381,7 @@ final class StyledCaptions {
                 c.drawText(tk.text, tk.x + pad, tk.baseline, paint);
                 paint.setStyle(Paint.Style.FILL);
                 // The word being said lights up; the key word always carries the accent
-                paint.setColor(tk.key || (active && !look.boxActive) ? look.accentColor : Color.WHITE);
+                paint.setColor(tk.key || (active && !fc.boxActive) ? look.accentColor : Color.WHITE);
                 paint.setAlpha(alpha);
                 paint.setShadowLayer(tk.size * 0.14f, 0, tk.size * 0.05f, 0x99000000);
                 c.drawText(tk.text, tk.x + pad, tk.baseline, paint);

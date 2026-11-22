@@ -48,12 +48,16 @@ export async function chooseVideo(project: ProjectRef): Promise<string> {
 const CAPTION_TYPES = ["keynote", "poster", "heavy", "condensed", "rounded", "editorial", "wide", "art", "grotesk", "soft", "classic", "script"];
 const CAPTION_PALETTES = ["ember", "signal", "sunbeam", "crimson", "neon", "saffron", "lime", "electric", "gold", "rose", "berry", "cobalt", "lagoon", "peach"];
 
-function captionLook(palette: string, type: string, language: string) {
+function captionLook(palette: string, type: string, language: string, mix = false) {
   const types = CAPTION_TYPES.filter((t) => t in FONT_SETS);
   const t = type || types[Math.floor(Math.random() * types.length)];
   const pals = CAPTION_PALETTES.filter((n) => PALETTES.some((p) => p.name === n));
   const p = palette || pals[Math.floor(Math.random() * pals.length)] || "";
-  return pickStyle(p, t, language);
+  const main = pickStyle(p, t, language);
+  if (!mix) return main;
+  // Two more pairings in the same colours, taking turns by sentence
+  const others = types.filter((x) => x !== main.type).sort(() => Math.random() - 0.5).slice(0, 2);
+  return { ...main, mix: others.map((x) => pickStyle(main.palette.name, x, language)) };
 }
 
 /** Starts one Short with the formula. uri is needed for clip formulas. */
@@ -98,6 +102,6 @@ export async function runFormula(formula: Formula, project: ProjectRef, ref: Sho
     baseUrl: window.location.origin,
     steps: formula.steps,
     // Styled captions: the chosen (or a fresh) font pairing and colours, with the Indian-script font for this language
-    captionLook: formula.steps.captionStyle === "styled" ? captionLook(formula.steps.captionPalette, formula.steps.captionFont, project.language ?? "en") : undefined,
+    captionLook: formula.steps.captionStyle === "styled" ? captionLook(formula.steps.captionPalette, formula.steps.captionFont, project.language ?? "en", formula.steps.captionMix) : undefined,
   });
 }
