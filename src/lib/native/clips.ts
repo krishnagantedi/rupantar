@@ -51,7 +51,13 @@ export interface ClipsPlugin {
     steps: Record<string, unknown>;
     captionLook?: unknown;
     phrases?: { text: string; startMs: number; endMs: number }[];
+    captionDoc?: unknown;
   }): Promise<VideoJob>;
+  /** Captions timed to the voice, for the caption editor (not rendered) */
+  prepareCaptions(o: { uri: string; startMs: number; endMs: number; phrases: { text: string; startMs: number; endMs: number }[] }): Promise<{
+    caps: { text: string; startMs: number; endMs: number; words: string[]; wordMs: number[]; sentence: boolean }[];
+    existing: number;
+  }>;
   /** The whole AI video on the phone, so it survives the screen turning off (app builds from Nov 2026) */
   makeAiFromServer(o: JobInfo & { baseUrl: string; body: Record<string, unknown> }): Promise<VideoJob>;
   makeAi(o: JobInfo & { presenterUrl?: string; audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; style?: unknown; lines: unknown[] }): Promise<VideoJob>;

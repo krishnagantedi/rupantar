@@ -5,11 +5,11 @@ import type { Look } from "@/lib/make";
 
 /* The same fonts the phone renders AI videos with, as small Latin-only web copies */
 const fam = (f: FontSpec) => `look-${f.file.replace(/\.ttf$/, "")}`;
-const FACES = [...new Set(Object.values(FONT_SETS).flatMap(({ set }) => [set.display.file, set.accent.file]))]
+export const FACES = [...new Set(Object.values(FONT_SETS).flatMap(({ set }) => [set.display.file, set.accent.file]))]
   .map((file) => `@font-face{font-family:look-${file.replace(/\.ttf$/, "")};src:url(/fonts/look/${file.replace(/\.ttf$/, ".woff2")}) format("woff2");font-weight:100 900;font-display:swap}`)
   .join("");
 
-function face(f: FontSpec): React.CSSProperties {
+export function face(f: FontSpec): React.CSSProperties {
   return {
     fontFamily: fam(f),
     fontWeight: f.wght ?? 400,

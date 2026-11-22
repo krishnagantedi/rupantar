@@ -12,7 +12,9 @@ import { LookPicker } from "@/components/LookPicker";
 import { Sheet, Switch } from "@/components/Sheet";
 import { ApplySheet } from "@/components/formulas/ApplySheet";
 import { BUILT_IN, type Formula } from "@/lib/formulas";
-import { runFormula } from "@/lib/runFormula";
+import { clipRange, phrasesFor, runFormula } from "@/lib/runFormula";
+import { CaptionEditor } from "@/components/CaptionEditor";
+import { type CapDoc, hasDoc, loadDoc, renderDoc } from "@/lib/captionDoc";
 import { LOOK_KEY } from "@/lib/make";
 
 function savedLook(): { preset: string; type: string } {
@@ -56,7 +58,11 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   durationMin: number;
 }) {
   const router = useRouter();
-  const [stage, setStage] = useState<Stage>({ kind: "idle" });
+  const [stage, setStage] = useState<Stage>(() => {
+    if (typeof window === "undefined") return { kind: "idle" };
+    const q = new URLSearchParams(window.location.search);
+    return q.has("clip") && Number(q.get("clip")) === index ? { kind: "length" } : { kind: "idle" };
+  });
   // Framing and caption look for Make clip, remembered on this phone
   const [framing, setFramingState] = useState<"track" | "smart" | "fit">(() => {
     if (typeof window === "undefined") return "track";
@@ -95,6 +101,8 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   };
   const [clipPick, setClipSec] = useState<number | null>(null);
   const [formulaOpen, setFormulaOpen] = useState(false);
+  const [editor, setEditor] = useState<{ uri: string; startMs: number; endMs: number; phrases: { text: string; startMs: number; endMs: number }[] } | null>(null);
+  const [edited, setEdited] = useState(() => typeof window !== "undefined" && hasDoc(projectId, index));
   // What's left before making one: shown on the Make AI video screen
   const [allow, setAllow] = useState<{ aiLeft: number; aiLimit: number; expressive: boolean } | null>(null);
   function openAi() {
@@ -165,7 +173,16 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   const clipSec = clipPick ?? sectionSec;
 
   /* Make clip: the chosen length of the creator's own video, from where this Short starts */
-  async function makeClip(seconds: number, pick = false) {
+  /* Opens the caption editor for this Short, at the chosen length */
+  async function openEditor() {
+    const uri0 = (await knownVideo()) ?? (await chooseVideo());
+    if (!uri0) return;
+    const range = clipRange(short, segments, clipSec >= sectionSec ? 0 : clipSec);
+    if (!range) return;
+    setEditor({ uri: uri0, startMs: Math.round(range.startSec * 1000), endMs: Math.round(range.endSec * 1000), phrases: phrasesFor(segments, range) });
+  }
+
+  async function makeClip(seconds: number, pick = false, doc?: CapDoc) {
     const uri0 = pick ? await chooseVideo() : await knownVideo();
     if (!uri0) {
       if (!pick) setStage({ kind: "need-video", seconds });
@@ -187,8 +204,8 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             pictures: false,
             dub: false,
             captionStyle: "styled",
-            captionFont: capLook.type,
-            captionPalette: capLook.preset,
+            captionFont: doc?.font ?? capLook.type,
+            captionPalette: doc?.palette ?? capLook.preset,
             captionPlace: capLook.place,
             ifCaptioned: capLook.ifCaptioned,
             captionMix: capLook.mix,
@@ -198,6 +215,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         { id: projectId, title: projectTitle, durationMin, segments, language },
         { index, short },
         uri0,
+        doc ? renderDoc(doc, language ?? "en") : undefined,
       );
       setStage({ kind: "queued", ai: false });
       return;
@@ -362,6 +380,28 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           </button>
         </div>
       )}
+      {editor && (
+        <CaptionEditor
+          projectId={projectId}
+          index={index}
+          uri={editor.uri}
+          startMs={editor.startMs}
+          endMs={editor.endMs}
+          phrases={editor.phrases}
+          framing={framing}
+          initialFont={capLook.type}
+          initialPalette={capLook.preset}
+          onClose={() => {
+            setEditor(null);
+            setEdited(hasDoc(projectId, index));
+          }}
+          onMake={(doc) => {
+            setEditor(null);
+            setEdited(true);
+            makeClip(Math.round((doc.endMs - doc.startMs) / 1000), false, doc);
+          }}
+        />
+      )}
       {formulaOpen && (
         <ApplySheet
           project={{ id: projectId, title: projectTitle, durationMin, segments, language }}
@@ -452,9 +492,23 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           sub={`Cut from your video at ${first.at}, with captions`}
           onClose={() => setStage({ kind: "idle" })}
           footer={
-            <button type="button" className="btn btn-teal w-full" onClick={() => makeClip(clipSec)}>
-              <IconPlay size={18} /> Make {clipSec}s clip
-            </button>
+            <div className="flex gap-2">
+              <button type="button" className="btn btn-ghost shrink-0 px-4" onClick={openEditor}>
+                {edited ? "Edit captions" : "Edit captions first"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-teal flex-1"
+                onClick={() => {
+                  // Captions edited for this length are used as they are
+                  const range = clipRange(short, segments, clipSec >= sectionSec ? 0 : clipSec);
+                  const doc = range ? loadDoc(projectId, index, Math.round(range.startSec * 1000), Math.round(range.endSec * 1000)) : null;
+                  makeClip(clipSec, false, doc ?? undefined);
+                }}
+              >
+                <IconPlay size={18} /> Make {clipSec}s clip
+              </button>
+            </div>
           }
         >
           <h3 className="text-[19px] font-semibold tracking-[-0.025em]">Framing</h3>

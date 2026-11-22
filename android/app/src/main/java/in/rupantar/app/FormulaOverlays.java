@@ -41,6 +41,13 @@ final class FormulaOverlays {
         String[] words;
         long[] wordUs;
         boolean sentence;
+        /* Set in the caption editor: place (shares of the frame), alignment, font pairing, colours,
+           key word (-2 automatic, -1 none), size and entrance */
+        float px = -1, py = -1;
+        int align;
+        String type, palette, motion;
+        int key = -2;
+        float scale = 1;
 
         Cap(String text, long startUs, long endUs) {
             this.text = text;

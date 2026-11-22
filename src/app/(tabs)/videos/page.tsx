@@ -223,7 +223,12 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
         {job.ytState === "posted" && <p className="mt-2 text-[12.5px] text-ink-soft">On YouTube as private until Google approves the app. Make it public in YouTube Studio.</p>}
         {job.ytState === "failed" && <p className="mt-2 text-[12.5px] font-medium text-danger">{job.ytError || "Couldn't post to YouTube."}</p>}
 
-        <div className="mt-4 flex items-center justify-between gap-2">
+        {job.projectId && job.kind === "clip" && !working && (
+          <Link href={`/project/${job.projectId}/?clip=${job.shortIndex}`} className="btn btn-ghost mt-4 w-full">
+            Edit captions and make again
+          </Link>
+        )}
+        <div className="mt-3 flex items-center justify-between gap-2">
           <div className="flex rounded-full border border-edge bg-surface">
             <button type="button" className={pill} disabled={!ready} onClick={() => onAct("share")} aria-label="Share">
               <IconUpload size={18} />

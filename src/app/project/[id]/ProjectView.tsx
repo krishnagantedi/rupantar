@@ -102,7 +102,12 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
   const pieces = pack.shorts.length + pack.posts.length + 1 + pack.hashtags.length;
   const sc = scriptClass(language);
   const [tab, setTab] = useState<Tab>("shorts");
-  const [open, setOpen] = useState<number | null>(0);
+  // "?clip=3" (from Videos, Edit captions) opens that Short with Make clip ready
+  const [open, setOpen] = useState<number | null>(() => {
+    if (typeof window === "undefined") return 0;
+    const n = Number(new URLSearchParams(window.location.search).get("clip"));
+    return Number.isInteger(n) && n >= 0 && new URLSearchParams(window.location.search).has("clip") ? n : 0;
+  });
   const [style, setStyle] = useState<WritingStyle | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const shownStyle = style ?? savedStyle;

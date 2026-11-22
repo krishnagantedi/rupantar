@@ -220,6 +220,8 @@ public class ClipsPlugin extends Plugin {
         final JSArray capsIn = call.getArray("captions", new JSArray());
         final JSObject captionLook = call.getObject("captionLook");
         final JSArray phrasesIn = call.getArray("phrases", new JSArray());
+        // Captions the creator edited in the caption editor: used exactly as given
+        final JSObject captionDoc = call.getObject("captionDoc");
         VideoWorkService.start(getContext());
         Job job = newJob("clip", call);
         job.stage = "preparing";
@@ -377,8 +379,8 @@ public class ClipsPlugin extends Plugin {
                     return acc;
                 };
                 // Captions already burned into the video: skip ours, or put them at the top, as the formula says
-                boolean wantCaps = steps.optBoolean("captions", true), capsTop = false;
-                if (wantCaps) {
+                boolean wantCaps = steps.optBoolean("captions", true) || captionDoc != null, capsTop = false;
+                if (wantCaps && captionDoc == null) {
                     float existing = SmartFrame.burnedCaptions(getContext(), uri, from, to);
                     if (existing >= 0) {
                         if ("top".equals(steps.optString("ifCaptioned", "skip")) && existing > 0.42f) {
@@ -392,35 +394,18 @@ public class ClipsPlugin extends Plugin {
                 }
                 List<FormulaOverlays.Cap> caps = new ArrayList<>();
                 if (wantCaps) {
-                    if (dubCaps != null) caps = dubCaps;
+                    if (captionDoc != null) {
+                        org.json.JSONArray dc = captionDoc.optJSONArray("caps");
+                        for (int i = 0; dc != null && i < dc.length(); i++) {
+                            JSONObject c = dc.getJSONObject(i);
+                            if (c.optBoolean("hidden")) continue;
+                            FormulaOverlays.Cap cap = docCap(c, rel -> out.applyAsLong(Math.max(0, rel)));
+                            if (cap.endUs - cap.startUs >= 80_000) caps.add(cap);
+                        }
+                    } else if (dubCaps != null) caps = dubCaps;
                     else if (timeWords) {
                         // Words timed to the voice, grouped into short captions, moved onto the edited timeline
-                        // Each phrase is timed whole, against its full sound, even where it runs past the clip;
-                        // squeezing a 25-second phrase into a 15-second clip would race the captions ahead
-                        List<String> texts = new ArrayList<>();
-                        List<long[]> spans = new ArrayList<>();
-                        long wideFrom = from, wideTo = to;
-                        for (int i = 0; i < phrasesIn.length(); i++) {
-                            JSONObject ph = phrasesIn.getJSONObject(i);
-                            long a = from + ph.optLong("startMs"), b = from + ph.optLong("endMs");
-                            if (b - a < 150) continue;
-                            texts.add(ph.optString("text"));
-                            spans.add(new long[]{a, b});
-                            wideFrom = Math.min(wideFrom, a);
-                            wideTo = Math.max(wideTo, b);
-                        }
-                        long srcMs = durationOf(uri);
-                        if (srcMs > 0) wideTo = Math.min(wideTo, srcMs);
-                        wideFrom = Math.max(0, wideFrom);
-                        AudioScan.Envelope wide = wideFrom == from && wideTo == to && env != null ? env : AudioScan.envelope(getContext(), uri, wideFrom, wideTo, null);
-                        List<WordTimer.Word> timed = new ArrayList<>();
-                        for (WordTimer.Word w : WordTimer.align(texts, spans, wide)) {
-                            // Only words said inside the clip
-                            if (w.startMs < from - 50 || w.startMs > to - 150) continue;
-                            w.endMs = Math.min(w.endMs, to);
-                            timed.add(w);
-                        }
-                        for (WordTimer.Chunk ch : WordTimer.chunks(timed)) {
+                        for (WordTimer.Chunk ch : timedChunks(uri, from, to, phrasesIn, env)) {
                             FormulaOverlays.Cap c = capOf(ch, abs -> out.applyAsLong(Math.max(0, abs - from)));
                             if (c.endUs - c.startUs >= 120_000) caps.add(c);
                         }
@@ -445,7 +430,7 @@ public class ClipsPlugin extends Plugin {
                     publishJobs(true);
                     enqueue(job, () -> {
                         job.stage = "rendering";
-                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook, captionsTop);
+                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook, captionsTop, captionDoc);
                     });
                 });
                 voice = null; // handed to the render, which cleans it up
@@ -456,6 +441,112 @@ public class ClipsPlugin extends Plugin {
                 handler.post(() -> job.fail(m == null || m.isEmpty() ? "The clip couldn't be made. Try again." : m));
             }
         }).start();
+    }
+
+    /**
+     * Words timed to the voice and grouped into captions, absolute in the source (ms).
+     * Each phrase is timed whole, against its full sound, even where it runs past the clip;
+     * squeezing a 25-second phrase into a 15-second clip would race the captions ahead.
+     */
+    private List<WordTimer.Chunk> timedChunks(Uri uri, long from, long to, JSArray phrasesIn, AudioScan.Envelope env) throws org.json.JSONException {
+        List<String> texts = new ArrayList<>();
+        List<long[]> spans = new ArrayList<>();
+        long wideFrom = from, wideTo = to;
+        for (int i = 0; i < phrasesIn.length(); i++) {
+            JSONObject ph = phrasesIn.getJSONObject(i);
+            long a = from + ph.optLong("startMs"), b = from + ph.optLong("endMs");
+            if (b - a < 150) continue;
+            texts.add(ph.optString("text"));
+            spans.add(new long[]{a, b});
+            wideFrom = Math.min(wideFrom, a);
+            wideTo = Math.max(wideTo, b);
+        }
+        long srcMs = durationOf(uri);
+        if (srcMs > 0) wideTo = Math.min(wideTo, srcMs);
+        wideFrom = Math.max(0, wideFrom);
+        AudioScan.Envelope wide = wideFrom == from && wideTo == to && env != null ? env : AudioScan.envelope(getContext(), uri, wideFrom, wideTo, null);
+        List<WordTimer.Word> timed = new ArrayList<>();
+        for (WordTimer.Word w : WordTimer.align(texts, spans, wide)) {
+            // Only words said inside the clip
+            if (w.startMs < from - 50 || w.startMs > to - 150) continue;
+            w.endMs = Math.min(w.endMs, to);
+            timed.add(w);
+        }
+        return WordTimer.chunks(timed);
+    }
+
+    /**
+     * Captions for the caption editor: timed to the voice, not rendered.
+     * uri, startMs, endMs, phrases. Returns caps [{text, startMs, endMs, words, wordMs}] from the clip start,
+     * and existing (where captions already in the video sit, 0..1 down the frame, or -1).
+     */
+    @PluginMethod
+    public void prepareCaptions(PluginCall call) {
+        String uriString = call.getString("uri");
+        Long startArg = number(call, "startMs");
+        Long endArg = number(call, "endMs");
+        if (uriString == null || startArg == null || endArg == null || endArg <= startArg) {
+            call.reject("Missing video or times.");
+            return;
+        }
+        final long from = startArg, to = endArg;
+        final JSArray phrasesIn = call.getArray("phrases", new JSArray());
+        new Thread(() -> {
+            try {
+                Uri uri = Uri.parse(uriString);
+                JSArray caps = new JSArray();
+                for (WordTimer.Chunk ch : timedChunks(uri, from, to, phrasesIn, null)) {
+                    JSObject c = new JSObject();
+                    c.put("text", ch.text());
+                    c.put("startMs", Math.max(0, ch.startMs - from));
+                    c.put("endMs", Math.min(to, ch.endMs) - from);
+                    JSArray words = new JSArray(), at = new JSArray();
+                    for (WordTimer.Word w : ch.words) {
+                        words.put(w.text);
+                        at.put(Math.max(0, w.startMs - from));
+                    }
+                    c.put("words", words);
+                    c.put("wordMs", at);
+                    c.put("sentence", ch.sentence);
+                    caps.put(c);
+                }
+                JSObject ret = new JSObject();
+                ret.put("caps", caps);
+                ret.put("existing", SmartFrame.burnedCaptions(getContext(), uri, from, to));
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject(e.getMessage() == null ? "The captions couldn't be timed." : e.getMessage());
+            }
+        }).start();
+    }
+
+    /** One caption from the editor, with its own place, font, colours, key word, size and entrance */
+    private static FormulaOverlays.Cap docCap(JSONObject c, java.util.function.LongUnaryOperator map) {
+        org.json.JSONArray words = c.optJSONArray("words");
+        org.json.JSONArray at = c.optJSONArray("wordMs");
+        FormulaOverlays.Cap cap = new FormulaOverlays.Cap(c.optString("text"), map.applyAsLong(c.optLong("startMs")) * 1000, map.applyAsLong(c.optLong("endMs")) * 1000);
+        if (words != null && words.length() > 0) {
+            cap.words = new String[words.length()];
+            cap.wordUs = new long[words.length()];
+            for (int i = 0; i < words.length(); i++) {
+                cap.words[i] = words.optString(i);
+                cap.wordUs[i] = map.applyAsLong(at != null && i < at.length() ? at.optLong(i) : c.optLong("startMs")) * 1000;
+            }
+        }
+        cap.sentence = c.optBoolean("sentence");
+        JSONObject pos = c.optJSONObject("pos");
+        if (pos != null) {
+            cap.px = (float) pos.optDouble("x", 0.5);
+            cap.py = (float) pos.optDouble("y", 0.72);
+            String al = pos.optString("align", "center");
+            cap.align = "left".equals(al) ? -1 : "right".equals(al) ? 1 : 0;
+        }
+        cap.type = c.optString("font", "").isEmpty() ? null : c.optString("font");
+        cap.palette = c.optString("palette", "").isEmpty() ? null : c.optString("palette");
+        cap.key = c.has("key") ? c.optInt("key", -2) : -2;
+        cap.scale = (float) Math.max(0.5, Math.min(1.8, c.optDouble("size", 1)));
+        cap.motion = c.optString("motion", "").isEmpty() ? null : c.optString("motion");
+        return cap;
     }
 
     /** A caption from timed words, with each word's moment moved by the given time map (ms to ms) */
@@ -473,7 +564,7 @@ public class ClipsPlugin extends Plugin {
 
     private void formulaOnMain(Job job, Uri uri, JSObject steps, String title, float aspect, List<SmartFrame.Shot> shots, List<long[]> pieces,
                                List<FormulaOverlays.Cap> caps, List<Long> picUs, List<Bitmap[]> picFrames, long totalUs, float gain, File voice,
-                               SmartFrame.FaceTrack track, JSObject captionLook, boolean captionsTop) {
+                               SmartFrame.FaceTrack track, JSObject captionLook, boolean captionsTop, JSObject captionDoc) {
         try {
             File out = new File(videosDir(), "rupantar-" + System.currentTimeMillis() + ".mp4");
             android.content.res.AssetManager assets = getContext().getAssets();
@@ -484,8 +575,8 @@ public class ClipsPlugin extends Plugin {
             boolean tracking = track != null && "track".equals(steps.optString("framing"));
             List<long[]> picWindows = new ArrayList<>();
             for (long at : picUs) picWindows.add(new long[]{at, at + FormulaOverlays.Picture.SHOW_US});
-            StyledCaptions.Look styledLook = "styled".equals(style) && !caps.isEmpty()
-                ? new StyledCaptions.Look(assets, captionLook, caps, steps.optBoolean("captionAnimate", true), "smart".equals(steps.optString("captionPlace", "smart")), picWindows, captionsTop)
+            StyledCaptions.Look styledLook = ("styled".equals(style) || captionDoc != null) && !caps.isEmpty()
+                ? new StyledCaptions.Look(assets, captionLook, caps, steps.optBoolean("captionAnimate", true), "smart".equals(steps.optString("captionPlace", "smart")), picWindows, captionsTop, captionDoc)
                 : null;
 
             ImmutableList.Builder<EditedMediaItem> items = ImmutableList.builder();

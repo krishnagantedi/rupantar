@@ -60,8 +60,15 @@ function captionLook(palette: string, type: string, language: string, mix = fals
   return { ...main, mix: others.map((x) => pickStyle(main.palette.name, x, language)) };
 }
 
-/** Starts one Short with the formula. uri is needed for clip formulas. */
-export async function runFormula(formula: Formula, project: ProjectRef, ref: ShortRef, uri: string | null) {
+/** The transcript phrases around a clip, in ms from its start (whole phrases, even past its end) */
+export function phrasesFor(segments: Segment[] | undefined, range: { startSec: number; endSec: number }) {
+  return (segments ?? [])
+    .filter((x) => x.end > range.startSec && x.start < range.endSec)
+    .map((l) => ({ text: l.text, startMs: Math.round((l.start - range.startSec) * 1000), endMs: Math.round((l.end - range.startSec) * 1000) }));
+}
+
+/** Starts one Short with the formula. uri is needed for clip formulas; captionDoc carries captions edited by hand. */
+export async function runFormula(formula: Formula, project: ProjectRef, ref: ShortRef, uri: string | null, captionDoc?: unknown) {
   const { Clips, captionsFor } = await import("@/lib/native/clips");
   const info = { projectId: project.id, projectTitle: project.title, shortIndex: ref.index, title: ref.short.hook };
 
@@ -103,9 +110,8 @@ export async function runFormula(formula: Formula, project: ProjectRef, ref: Sho
     speech: lines.map((l) => l.text).join(" "),
     // Phrases with their times: the phone times each word to the voice
     // Whole phrases, even past the clip's end: the words are timed against the full phrase, then cut at the end
-    phrases: (project.segments ?? [])
-      .filter((x) => x.end > range.startSec && x.start < range.endSec)
-      .map((l) => ({ text: l.text, startMs: Math.round((l.start - range.startSec) * 1000), endMs: Math.round((l.end - range.startSec) * 1000) })),
+    phrases: phrasesFor(project.segments, range),
+    captionDoc,
     baseUrl: window.location.origin,
     steps: formula.steps,
     // Styled captions: the chosen (or a fresh) font pairing and colours, with the Indian-script font for this language
