@@ -405,7 +405,7 @@ public class ClipsPlugin extends Plugin {
                     } else if (dubCaps != null) caps = dubCaps;
                     else if (timeWords) {
                         // Words timed to the voice, grouped into short captions, moved onto the edited timeline
-                        for (WordTimer.Chunk ch : timedChunks(uri, from, to, phrasesIn, env)) {
+                        for (WordTimer.Chunk ch : timedChunks(uri, from, to, phrasesIn, env, base, projectId)) {
                             FormulaOverlays.Cap c = capOf(ch, abs -> out.applyAsLong(Math.max(0, abs - from)));
                             if (c.endUs - c.startUs >= 120_000) caps.add(c);
                         }
@@ -448,7 +448,35 @@ public class ClipsPlugin extends Plugin {
      * Each phrase is timed whole, against its full sound, even where it runs past the clip;
      * squeezing a 25-second phrase into a 15-second clip would race the captions ahead.
      */
+    /**
+     * When each word is said, from ElevenLabs Scribe through Rupantar's server: the phone cuts the audio
+     * (no re-encoding) and sends it. Null when it isn't set up, the audio is too big, or anything fails,
+     * so the captions fall back to timing on the phone.
+     */
+    private ScribeTimer.Result scribe(Uri uri, long a, long b, long clipFrom, long clipTo, String base, String projectId) {
+        if (base == null || base.isEmpty() || projectId == null || projectId.isEmpty()) return null;
+        try {
+            ScribeTimer.Audio audio = ScribeTimer.cut(getContext(), uri, a, b, getContext().getCacheDir());
+            // Too big with the whole phrases around it: just the clip
+            if (audio == null) audio = ScribeTimer.cut(getContext(), uri, Math.max(0, clipFrom - 1500), clipTo + 1500, getContext().getCacheDir());
+            if (audio == null) return null;
+            try {
+                byte[] out = post(base + "/api/projects/" + projectId + "/words", audio.bytes, "audio/mp4", 60_000);
+                return ScribeTimer.parse(new JSONObject(new String(out, java.nio.charset.StandardCharsets.UTF_8)), audio.startMs);
+            } finally {
+                audio.bytes = null;
+            }
+        } catch (Exception e) {
+            android.util.Log.w("Rupantar", "Scribe timing skipped: " + e.getMessage());
+            return null;
+        }
+    }
+
     private List<WordTimer.Chunk> timedChunks(Uri uri, long from, long to, JSArray phrasesIn, AudioScan.Envelope env) throws org.json.JSONException {
+        return timedChunks(uri, from, to, phrasesIn, env, null, null);
+    }
+
+    private List<WordTimer.Chunk> timedChunks(Uri uri, long from, long to, JSArray phrasesIn, AudioScan.Envelope env, String base, String projectId) throws org.json.JSONException {
         List<String> texts = new ArrayList<>();
         List<long[]> spans = new ArrayList<>();
         long wideFrom = from, wideTo = to;
@@ -464,6 +492,16 @@ public class ClipsPlugin extends Plugin {
         long srcMs = durationOf(uri);
         if (srcMs > 0) wideTo = Math.min(wideTo, srcMs);
         wideFrom = Math.max(0, wideFrom);
+        ScribeTimer.Result heard = scribe(uri, wideFrom, wideTo, from, to, base, projectId);
+        if (heard != null && !heard.words.isEmpty()) {
+            List<WordTimer.Word> timed = new ArrayList<>();
+            for (WordTimer.Word w : heard.textOk || texts.isEmpty() ? heard.words : ScribeTimer.onto(texts, spans, heard.words)) {
+                if (w.startMs < from - 50 || w.startMs > to - 150) continue;
+                w.endMs = Math.min(w.endMs, to);
+                timed.add(w);
+            }
+            if (!timed.isEmpty()) return WordTimer.chunks(timed);
+        }
         AudioScan.Envelope wide = wideFrom == from && wideTo == to && env != null ? env : AudioScan.envelope(getContext(), uri, wideFrom, wideTo, null);
         List<WordTimer.Word> timed = new ArrayList<>();
         for (WordTimer.Word w : WordTimer.align(texts, spans, wide)) {
@@ -491,11 +529,12 @@ public class ClipsPlugin extends Plugin {
         }
         final long from = startArg, to = endArg;
         final JSArray phrasesIn = call.getArray("phrases", new JSArray());
+        final String base = call.getString("baseUrl", ""), projectId = call.getString("projectId", "");
         new Thread(() -> {
             try {
                 Uri uri = Uri.parse(uriString);
                 JSArray caps = new JSArray();
-                for (WordTimer.Chunk ch : timedChunks(uri, from, to, phrasesIn, null)) {
+                for (WordTimer.Chunk ch : timedChunks(uri, from, to, phrasesIn, null, base, projectId)) {
                     JSObject c = new JSObject();
                     c.put("text", ch.text());
                     c.put("startMs", Math.max(0, ch.startMs - from));
@@ -951,6 +990,10 @@ public class ClipsPlugin extends Plugin {
 
     /** POST JSON to Rupantar's server as the signed-in creator (the app's own cookies) */
     private byte[] post(String url, String json, int timeoutMs) throws Exception {
+        return post(url, json.getBytes(java.nio.charset.StandardCharsets.UTF_8), "application/json", timeoutMs);
+    }
+
+    private byte[] post(String url, byte[] payload, String contentType, int timeoutMs) throws Exception {
         android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
         Exception last = null;
         for (int attempt = 1; attempt <= 2; attempt++) {
@@ -960,11 +1003,11 @@ public class ClipsPlugin extends Plugin {
                 c.setConnectTimeout(20_000);
                 c.setReadTimeout(timeoutMs);
                 c.setDoOutput(true);
-                c.setRequestProperty("Content-Type", "application/json");
+                c.setRequestProperty("Content-Type", contentType);
                 String cookie = cm.getCookie(url);
                 if (cookie != null) c.setRequestProperty("Cookie", cookie);
                 try (OutputStream os = c.getOutputStream()) {
-                    os.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    os.write(payload);
                 }
                 int code = c.getResponseCode();
                 // A refreshed sign-in comes back as new cookies: keep them for the app

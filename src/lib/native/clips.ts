@@ -54,7 +54,7 @@ export interface ClipsPlugin {
     captionDoc?: unknown;
   }): Promise<VideoJob>;
   /** Captions timed to the voice, for the caption editor (not rendered) */
-  prepareCaptions(o: { uri: string; startMs: number; endMs: number; phrases: { text: string; startMs: number; endMs: number }[] }): Promise<{
+  prepareCaptions(o: { uri: string; startMs: number; endMs: number; baseUrl?: string; projectId?: string; phrases: { text: string; startMs: number; endMs: number }[] }): Promise<{
     caps: { text: string; startMs: number; endMs: number; words: string[]; wordMs: number[]; sentence: boolean }[];
     existing: number;
   }>;

@@ -99,7 +99,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
     setDoc(null);
     try {
       const { Clips } = await import("@/lib/native/clips");
-      const r = await Clips.prepareCaptions({ uri, startMs, endMs, phrases });
+      const r = await Clips.prepareCaptions({ uri, startMs, endMs, phrases, baseUrl: window.location.origin, projectId });
       setExisting(r.existing);
       // Auto look resolved now, so the preview matches the finished clip
       const font = initialFont || CAPTION_TYPES[Math.floor(Math.random() * CAPTION_TYPES.length)];
