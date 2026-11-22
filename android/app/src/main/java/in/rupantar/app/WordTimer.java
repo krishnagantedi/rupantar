@@ -32,78 +32,173 @@ final class WordTimer {
         }
     }
 
-    /** Phrases with their times (same clock as env) to timed words */
+    /**
+     * Phrases with their times (same clock as env) to timed words.
+     * The transcript's phrases are long (20 seconds or more), so within each one the speaker's pauses
+     * are found in the sound and matched to the breaks in the text (full stops, commas, then any word
+     * boundary at a long pause). Words are only estimated between two anchors a second or two apart.
+     */
     static List<Word> align(List<String> texts, List<long[]> spans, AudioScan.Envelope env) {
         List<Word> out = new ArrayList<>();
-        int step = AudioScan.WINDOW_MS;
         for (int p = 0; p < texts.size(); p++) {
             String[] parts = texts.get(p).trim().split("\\s+");
             long s = spans.get(p)[0], e = spans.get(p)[1];
             if (parts.length == 0 || parts[0].isEmpty() || e - s < 100) continue;
-            int frames = (int) Math.max(1, (e - s) / step);
-            float thr = env == null ? 0 : env.threshold * 0.8f;
-            boolean[] voiced = new boolean[frames];
-            int count = 0;
-            for (int f = 0; f < frames; f++) {
-                voiced[f] = env == null || env.at(s + (long) f * step) > thr;
-                if (voiced[f]) count++;
+            out.addAll(alignPhrase(parts, s, e, env));
+        }
+        return out;
+    }
+
+    private static List<Word> alignPhrase(String[] parts, long s, long e, AudioScan.Envelope env) {
+        int step = AudioScan.WINDOW_MS;
+        int frames = (int) Math.max(1, (e - s) / step);
+        float thr = env == null ? 0 : env.threshold * 0.9f;
+        boolean[] voiced = new boolean[frames];
+        int count = 0;
+        for (int f = 0; f < frames; f++) {
+            voiced[f] = env == null || env.at(s + (long) f * step) > thr;
+            if (voiced[f]) count++;
+        }
+        if (count < frames * 0.3f) {
+            for (int f = 0; f < frames; f++) voiced[f] = true;
+            count = frames;
+        }
+        int n = parts.length;
+        float[] weight = new float[n];
+        float total = 0;
+        for (int i = 0; i < n; i++) {
+            weight[i] = syllables(parts[i]) + 0.6f;
+            total += weight[i];
+        }
+
+        // Pauses: quiet stretches of at least 140 ms between speech (start frame, end frame)
+        List<int[]> pauses = new ArrayList<>();
+        int firstVoiced = 0, lastVoiced = frames - 1;
+        while (firstVoiced < frames - 1 && !voiced[firstVoiced]) firstVoiced++;
+        while (lastVoiced > 0 && !voiced[lastVoiced]) lastVoiced--;
+        for (int f = firstVoiced; f <= lastVoiced; ) {
+            if (voiced[f]) { f++; continue; }
+            int g = f;
+            while (g <= lastVoiced && !voiced[g]) g++;
+            if ((g - f) * step >= 140) pauses.add(new int[]{f, g});
+            f = g;
+        }
+
+        // Speaking time before each frame, to turn "share of the words" into a time
+        int[] spoken = new int[frames + 1];
+        for (int f = 0; f < frames; f++) spoken[f + 1] = spoken[f] + (voiced[f] ? 1 : 0);
+
+        // Where each word boundary would fall if speech were even (in speaking frames)
+        float[] boundaryAt = new float[n]; // boundary after word i
+        float acc = 0;
+        for (int i = 0; i < n; i++) {
+            acc += weight[i];
+            boundaryAt[i] = acc / total * count;
+        }
+
+        // Match pauses to word boundaries, in order (dynamic programming):
+        // close to where the words expect it, preferring punctuation and longer pauses
+        int P = pauses.size();
+        int[] anchorWordForPause = new int[P];
+        java.util.Arrays.fill(anchorWordForPause, -1);
+        if (P > 0 && n > 1) {
+            float[][] best = new float[P + 1][n];
+            int[][] choice = new int[P + 1][n];
+            final float NONE = -1e9f;
+            for (float[] row : best) java.util.Arrays.fill(row, NONE);
+            // best[k][j]: best score using the first k pauses with the last anchor at boundary j-1 (j=0: none)
+            best[0][0] = 0;
+            for (int k = 0; k < P; k++) {
+                int[] pz = pauses.get(k);
+                float pauseSpoken = spoken[pz[0]];
+                float lenMs = (pz[1] - pz[0]) * step;
+                for (int j = 0; j < n; j++) {
+                    if (best[k][j] == NONE) continue;
+                    // Skip this pause (it's a breath, not a break)
+                    if (best[k][j] > best[k + 1][j]) { best[k + 1][j] = best[k][j]; choice[k + 1][j] = -1 - j; }
+                    // Or anchor it to a later boundary
+                    for (int b = Math.max(0, j - 1 + 1); b < n - 1; b++) {
+                        if (b + 1 <= j) continue;
+                        float distSec = Math.abs(boundaryAt[b] - pauseSpoken) * step / 1000f;
+                        if (distSec > 3.5f) continue;
+                        String w = parts[b];
+                        float punct = w.matches(".*[.!?\u0964\u0965]$") ? 2.2f : w.matches(".*[,;:]$") ? 1.4f : 0f;
+                        float score = punct + Math.min(1.2f, lenMs / 400f) - distSec * 1.1f;
+                        if (punct == 0 && lenMs < 300) score -= 0.8f; // only a long pause can stand in for punctuation
+                        if (score <= 0) continue;
+                        float total2 = best[k][j] + score;
+                        if (total2 > best[k + 1][b + 1]) { best[k + 1][b + 1] = total2; choice[k + 1][b + 1] = j; }
+                    }
+                }
             }
-            // Too little detected speech to trust: spread over the whole phrase
-            if (count < frames * 0.3f) {
-                for (int f = 0; f < frames; f++) voiced[f] = true;
-                count = frames;
+            int j = 0;
+            float top = NONE;
+            for (int jj = 0; jj < n; jj++) if (best[P][jj] > top) { top = best[P][jj]; j = jj; }
+            for (int k = P; k > 0; k--) {
+                int c = choice[k][j];
+                if (c < 0) { j = -1 - c; continue; }
+                anchorWordForPause[k - 1] = j - 1; // pause k-1 follows word j-1
+                j = c;
             }
-            float[] weight = new float[parts.length];
-            float total = 0;
-            for (int i = 0; i < parts.length; i++) {
-                weight[i] = syllables(parts[i]) + 0.6f;
-                total += weight[i];
-            }
-            // Walk the speaking moments; each word starts when its share of the speaking time begins
-            List<Word> words = new ArrayList<>();
+        }
+
+        // Anchors: (first word index of a stretch, its start frame) ... ending at the phrase's last speech
+        List<int[]> anchors = new ArrayList<>();
+        anchors.add(new int[]{0, firstVoiced});
+        for (int k = 0; k < P; k++) if (anchorWordForPause[k] >= 0) anchors.add(new int[]{anchorWordForPause[k] + 1, pauses.get(k)[1], pauses.get(k)[0]});
+        List<Word> words = new ArrayList<>();
+        for (String t : parts) words.add(new Word(t));
+        for (int a = 0; a < anchors.size(); a++) {
+            int fromWord = anchors.get(a)[0], fromFrame = anchors.get(a)[1];
+            int toWord = a + 1 < anchors.size() ? anchors.get(a + 1)[0] : n;
+            int toFrame = a + 1 < anchors.size() ? anchors.get(a + 1)[2] : lastVoiced + 1;
+            if (toWord <= fromWord) continue;
+            // Spread this stretch's words over its speaking frames by length
+            float w = 0;
+            for (int i = fromWord; i < toWord; i++) w += weight[i];
+            int frameCount = Math.max(1, spoken[Math.min(frames, toFrame)] - spoken[Math.min(frames, fromFrame)]);
             float before = 0;
-            int f = 0, seen = 0;
-            long lastVoiced = s;
-            for (int i = 0; i < parts.length; i++) {
-                float target = before / total * count;
-                while (f < frames && (seen < target || !voiced[f])) {
+            int f = fromFrame, seen = 0;
+            for (int i = fromWord; i < toWord; i++) {
+                float target = before / w * frameCount;
+                while (f < toFrame && f < frames && (seen < target || !voiced[f])) {
                     if (voiced[f]) seen++;
                     f++;
                 }
-                Word w = new Word(parts[i]);
-                w.startMs = s + (long) Math.min(frames - 1, f) * step;
-                words.add(w);
+                words.get(i).startMs = s + (long) Math.min(frames - 1, f) * step;
                 before += weight[i];
             }
-            for (int g = frames - 1; g >= 0; g--) if (voiced[g]) { lastVoiced = s + (long) (g + 1) * step; break; }
-            // Snap each start onto the rise in loudness where the word begins
-            if (env != null) {
-                for (Word w : words) {
-                    long best = w.startMs;
-                    float rise = 0;
-                    for (long t = w.startMs - 120; t <= w.startMs + 60; t += step) {
-                        float d = env.at(t) - env.at(t - 2L * step);
-                        if (d > rise && env.at(t) > env.threshold) {
-                            rise = d;
-                            best = t;
-                        }
-                    }
-                    w.startMs = best;
-                }
-            }
-            // In order, never closer than 70 ms; each word lasts until the next begins
-            for (int i = 0; i < words.size(); i++) {
-                Word w = words.get(i);
-                if (i > 0) w.startMs = Math.max(w.startMs, words.get(i - 1).startMs + 70);
-                w.startMs = Math.max(s, Math.min(e - 60, w.startMs));
-            }
-            for (int i = 0; i < words.size(); i++) {
-                Word w = words.get(i);
-                w.endMs = i + 1 < words.size() ? words.get(i + 1).startMs : Math.max(w.startMs + 200, Math.min(e, lastVoiced + 80));
-            }
-            out.addAll(words);
+            // The stretch's last word ends where the pause begins
+            words.get(toWord - 1).endMs = s + (long) toFrame * step;
         }
-        return out;
+
+        // Nudge starts onto the rise in sound, a little either way; keep order and a sensible length
+        if (env != null) {
+            for (Word w : words) {
+                long best = w.startMs;
+                float rise = 0;
+                for (long t = w.startMs - 60; t <= w.startMs + 80; t += step) {
+                    float d = env.at(t) - env.at(t - 2L * step);
+                    if (d > rise && env.at(t) > env.threshold) {
+                        rise = d;
+                        best = t;
+                    }
+                }
+                w.startMs = best;
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            Word w = words.get(i);
+            if (i > 0) w.startMs = Math.max(w.startMs, words.get(i - 1).startMs + 70);
+            w.startMs = Math.max(s, Math.min(e - 60, w.startMs));
+        }
+        for (int i = 0; i < n; i++) {
+            Word w = words.get(i);
+            long next = i + 1 < n ? words.get(i + 1).startMs : e;
+            if (w.endMs <= w.startMs || w.endMs > next) w.endMs = next;
+            if (i == n - 1) w.endMs = Math.max(w.startMs + 200, Math.min(e, s + (long) (lastVoiced + 1) * step + 80));
+        }
+        return words;
     }
 
     /** Groups timed words into captions of one to three words, breaking at punctuation and pauses */
