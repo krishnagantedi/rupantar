@@ -237,10 +237,13 @@ export async function generateWeek(projectId: string, make: MakeSettings = DEFAU
 }
 
 async function generateWeekNow(projectId: string, make: MakeSettings) {
-  const want = make.count;
   // Longer Shorts draw on a longer stretch of the video (each transcript line is 10 to 15 seconds)
   const maxSpan = make.length === "deep" ? 6 : make.length === "quick" ? 2 : 3;
   const { admin, project, segments, language, style } = await loadProject(projectId);
+  // A short video can't fill a whole week: each Short needs its own stretch of at least 3 lines
+  // (a 2-minute video gives about 3), so ask for what the video can hold rather than failing
+  const want = Math.max(1, Math.min(make.count, Math.floor(segments.length / 3)));
+  if (want < make.count) console.log("short source", projectId, `${segments.length} lines`, `asking ${want} of ${make.count} Shorts`);
   if (project.status !== "generating") return;
   const usage: Usage[] = [];
 
@@ -248,7 +251,7 @@ async function generateWeekNow(projectId: string, make: MakeSettings) {
     if (segments.length === 0) throw new Error("The transcript is empty.");
     const transcriptText = plain(segments);
     const [shortsRes, postsRes] = await Promise.all([
-      ask(shortsPrompt(language, style, numbered(segments), want + 2, make.length), shortsSchema(Math.min(6, want - 1)), want > 10 ? 17000 : 15000, usage, (v) => {
+      ask(shortsPrompt(language, style, numbered(segments), want < make.count ? want : want + 2, make.length), shortsSchema(want <= 3 ? 1 : Math.min(6, want - 1)), want > 10 ? 17000 : 15000, usage, (v) => {
         const texts = v.shorts.flatMap((x) => [x.hook, x.body]);
         return [...scriptProblems(language, style, texts), ...numberProblems(transcriptText, [...texts, ...v.shorts.map((x) => x.caption)])];
       }),
