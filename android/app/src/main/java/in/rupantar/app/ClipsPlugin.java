@@ -1044,7 +1044,7 @@ public class ClipsPlugin extends Plugin {
                 android.util.Log.w("Rupantar", "scene " + i + " failed: " + e.getMessage());
                 out[i] = new ExplainerRenderer.Scene();
             }
-            job.percent = 45 + Math.round(50f * finished.incrementAndGet() / Math.max(1, n));
+            job.percent = Math.min(95, 45 + Math.round(50f * finished.incrementAndGet() / Math.max(1, n)));
             handler.post(() -> publishJobs(false));
         };
         if (n > 0) one.accept(0);
@@ -1055,12 +1055,29 @@ public class ClipsPlugin extends Plugin {
         }
         pool.shutdown();
         pool.awaitTermination(240, java.util.concurrent.TimeUnit.SECONDS);
+        // The image service is sometimes busy: one more try for each picture that failed, one at a time
+        for (int i = 0; i < n; i++) {
+            if (out[i] != null && out[i].image != null) continue;
+            one.accept(i);
+        }
+        // Still missing: borrow the nearest picture (its camera moves differently, so the shot still changes)
+        for (int i = 0; i < n; i++) {
+            if (out[i] != null && out[i].image != null) continue;
+            for (int d = 1; d < n; d++) {
+                ExplainerRenderer.Scene near = i - d >= 0 && out[i - d] != null && out[i - d].image != null ? out[i - d] : i + d < n && out[i + d] != null && out[i + d].image != null ? out[i + d] : null;
+                if (near == null) continue;
+                ExplainerRenderer.Scene copy = new ExplainerRenderer.Scene();
+                copy.image = near.image;
+                copy.sx = near.sx; copy.sy = near.sy; copy.sw = near.sw; copy.sh = near.sh;
+                out[i] = copy;
+                break;
+            }
+        }
         List<ExplainerRenderer.Scene> scenes = new ArrayList<>();
         for (ExplainerRenderer.Scene sc : out) scenes.add(sc == null ? new ExplainerRenderer.Scene() : sc);
         int drawn = 0;
         for (ExplainerRenderer.Scene sc : scenes) if (sc.image != null) drawn++;
-        if (n > 0 && drawn == 0) throw new IllegalStateException("The pictures couldn't be drawn right now. Try again in a little while.");
-        if (drawn < n) job.note = (job.note == null ? "" : job.note + " ") + (n - drawn) + " of " + n + " pictures couldn't be drawn.";
+        if (n > 0 && drawn == 0) throw new IllegalStateException("Google's picture service is busy right now. Try again in a few minutes.");
         return scenes;
     }
 

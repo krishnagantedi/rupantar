@@ -41,7 +41,7 @@ async function generate(model: string, text: string, sized: boolean, aspect = "1
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(model.includes("pro") ? 90_000 : 50_000),
+    signal: AbortSignal.timeout(model.includes("pro") ? 90_000 : big ? 40_000 : 45_000),
     body: JSON.stringify({
       contents: [{ role: "user", parts }],
       generationConfig: {
@@ -80,7 +80,11 @@ async function draw(text: string, aspect = "1:1", ref?: Ref): Promise<{ data: Bu
   const flash = [process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"];
   const premium = premiumNow();
   const models = premium ? [process.env.GEMINI_PREMIUM_IMAGE_MODEL || "gemini-3-pro-image-preview", ...flash] : flash;
-  for (const model of models) {
+  // Image models are sometimes overloaded (503): try each model, then go round once more after a pause
+  const tries = [...models, ...models.slice(0, 1)];
+  for (let n = 0; n < tries.length; n++) {
+    const model = tries[n];
+    if (n === models.length) await new Promise((r) => setTimeout(r, 4000));
     try {
       let res = await generate(model, text, true, aspect, ref);
       if (res.status === 400) res = await generate(model, text, false, aspect, ref); // size option not supported
