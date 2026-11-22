@@ -95,10 +95,17 @@ export async function runFormula(formula: Formula, project: ProjectRef, ref: Sho
     uri,
     startMs: Math.round(range.startSec * 1000),
     endMs: Math.round(range.endSec * 1000),
-    captions: captionsFor(lines, range.startSec).filter((c) => c.startMs < seconds * 1000),
+    // Spread over each whole phrase (not squeezed into the clip), then cut at the clip's end
+    captions: captionsFor(
+      (project.segments ?? []).filter((x) => x.end > range.startSec && x.start < range.endSec),
+      range.startSec,
+    ).filter((c) => c.startMs < seconds * 1000),
     speech: lines.map((l) => l.text).join(" "),
     // Phrases with their times: the phone times each word to the voice
-    phrases: lines.map((l) => ({ text: l.text, startMs: Math.round((l.start - range.startSec) * 1000), endMs: Math.round((l.end - range.startSec) * 1000) })),
+    // Whole phrases, even past the clip's end: the words are timed against the full phrase, then cut at the end
+    phrases: (project.segments ?? [])
+      .filter((x) => x.end > range.startSec && x.start < range.endSec)
+      .map((l) => ({ text: l.text, startMs: Math.round((l.start - range.startSec) * 1000), endMs: Math.round((l.end - range.startSec) * 1000) })),
     baseUrl: window.location.origin,
     steps: formula.steps,
     // Styled captions: the chosen (or a fresh) font pairing and colours, with the Indian-script font for this language

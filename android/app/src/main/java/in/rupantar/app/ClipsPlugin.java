@@ -395,17 +395,33 @@ public class ClipsPlugin extends Plugin {
                     if (dubCaps != null) caps = dubCaps;
                     else if (timeWords) {
                         // Words timed to the voice, grouped into short captions, moved onto the edited timeline
+                        // Each phrase is timed whole, against its full sound, even where it runs past the clip;
+                        // squeezing a 25-second phrase into a 15-second clip would race the captions ahead
                         List<String> texts = new ArrayList<>();
                         List<long[]> spans = new ArrayList<>();
+                        long wideFrom = from, wideTo = to;
                         for (int i = 0; i < phrasesIn.length(); i++) {
                             JSONObject ph = phrasesIn.getJSONObject(i);
-                            long a = from + ph.optLong("startMs"), b = Math.min(to, from + ph.optLong("endMs"));
+                            long a = from + ph.optLong("startMs"), b = from + ph.optLong("endMs");
                             if (b - a < 150) continue;
                             texts.add(ph.optString("text"));
-                            spans.add(new long[]{Math.max(from, a), b});
+                            spans.add(new long[]{a, b});
+                            wideFrom = Math.min(wideFrom, a);
+                            wideTo = Math.max(wideTo, b);
                         }
-                        for (WordTimer.Chunk ch : WordTimer.chunks(WordTimer.align(texts, spans, env))) {
-                            FormulaOverlays.Cap c = capOf(ch, abs -> out.applyAsLong(abs - from));
+                        long srcMs = durationOf(uri);
+                        if (srcMs > 0) wideTo = Math.min(wideTo, srcMs);
+                        wideFrom = Math.max(0, wideFrom);
+                        AudioScan.Envelope wide = wideFrom == from && wideTo == to && env != null ? env : AudioScan.envelope(getContext(), uri, wideFrom, wideTo, null);
+                        List<WordTimer.Word> timed = new ArrayList<>();
+                        for (WordTimer.Word w : WordTimer.align(texts, spans, wide)) {
+                            // Only words said inside the clip
+                            if (w.startMs < from - 50 || w.startMs > to - 150) continue;
+                            w.endMs = Math.min(w.endMs, to);
+                            timed.add(w);
+                        }
+                        for (WordTimer.Chunk ch : WordTimer.chunks(timed)) {
+                            FormulaOverlays.Cap c = capOf(ch, abs -> out.applyAsLong(Math.max(0, abs - from)));
                             if (c.endUs - c.startUs >= 120_000) caps.add(c);
                         }
                     } else for (int i = 0; i < capsIn.length(); i++) {
