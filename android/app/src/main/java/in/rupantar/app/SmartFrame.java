@@ -308,6 +308,53 @@ final class SmartFrame {
         return new FaceTrack(startMs, step, window, cx, cy, fh, cam, any);
     }
 
+    /**
+     * Whether the video already has captions burned in: changing lines of text, at caption size,
+     * in at least half of eight frames across the clip. Logos and fixed titles don't change, so they don't count.
+     * Returns the average height of the text as a share of the frame (0..1), or -1 if none.
+     */
+    static float burnedCaptions(Context ctx, Uri uri, long startMs, long endMs) {
+        TextRecognizer texts = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        int withText = 0, samples = 8;
+        float ySum = 0;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        try {
+            r.setDataSource(ctx, uri);
+            for (int i = 0; i < samples; i++) {
+                long t = startMs + (endMs - startMs) * (2L * i + 1) / (2L * samples);
+                Bitmap frame = Build.VERSION.SDK_INT >= 27
+                    ? r.getScaledFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 960, 960)
+                    : r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (frame == null) continue;
+                Text tx = null;
+                try { tx = Tasks.await(texts.process(InputImage.fromBitmap(frame, 0))); } catch (Exception ignored) { }
+                if (tx != null) {
+                    float minSide = Math.min(frame.getWidth(), frame.getHeight());
+                    for (Text.TextBlock b : tx.getTextBlocks()) {
+                        Rect bb = b.getBoundingBox();
+                        if (bb == null) continue;
+                        String words = b.getText().replaceAll("\\s+", " ").trim();
+                        // Caption-like: a few words, readable size, not a tiny label
+                        if (words.split(" ").length >= 2 && bb.height() >= minSide * 0.03f && words.length() <= 80) {
+                            withText++;
+                            ySum += bb.exactCenterY() / frame.getHeight();
+                            seen.add(words.toLowerCase(java.util.Locale.ROOT));
+                            break;
+                        }
+                    }
+                }
+                frame.recycle();
+            }
+        } catch (Exception ignored) {
+            return -1;
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+            texts.close();
+        }
+        return withText >= samples / 2 && seen.size() >= 3 ? ySum / withText : -1;
+    }
+
     private static float clampCentre(float c, float window) {
         return Math.max(window / 2, Math.min(1 - window / 2, c));
     }

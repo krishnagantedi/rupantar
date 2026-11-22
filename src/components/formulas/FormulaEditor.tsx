@@ -251,16 +251,21 @@ function ClipEdits({ s, set }: { s: ClipSteps; set: (p: Partial<ClipSteps>) => v
             </p>
             <div className="mt-4 flex items-center gap-3">
               <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-medium">Words appear as they&rsquo;re said</span>
-                <span className="block text-[12px] text-ink-faint">Each word pops in with the voice</span>
+                <span className="block text-[14px] font-medium">Light up the word being said</span>
+                <span className="block text-[12px] text-ink-faint">The whole caption shows at once; the spoken word glows</span>
               </span>
-              <Switch on={s.captionAnimate} onChange={(v) => set({ captionAnimate: v })} label="Words appear as they're said" />
+              <Switch on={s.captionAnimate} onChange={(v) => set({ captionAnimate: v })} label="Light up the word being said" />
             </div>
             <p className="label mb-3 mt-6">FONTS AND COLOURS</p>
             <LookPicker captions look={{ preset: s.captionPalette, type: s.captionFont }} onChange={(l) => set({ captionPalette: l.preset, captionFont: l.type })} />
           </div>
         )}
       </Row>
+      {s.captions && (
+        <Row label="If the video already has captions" hint="Rupantar checks a few frames for captions burned into your video" ai={false}>
+          <Chips label="If the video already has captions" value={s.ifCaptioned} onChange={(v) => set({ ifCaptioned: v })} options={[["skip", "Skip mine"], ["top", "Put mine at the top"]]} />
+        </Row>
+      )}
       <Row label={I.hook.label} hint={I.hook.hint} ai={false} on={s.hook} onChange={(v) => set({ hook: v })} />
       <Row label={I.progressBar.label} hint={I.progressBar.hint} ai={false} on={s.progressBar} onChange={(v) => set({ progressBar: v })} />
       <Row label={I.evenVolume.label} hint={I.evenVolume.hint} ai={false} on={s.evenVolume} onChange={(v) => set({ evenVolume: v })}

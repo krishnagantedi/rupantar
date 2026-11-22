@@ -40,13 +40,13 @@ final class StyledCaptions {
         final boolean boxActive;
         final int accentColor, boxText;
         final List<FormulaOverlays.Cap> caps;
-        final boolean animate, smartPlace;
+        final boolean animate, smartPlace, top;
         final List<long[]> pictureWindows;
         final Map<Integer, Plan> plans = new HashMap<>();
         final Map<Integer, Integer> sentenceSpot = new HashMap<>();
         final int[] sentenceOf;
 
-        Look(AssetManager assets, JSONObject look, List<FormulaOverlays.Cap> caps, boolean animate, boolean smartPlace, List<long[]> pictureWindows) {
+        Look(AssetManager assets, JSONObject look, List<FormulaOverlays.Cap> caps, boolean animate, boolean smartPlace, List<long[]> pictureWindows, boolean top) {
             JSONObject fonts = look == null ? null : look.optJSONObject("fonts");
             JSONObject indic = fonts == null ? null : fonts.optJSONObject("indic");
             Typeface fallback = FormulaOverlays.inter(assets, 850);
@@ -79,6 +79,7 @@ final class StyledCaptions {
             this.caps = caps;
             this.animate = animate;
             this.smartPlace = smartPlace;
+            this.top = top;
             this.pictureWindows = pictureWindows;
             sentenceOf = new int[caps.size()];
             int sn = -1;
@@ -108,7 +109,7 @@ final class StyledCaptions {
         final boolean key;
         float x, baseline, width;
         int line;
-        long startUs, endUs;
+        long startUs, endUs, appearUs;
 
         Token(String text, Typeface face, float size, boolean key) {
             this.text = text;
@@ -131,6 +132,7 @@ final class StyledCaptions {
         {0.66f, 64, 700, -1},  // 3 left
         {0.66f, 316, 700, 1},  // 4 right
         {0.50f, 70, 940, 0},   // 5 middle
+        {0.31f, 70, 940, 0},   // 6 upper, under the hook card: when the video has its own captions below
     };
     // By sentence: mostly the lower third, moving now and then
     private static final int[] ORDER = {0, 0, 3, 1, 0, 4, 2, 0, 5, 1};
@@ -170,8 +172,9 @@ final class StyledCaptions {
             b.eraseColor(Color.TRANSPARENT);
             Canvas c = new Canvas(b);
             FormulaOverlays.Cap cap = look.caps.get(ci);
-            // A quick fade as the caption leaves
-            float out = Math.max(0, Math.min(1, (cap.endUs - t) / 90_000f));
+            // A quick fade only when silence follows; back-to-back captions simply swap
+            boolean nextFollows = ci + 1 < look.caps.size() && look.caps.get(ci + 1).startUs - cap.endUs < 100_000;
+            float out = nextFollows ? 1 : Math.max(0, Math.min(1, (cap.endUs - t) / 120_000f));
             for (Token tk : plan.tokens) draw(c, tk, t, plan.motion, out);
             return b;
         }
@@ -188,6 +191,7 @@ final class StyledCaptions {
 
         /** One spot per sentence, chosen when the sentence starts, so captions don't jump word to word */
         private int spotFor(int ci, long t) {
+            if (look.top) return 6;
             if (bandCentreY > 0) return -1;
             int sn = look.sentenceOf[ci];
             // A picture coming up: stay low while it's on screen
@@ -298,7 +302,8 @@ final class StyledCaptions {
             for (int i = 0; i < plan.tokens.size(); i++) {
                 Token tk = plan.tokens.get(i);
                 tk.endUs = i + 1 < plan.tokens.size() ? plan.tokens.get(i + 1).startUs : cap.endUs;
-                if (!look.animate) tk.startUs = cap.startUs;
+                // The whole caption comes in together (a quick ripple across the words), so it can be read at once
+                tk.appearUs = cap.startUs + i * 30_000L;
             }
             return plan;
         }
@@ -308,11 +313,11 @@ final class StyledCaptions {
         }
 
         private void draw(Canvas c, Token tk, long t, String motion, float out) {
-            // Shown a touch before it's said, so the eye arrives with the voice
-            long since = t - (tk.startUs - 40_000);
+            long since = t - (tk.appearUs - 40_000);
             if (since < 0) return;
-            float k = Math.min(1, since / 160_000f);
-            boolean active = look.animate && t >= tk.startUs - 40_000 && t < tk.endUs;
+            float k = Math.min(1, since / 180_000f);
+            // The word being said lights up, a touch early so the eye arrives with the voice
+            boolean active = look.animate && t >= tk.startUs - 60_000 && t < tk.endUs - 30_000;
             float scale = 1, dy = 0;
             switch (motion) {
                 case "rise":
@@ -324,7 +329,7 @@ final class StyledCaptions {
                 default:
                     scale = 0.62f + 0.38f * backOut(k);
             }
-            if (active && tk.key) scale *= 1.06f;
+            if (active) scale *= tk.key ? 1.08f : 1.05f;
             int alpha = Math.round(255 * Math.min(1, k * 1.8f) * out);
             if (alpha <= 0) return;
 

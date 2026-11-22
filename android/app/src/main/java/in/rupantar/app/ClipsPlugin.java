@@ -376,8 +376,22 @@ public class ClipsPlugin extends Plugin {
                     }
                     return acc;
                 };
+                // Captions already burned into the video: skip ours, or put them at the top, as the formula says
+                boolean wantCaps = steps.optBoolean("captions", true), capsTop = false;
+                if (wantCaps) {
+                    float existing = SmartFrame.burnedCaptions(getContext(), uri, from, to);
+                    if (existing >= 0) {
+                        if ("top".equals(steps.optString("ifCaptioned", "skip")) && existing > 0.42f) {
+                            capsTop = true;
+                            notes.add("This video already has captions at the bottom, so Rupantar's sit near the top.");
+                        } else {
+                            wantCaps = false;
+                            notes.add("This video already has captions, so Rupantar didn't add a second set. You can change this in the formula's Captions step.");
+                        }
+                    }
+                }
                 List<FormulaOverlays.Cap> caps = new ArrayList<>();
-                if (steps.optBoolean("captions", true)) {
+                if (wantCaps) {
                     if (dubCaps != null) caps = dubCaps;
                     else if (timeWords) {
                         // Words timed to the voice, grouped into short captions, moved onto the edited timeline
@@ -406,6 +420,7 @@ public class ClipsPlugin extends Plugin {
                 final long totalUs = (voice != null ? Math.max(voiceMs, totalMs) : totalMs) * 1000;
                 final File voiceFile = voice;
                 final float gain = scan.gain;
+                final boolean captionsTop = capsTop;
                 final SmartFrame.FaceTrack faceTrack = track;
                 job.note = notes.isEmpty() ? null : String.join(" ", notes);
                 handler.post(() -> {
@@ -414,7 +429,7 @@ public class ClipsPlugin extends Plugin {
                     publishJobs(true);
                     enqueue(job, () -> {
                         job.stage = "rendering";
-                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook);
+                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook, captionsTop);
                     });
                 });
                 voice = null; // handed to the render, which cleans it up
@@ -442,7 +457,7 @@ public class ClipsPlugin extends Plugin {
 
     private void formulaOnMain(Job job, Uri uri, JSObject steps, String title, float aspect, List<SmartFrame.Shot> shots, List<long[]> pieces,
                                List<FormulaOverlays.Cap> caps, List<Long> picUs, List<Bitmap[]> picFrames, long totalUs, float gain, File voice,
-                               SmartFrame.FaceTrack track, JSObject captionLook) {
+                               SmartFrame.FaceTrack track, JSObject captionLook, boolean captionsTop) {
         try {
             File out = new File(videosDir(), "rupantar-" + System.currentTimeMillis() + ".mp4");
             android.content.res.AssetManager assets = getContext().getAssets();
@@ -454,7 +469,7 @@ public class ClipsPlugin extends Plugin {
             List<long[]> picWindows = new ArrayList<>();
             for (long at : picUs) picWindows.add(new long[]{at, at + FormulaOverlays.Picture.SHOW_US});
             StyledCaptions.Look styledLook = "styled".equals(style) && !caps.isEmpty()
-                ? new StyledCaptions.Look(assets, captionLook, caps, steps.optBoolean("captionAnimate", true), "smart".equals(steps.optString("captionPlace", "smart")), picWindows)
+                ? new StyledCaptions.Look(assets, captionLook, caps, steps.optBoolean("captionAnimate", true), "smart".equals(steps.optString("captionPlace", "smart")), picWindows, captionsTop)
                 : null;
 
             ImmutableList.Builder<EditedMediaItem> items = ImmutableList.builder();
@@ -525,7 +540,7 @@ public class ClipsPlugin extends Plugin {
                     float band = shot.fit && videoBand < 0.85f ? top + vh + (1920f - top - vh) / 2f : 0;
                     overlays.add(new StyledCaptions.Overlay(styledLook, faceAt, band, offUs));
                 } else if (!caps.isEmpty()) {
-                    overlays.add(new FormulaOverlays.Captions(assets, caps, style, offUs, shot.fit ? -Math.min(0.8f, videoBand + 0.22f) : -0.55f));
+                    overlays.add(new FormulaOverlays.Captions(assets, caps, style, offUs, captionsTop ? 0.42f : shot.fit ? -Math.min(0.8f, videoBand + 0.22f) : -0.55f));
                 }
                 for (int i = 0; i < picUs.size(); i++) {
                     long at = picUs.get(i);

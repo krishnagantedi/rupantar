@@ -201,7 +201,11 @@ final class WordTimer {
         return words;
     }
 
-    /** Groups timed words into captions of one to three words, breaking at punctuation and pauses */
+    /**
+     * Groups timed words into captions people can read: two to four words, breaking at punctuation
+     * and real pauses, never a lone word unless it stands alone in speech. Each stays up until the
+     * next appears (no blank gaps), and at least long enough to read.
+     */
     static List<Chunk> chunks(List<Word> words) {
         List<Chunk> out = new ArrayList<>();
         Chunk cur = null;
@@ -211,24 +215,38 @@ final class WordTimer {
             Word prev = i > 0 ? words.get(i - 1) : null;
             long gap = prev == null ? 0 : w.startMs - prev.endMs;
             int chars = cur == null ? 0 : cur.text().length();
-            boolean full = cur == null || cur.words.size() >= 3 || chars + 1 + w.text.length() > 18 || gap > 350
-                || (prev != null && endsClause(prev.text)) || (cur.words.size() >= 1 && w.text.length() >= 11);
+            int size = cur == null ? 0 : cur.words.size();
+            boolean clauseEnded = prev != null && endsClause(prev.text);
+            boolean full = cur == null
+                || size >= 4
+                || chars + 1 + w.text.length() > 22
+                || gap > 450
+                || (clauseEnded && size >= 2);
             if (full) {
                 cur = new Chunk();
-                cur.sentence = sentenceNext || gap > 600;
+                cur.sentence = sentenceNext || gap > 700;
                 sentenceNext = false;
                 out.add(cur);
             }
             cur.words.add(w);
             if (endsSentence(w.text)) sentenceNext = true;
         }
+        // A lone word joins the caption before it when that still fits
+        for (int i = out.size() - 1; i > 0; i--) {
+            Chunk c = out.get(i), p = out.get(i - 1);
+            if (c.words.size() == 1 && p.words.size() < 4 && p.text().length() + 1 + c.text().length() <= 24 && !c.sentence) {
+                p.words.addAll(c.words);
+                out.remove(i);
+            }
+        }
+        for (Chunk c : out) c.startMs = c.words.get(0).startMs;
         for (int i = 0; i < out.size(); i++) {
             Chunk c = out.get(i);
-            c.startMs = c.words.get(0).startMs;
             long lastEnd = c.words.get(c.words.size() - 1).endMs;
-            // Stays up a moment after the last word, but never over the next caption
-            c.endMs = i + 1 < out.size() ? Math.min(out.get(i + 1).startMs, lastEnd + 300) : lastEnd + 400;
-            if (c.endMs - c.startMs < 250) c.endMs = c.startMs + 250;
+            long next = i + 1 < out.size() ? out.get(i + 1).startMs : Long.MAX_VALUE;
+            // Up until the next caption, unless there's a long silence; at least 0.7 s to read
+            c.endMs = next - lastEnd < 700 ? next : lastEnd + 500;
+            c.endMs = Math.max(c.endMs, Math.min(next, c.startMs + 700));
         }
         return out;
     }

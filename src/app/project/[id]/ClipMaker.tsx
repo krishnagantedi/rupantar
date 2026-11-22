@@ -69,11 +69,11 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       localStorage.setItem("rupantar.framing", v);
     } catch {}
   };
-  const [capLook, setCapLookState] = useState<{ preset: string; type: string; place: "smart" | "bottom" }>(() => {
+  const [capLook, setCapLookState] = useState<{ preset: string; type: string; place: "smart" | "bottom"; ifCaptioned: "skip" | "top" }>(() => {
     try {
-      return { preset: "", type: "", place: "smart", ...JSON.parse(localStorage.getItem("rupantar.captionLook") ?? "{}") };
+      return { preset: "", type: "", place: "smart", ifCaptioned: "skip", ...JSON.parse(localStorage.getItem("rupantar.captionLook") ?? "{}") };
     } catch {
-      return { preset: "", type: "", place: "smart" };
+      return { preset: "", type: "", place: "smart", ifCaptioned: "skip" };
     }
   });
   const setCapLook = (v: typeof capLook) => {
@@ -190,6 +190,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             captionFont: capLook.type,
             captionPalette: capLook.preset,
             captionPlace: capLook.place,
+            ifCaptioned: capLook.ifCaptioned,
             length: seconds >= sectionSec ? 0 : (seconds as 15 | 30 | 45 | 60),
           },
         },
@@ -495,7 +496,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           </div>
 
           <h3 className="mt-9 text-[19px] font-semibold tracking-[-0.025em]">Captions</h3>
-          <p className="mb-3 mt-1 text-[13px] text-ink-soft">Your font pairing, the key word in a second font and colour, words appearing as they&rsquo;re said.</p>
+          <p className="mb-3 mt-1 text-[13px] text-ink-soft">Your font pairing: the key word in a second font and colour, the word being said lighting up.</p>
           <div className="mb-4 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Caption placement">
             {(
               [
@@ -505,6 +506,20 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             ).map(([v, l]) => (
               <button key={v} type="button" role="radio" aria-checked={capLook.place === v} onClick={() => setCapLook({ ...capLook, place: v })}
                 className={`h-9 rounded-full border px-3.5 text-[12.5px] font-medium ${capLook.place === v ? "border-teal bg-teal text-on-accent" : "border-edge bg-surface text-ink-soft"}`}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <p className="label mb-2 mt-1">IF THE VIDEO ALREADY HAS CAPTIONS</p>
+          <div className="mb-5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="If the video already has captions">
+            {(
+              [
+                ["skip", "Skip mine"],
+                ["top", "Put mine at the top"],
+              ] as const
+            ).map(([v, l]) => (
+              <button key={v} type="button" role="radio" aria-checked={capLook.ifCaptioned === v} onClick={() => setCapLook({ ...capLook, ifCaptioned: v })}
+                className={`h-9 rounded-full border px-3.5 text-[12.5px] font-medium ${capLook.ifCaptioned === v ? "border-teal bg-teal text-on-accent" : "border-edge bg-surface text-ink-soft"}`}>
                 {l}
               </button>
             ))}

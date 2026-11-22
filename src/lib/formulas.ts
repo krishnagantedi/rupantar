@@ -20,8 +20,10 @@ export type ClipSteps = {
   captionPalette: string;
   /** Where styled captions sit: moving around the face, or always at the bottom */
   captionPlace: "smart" | "bottom";
-  /** Words appear as they're spoken */
+  /** The word being said lights up */
   captionAnimate: boolean;
+  /** When the video already has captions burned in: add none, or put ours near the top */
+  ifCaptioned: "skip" | "top";
   hook: boolean;
   progressBar: boolean;
   evenVolume: boolean;
@@ -49,7 +51,7 @@ export type Formula =
 export type Art = { bg: string; ink: string; accent: string };
 
 export const CAPTION_STYLES: Record<CaptionStyle, { label: string; hint: string }> = {
-  styled: { label: "Styled", hint: "Your font pairing: the key word in a second font and colour, words appearing as they're said" },
+  styled: { label: "Styled", hint: "Your font pairing: the key word in a second font and colour, the word being said lights up" },
   pop: { label: "Pop", hint: "Big outlined words, the key word in yellow" },
   box: { label: "Box", hint: "White words on a dark rounded box" },
   clean: { label: "Clean", hint: "Small white words with a soft shadow" },
@@ -102,6 +104,7 @@ const CLIP_BASE: ClipSteps = {
   captionPalette: "",
   captionPlace: "smart",
   captionAnimate: true,
+  ifCaptioned: "skip",
   hook: true,
   progressBar: true,
   evenVolume: true,
@@ -229,6 +232,7 @@ export function cleanFormula(v: unknown): Formula | null {
   if (!(s.captionStyle in CAPTION_STYLES)) s.captionStyle = "pop";
   if (s.framing !== "fit" && s.framing !== "track") s.framing = "smart";
   if (s.captionPlace !== "bottom") s.captionPlace = "smart";
+  if (s.ifCaptioned !== "top") s.ifCaptioned = "skip";
   if (!(s.dubLanguage in DUB_LANGUAGES)) s.dubLanguage = "hi";
   if (!(s.dubVoice in VOICE_LABEL)) s.dubVoice = "xfemale";
   if (![15, 30, 45, 60, 0].includes(s.length)) s.length = 0;
