@@ -33,16 +33,20 @@ function prompt(topic: string, visual: string, palette: Palette, style: string) 
   ].join(" ");
 }
 
-async function generate(model: string, text: string, sized: boolean) {
+type Ref = { data: string; mime: string };
+
+async function generate(model: string, text: string, sized: boolean, aspect = "1:1", ref?: Ref) {
+  const parts: object[] = ref ? [{ inlineData: { mimeType: ref.mime, data: ref.data } }, { text }] : [{ text }];
+  const big = model.includes("pro") || aspect !== "1:1";
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(model.includes("pro") ? 90_000 : 45_000),
+    signal: AbortSignal.timeout(model.includes("pro") ? 90_000 : 50_000),
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text }] }],
+      contents: [{ role: "user", parts }],
       generationConfig: {
         responseModalities: ["IMAGE"],
-        imageConfig: sized ? { aspectRatio: "1:1", imageSize: model.includes("pro") ? "1K" : "512" } : { aspectRatio: "1:1" },
+        imageConfig: sized ? { aspectRatio: aspect, imageSize: big ? "1K" : "512" } : { aspectRatio: aspect },
       },
     }),
   });
@@ -50,15 +54,36 @@ async function generate(model: string, text: string, sized: boolean) {
 
 /** Draws one illustration; null if it couldn't be made */
 export async function illustrate(topic: string, visual: string, palette: Palette, style: string): Promise<{ data: Buffer; mime: string } | null> {
+  return draw(prompt(topic, visual, palette, style));
+}
+
+/**
+ * One shot of an explainer: a full-frame vertical 3D picture in the video's own world and light.
+ * With a reference (the video's first picture), the new one matches its look.
+ */
+export async function drawScene(o: { world: string; light: string; visual: string; topic: string; ref?: Ref }) {
+  const text = [
+    o.ref ? "The attached image is an earlier shot from the same video: match its rendering style, lighting, colours, materials and level of detail exactly, but show a NEW subject." : "",
+    `A vertical 9:16 frame from a premium 3D explainer video about: ${o.topic}.`,
+    `Show: ${o.visual}.`,
+    `World shared by every shot: ${o.world}.`,
+    `Look: cinematic stylised 3D render, ${o.light}, soft rim light, matte realistic materials, gentle depth of field, subtle film grain, high detail, calm and premium.`,
+    "Compose for a vertical phone video: the subject sits in the middle and lower-middle of the frame, the top fifth is quiet dark space (captions go there), and the background fills the frame edge to edge in the same dark tones.",
+    "Absolutely no text, letters, numbers, words, labels, UI text, logos, brand names or watermarks anywhere (screens show only simple shapes).",
+    "Products are generic and unbranded, no copy of a real product's recognisable design. People appear only from behind, as stylised faceless figures, or as hands. No real people's faces.",
+  ].filter(Boolean).join(" ");
+  return draw(text, "9:16", o.ref);
+}
+
+async function draw(text: string, aspect = "1:1", ref?: Ref): Promise<{ data: Buffer; mime: string } | null> {
   if (!(await geminiAllowed())) return null;
-  const text = prompt(topic, visual, palette, style);
   const flash = [process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"];
   const premium = premiumNow();
   const models = premium ? [process.env.GEMINI_PREMIUM_IMAGE_MODEL || "gemini-3-pro-image-preview", ...flash] : flash;
   for (const model of models) {
     try {
-      let res = await generate(model, text, true);
-      if (res.status === 400) res = await generate(model, text, false); // size option not supported
+      let res = await generate(model, text, true, aspect, ref);
+      if (res.status === 400) res = await generate(model, text, false, aspect, ref); // size option not supported
       if (!res.ok) {
         console.warn(`illustration ${model} ${res.status}`, (await res.text()).slice(0, 200));
         continue;
@@ -70,7 +95,7 @@ export async function illustrate(topic: string, visual: string, palette: Palette
         continue;
       }
       await addSpend(model.includes("pro") ? 0.134 : COST_USD);
-      console.log("illustration", model, visual.slice(0, 60));
+      console.log("illustration", model, aspect, text.slice(0, 60));
       return { data: Buffer.from(img.data, "base64"), mime: img.mimeType || "image/png" };
     } catch (e) {
       console.warn(`illustration ${model} failed`, e);

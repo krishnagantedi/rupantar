@@ -929,6 +929,27 @@ public class ClipsPlugin extends Plugin {
                 job.percent = 45;
                 handler.post(() -> publishJobs(false));
 
+                if ("explainer".equals(r.optString("mode"))) {
+                    List<ExplainerRenderer.Scene> drawn = explainerScenes(api, r, job);
+                    r.remove("scenes");
+                    JSObject a = new JSObject(r.toString());
+                    a.put("audioBase64", r.optString("audio"));
+                    a.remove("audio");
+                    a.put("title", job.title);
+                    Args args = new Args(a);
+                    args.scenes = drawn;
+                    handler.post(() -> {
+                        job.stage = "queued";
+                        job.percent = 0;
+                        publishJobs(true);
+                        enqueue(job, () -> {
+                            job.stage = "rendering";
+                            makeAiOnMain(job, args, null);
+                        });
+                    });
+                    return;
+                }
+
                 // Topic illustrations, four at a time; a scene keeps its normal layout if its picture fails
                 org.json.JSONArray lines = r.optJSONArray("lines");
                 org.json.JSONArray ill = r.optJSONArray("illustrations");
@@ -986,6 +1007,61 @@ public class ClipsPlugin extends Plugin {
                 handler.post(() -> job.fail(m == null || m.isEmpty() ? "The AI video couldn't be made. Try again." : m));
             }
         }).start();
+    }
+
+    /**
+     * The explainer's pictures: the first one alone, then the rest four at a time with the first as a style
+     * reference so they share one look. A picture that fails leaves a soft glow; its shots still run.
+     */
+    private List<ExplainerRenderer.Scene> explainerScenes(String api, JSONObject r, Job job) throws Exception {
+        org.json.JSONArray list = r.optJSONArray("scenes");
+        int n = list == null ? 0 : list.length();
+        ExplainerRenderer.Scene[] out = new ExplainerRenderer.Scene[n];
+        String mood = r.optJSONObject("mood") != null ? r.optJSONObject("mood").optString("name") : "";
+        final String[] ref = {null};
+        java.util.concurrent.atomic.AtomicInteger finished = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.IntConsumer one = (i) -> {
+            JSONObject sc = list.optJSONObject(i);
+            try {
+                JSONObject q = new JSONObject();
+                q.put("visual", sc == null ? "" : sc.optString("visual"));
+                q.put("labels", sc == null ? new org.json.JSONArray() : sc.optJSONArray("labels"));
+                q.put("world", r.optString("world"));
+                q.put("topic", r.optString("topic"));
+                q.put("mood", mood);
+                if (ref[0] != null) q.put("ref", new JSONObject().put("data", ref[0]).put("mime", "image/jpeg"));
+                JSONObject res = new JSONObject(new String(post(api + "/scene/", q.toString(), 100_000), java.nio.charset.StandardCharsets.UTF_8));
+                out[i] = ExplainerRenderer.scene(res);
+                if (i == 0 && out[0].image != null) {
+                    // A smaller copy of the first picture travels with the others as their reference
+                    java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                    Bitmap small = Bitmap.createScaledBitmap(out[0].image, out[0].image.getWidth() / 2, out[0].image.getHeight() / 2, true);
+                    small.compress(Bitmap.CompressFormat.JPEG, 82, b);
+                    small.recycle();
+                    ref[0] = Base64.encodeToString(b.toByteArray(), Base64.NO_WRAP);
+                }
+            } catch (Exception e) {
+                android.util.Log.w("Rupantar", "scene " + i + " failed: " + e.getMessage());
+                out[i] = new ExplainerRenderer.Scene();
+            }
+            job.percent = 45 + Math.round(50f * finished.incrementAndGet() / Math.max(1, n));
+            handler.post(() -> publishJobs(false));
+        };
+        if (n > 0) one.accept(0);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        for (int i = 1; i < n; i++) {
+            final int k = i;
+            pool.submit(() -> one.accept(k));
+        }
+        pool.shutdown();
+        pool.awaitTermination(240, java.util.concurrent.TimeUnit.SECONDS);
+        List<ExplainerRenderer.Scene> scenes = new ArrayList<>();
+        for (ExplainerRenderer.Scene sc : out) scenes.add(sc == null ? new ExplainerRenderer.Scene() : sc);
+        int drawn = 0;
+        for (ExplainerRenderer.Scene sc : scenes) if (sc.image != null) drawn++;
+        if (n > 0 && drawn == 0) throw new IllegalStateException("The pictures couldn't be drawn right now. Try again in a little while.");
+        if (drawn < n) job.note = (job.note == null ? "" : job.note + " ") + (n - drawn) + " of " + n + " pictures couldn't be drawn.";
+        return scenes;
     }
 
     /** POST JSON to Rupantar's server as the signed-in creator (the app's own cookies) */
@@ -1096,7 +1172,8 @@ public class ClipsPlugin extends Plugin {
         String hook = call.getString("hook", "Rupantar");
         String format = call.getString("format", "mp3");
         JSArray linesJs = call.getArray("lines");
-        if (audioBase64 == null || linesJs == null || linesJs.length() == 0) {
+        final boolean explainer = call.scenes != null;
+        if (audioBase64 == null || (!explainer && (linesJs == null || linesJs.length() == 0))) {
             job.fail("Missing voice or script.");
             return;
         }
@@ -1117,8 +1194,8 @@ public class ClipsPlugin extends Plugin {
             if (voiceMs <= 0 && given != null) voiceMs = given;
             if (voiceMs <= 0) throw new IllegalStateException("The AI voice couldn't be read.");
 
-            List<KeynoteRenderer.Line> lines = KeynoteRenderer.parse(new org.json.JSONArray(linesJs.toString()));
-            JSONObject style = call.d.optJSONObject("style");
+            List<KeynoteRenderer.Line> lines = explainer ? new ArrayList<>() : KeynoteRenderer.parse(new org.json.JSONArray(linesJs.toString()));
+            JSONObject style = explainer ? new JSONObject().put("palette", new JSONObject().put("bg", call.d.optJSONObject("mood") == null ? "#0F1114" : call.d.optJSONObject("mood").optString("bg", "#0F1114"))) : call.d.optJSONObject("style");
             boolean dark = style == null || style.optJSONObject("palette") == null || style.optJSONObject("palette").optBoolean("dark", true);
             int baseColor = 0xFF040605;
             try {
@@ -1158,12 +1235,15 @@ public class ClipsPlugin extends Plugin {
                     )))
                     .build();
             } else {
+                TextureOverlay drawer = explainer
+                    ? new ExplainerRenderer(getContext().getAssets(), call.scenes, ExplainerRenderer.shots(call.d.optJSONArray("shots")), ExplainerRenderer.groups(call.d.optJSONArray("captions")), call.d.optJSONObject("mood"), call.getString("language", "en"))
+                    : new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, style);
                 picture = new EditedMediaItem.Builder(
                     new MediaItem.Builder().setUri(Uri.fromFile(blank)).setImageDurationMs(voiceMs).build())
-                    .setFrameRate(60)
+                    .setFrameRate(explainer ? 30 : 60)
                     .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
                         Presentation.createForWidthAndHeight(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
-                        new OverlayEffect(ImmutableList.of(new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, style)))
+                        new OverlayEffect(ImmutableList.of(drawer))
                     )))
                     .build();
             }
@@ -1237,6 +1317,7 @@ public class ClipsPlugin extends Plugin {
     /** Plugin arguments kept after the call has been answered */
     static final class Args {
         final JSObject d;
+        List<ExplainerRenderer.Scene> scenes; // explainer pictures, decoded once
         Args(JSObject d) { this.d = d; }
         String getString(String k) { return d.has(k) && !d.isNull(k) ? d.optString(k) : null; }
         String getString(String k, String def) { String v = getString(k); return v == null ? def : v; }

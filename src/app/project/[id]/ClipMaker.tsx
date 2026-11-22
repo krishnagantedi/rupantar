@@ -7,6 +7,7 @@ import type { Segment } from "@/lib/data";
 import type { ShortScript } from "@/lib/mock";
 import { isApp } from "@/lib/native";
 import { WaitCard } from "@/components/WaitCard";
+import { MOODS, type Mood } from "@/lib/explainerLook";
 import { FONT_SETS } from "@/lib/styles";
 import { LookPicker } from "@/components/LookPicker";
 import { Sheet, Switch } from "@/components/Sheet";
@@ -114,6 +115,20 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       .catch(() => {});
   }
   const presenter = false;
+  // AI video style: an explainer (a 3D picture for every few words) or motion graphics
+  const [aiStyle, setAiStyleState] = useState<{ look: "explainer" | "motion"; mood: string }>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("rupantar.aiStyle") ?? "");
+      if (v && (v.look === "explainer" || v.look === "motion")) return { look: v.look, mood: typeof v.mood === "string" ? v.mood : "" };
+    } catch {}
+    return { look: "explainer", mood: "" };
+  });
+  const setAiStyle = (v: { look: "explainer" | "motion"; mood: string }) => {
+    setAiStyleState(v);
+    try {
+      localStorage.setItem("rupantar.aiStyle", JSON.stringify(v));
+    } catch {}
+  };
   const [look, setLookState] = useState<{ preset: string; type: string }>(() => (typeof window === "undefined" ? { preset: "", type: "" } : savedLook()));
   const setLook = (l: { preset: string; type: string }) => {
     setLookState(l);
@@ -259,7 +274,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     try {
       await Clips.makeAiFromServer({
         baseUrl: window.location.origin,
-        body: { index, voice, preset: look.preset || null, type: look.type || null, presenter: false },
+        body: { index, voice, preset: look.preset || null, type: look.type || null, presenter: false, look: aiStyle.look, mood: aiStyle.mood || null },
         title: short.hook,
         projectId,
         projectTitle,
@@ -420,7 +435,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             <>
               <div className="flex items-baseline justify-between gap-3 px-1.5 pb-2.5 text-[12px]">
                 <span className="truncate text-ink-soft">
-                  {VOICES.find((v) => v.id === voice)?.label} · {look.type ? FONT_SETS[look.type].label : "fonts matched"}
+                  {VOICES.find((v) => v.id === voice)?.label} · {aiStyle.look === "explainer" ? `Explainer${aiStyle.mood ? `, ${MOODS.find((m) => m.name === aiStyle.mood)?.label}` : ""}` : look.type ? FONT_SETS[look.type].label : "fonts matched"}
                 </span>
                 {allow && (
                   <span className={`shrink-0 font-mono ${allow.aiLeft === 0 ? "text-danger" : allow.aiLeft <= 5 ? "text-amber" : "text-ink-faint"}`}>
@@ -440,6 +455,43 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             </>
           }
         >
+          <h3 className="text-[19px] font-semibold tracking-[-0.025em]">Style</h3>
+          <div className="mb-9 mt-3 grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Style">
+            {(
+              [
+                ["explainer", "Explainer", "A 3D picture for every few words, with labels"],
+                ["motion", "Motion graphics", "Animated type, charts and diagrams"],
+              ] as const
+            ).map(([id, label, hint]) => {
+              const on = aiStyle.look === id;
+              return (
+                <button key={id} type="button" role="radio" aria-checked={on} onClick={() => setAiStyle({ ...aiStyle, look: id })}
+                  className={`overflow-hidden rounded-[18px] border text-left transition-colors ${on ? "border-teal bg-teal-tint" : "border-edge bg-surface"}`}>
+                  <StylePreview kind={id} mood={MOODS.find((m) => m.name === aiStyle.mood) ?? MOODS[0]} />
+                  <span className="block px-3 pb-3 pt-2.5">
+                    <span className="block text-[14px] font-semibold">{label}</span>
+                    <span className="mt-0.5 block text-[12px] leading-snug text-ink-faint">{hint}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {aiStyle.look === "explainer" && (
+            <div className="-mt-5 mb-9">
+              <p className="mb-2 text-[13px] text-ink-soft">Light</p>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Light">
+                {[{ name: "", label: "Surprise me", accent: "" }, ...MOODS].map((m) => (
+                  <button key={m.name} type="button" role="radio" aria-checked={aiStyle.mood === m.name} onClick={() => setAiStyle({ ...aiStyle, mood: m.name })}
+                    className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] ${aiStyle.mood === m.name ? "border-teal bg-teal-tint text-ink" : "border-edge bg-surface text-ink-soft"}`}>
+                    {m.accent && <span className="h-2.5 w-2.5 rounded-full" style={{ background: m.accent }} aria-hidden="true" />}
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2.5 text-[12px] text-ink-faint">Pictures take a minute or two to draw; it keeps going with the phone locked.</p>
+            </div>
+          )}
+
           <h3 className="text-[19px] font-semibold tracking-[-0.025em]">Voice</h3>
           <p className="mb-3 mt-1 text-[13px] text-ink-soft">Reads this script out, scene by scene.</p>
           <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Voice">
@@ -480,9 +532,13 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             })}
           </div>
 
-          <h3 className="mt-9 text-[19px] font-semibold tracking-[-0.025em]">Look</h3>
-          <p className="mb-4 mt-1 text-[13px] text-ink-soft">Fonts and colours for every scene.</p>
-          <LookPicker look={look} onChange={setLook} />
+          {aiStyle.look === "motion" && (
+            <>
+              <h3 className="mt-9 text-[19px] font-semibold tracking-[-0.025em]">Look</h3>
+              <p className="mb-4 mt-1 text-[13px] text-ink-soft">Fonts and colours for every scene.</p>
+              <LookPicker look={look} onChange={setLook} />
+            </>
+          )}
         </Sheet>
       )}
 
@@ -647,5 +703,39 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         </div>
       )}
     </div>
+  );
+}
+
+/** Small pictures of the two AI video styles */
+function StylePreview({ kind, mood }: { kind: "explainer" | "motion"; mood: Mood }) {
+  if (kind === "explainer") {
+    return (
+      <span className="relative block h-[92px] overflow-hidden" style={{ background: mood.bg }} aria-hidden="true">
+        <span className="absolute inset-x-0 top-2.5 text-center text-[11px] font-semibold text-white">
+          <span className="text-white/55">how it </span>
+          <span className="relative px-0.5" style={{ outline: `1.5px solid ${mood.select}` }}>
+            works
+            <span className="absolute -left-[3px] -top-[3px] h-[5px] w-[5px] rounded-full border border-white" style={{ background: mood.select }} />
+            <span className="absolute -bottom-[3px] -right-[3px] h-[5px] w-[5px] rounded-full border border-white" style={{ background: mood.select }} />
+          </span>
+        </span>
+        <span className="absolute left-1/2 top-[44px] h-[30px] w-[84px] -translate-x-1/2 rounded-[50%] border" style={{ borderColor: mood.accent, opacity: 0.6 }} />
+        <span className="absolute left-1/2 top-[38px] h-[30px] w-[30px] -translate-x-1/2 rounded-full" style={{ background: `radial-gradient(circle at 35% 30%, #f2f2f2, #9a9a9a)` }} />
+        <span className="absolute left-[calc(50%+16px)] top-[46px] h-px w-[26px] -rotate-[28deg] bg-white/80" />
+        <span className="absolute left-[calc(50%+40px)] top-[33px] text-[8px] font-medium text-white">battery</span>
+      </span>
+    );
+  }
+  return (
+    <span className="relative block h-[92px] overflow-hidden bg-[#0b0d0c]" aria-hidden="true">
+      <span className="absolute left-3 top-3 text-[15px] font-extrabold leading-none tracking-[-0.03em] text-white">
+        3x <span className="font-serif italic text-[#9BE15D]">growth</span>
+      </span>
+      <span className="absolute bottom-3 left-3 right-3 flex h-[42px] items-end gap-1.5">
+        {[30, 48, 40, 70, 100].map((h, i) => (
+          <span key={i} className="flex-1 rounded-t-[3px]" style={{ height: `${h}%`, background: i === 4 ? "#9BE15D" : "#2BB673" }} />
+        ))}
+      </span>
+    </span>
   );
 }

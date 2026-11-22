@@ -29,6 +29,9 @@ function chooseIllustrations(lines: PlannedLine[], most = 3) {
 }
 import { EXPRESSIVE, performLines, VOICES, type ExpressiveId, type VoiceId } from "@/lib/server/tts";
 import { createAdmin, createClient } from "@/lib/supabase/server";
+import { directExplainer, layOutTimes, timeWords, type ExplainerPlan } from "@/lib/server/explainer";
+import { scribeReady, scribeWords } from "@/lib/server/scribe";
+import { MOODS } from "@/lib/explainerLook";
 import type { LangId, WritingStyle } from "@/lib/prefs";
 
 export const maxDuration = 180;
@@ -53,7 +56,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: project } = await supabase.from("projects").select("id, status, content_language").eq("id", id).maybeSingle();
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string } | null;
+  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string; look?: string; mood?: string } | null;
   const voice = (body?.voice ?? "male") as VoiceId | ExpressiveId | "mine";
   if (typeof body?.index !== "number" || !(voice === "mine" || voice in VOICES || voice in EXPRESSIVE)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   let myVoice: string | null = null;
@@ -96,7 +99,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // 1. The director turns the script into spoken lines, each with its own animated scene
     const { data: who } = await supabase.auth.getClaims();
     const premium = await isPremiumUser(who?.claims?.sub as string | undefined);
-    const plan = await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short));
+    const explainer = body.look === "explainer" && !body.presenter && (await geminiAllowed());
+    let story: ExplainerPlan | null = null;
+    if (explainer) {
+      story = await withPremium(premium, () => directExplainer(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short, premium ? 10 : 7)).catch((e) => {
+        console.error("explainer plan failed, using motion graphics", e);
+        return null;
+      });
+    }
+    const plan: Plan = story ? { theme: "dark", topic: story.topic, lines: [], source: story.source } : await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short));
     // 2. Each line is voiced separately with its own pace, then joined with real pauses
     // Expressive voices need the Gemini key; without it they fall back to the Sarvam voice of the same kind
     const speaker = myVoice
@@ -111,15 +122,47 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (body.camera === false) lookStyle.variants.camera = 3;
     if (body.transitions === "simple") lookStyle.variants.transition = 0;
     let voiceNote = voice in EXPRESSIVE && !("gemini" in speaker) ? "The expressive voice isn't available right now, so the standard voice was used." : "";
-    const performed = await performLines(plan.lines, language, speaker).catch((e) => {
+    const spoken = story ? story.lines : plan.lines;
+    const performed = await performLines(spoken, language, speaker).catch((e) => {
       if (!("gemini" in speaker)) throw e;
       // Gemini voice busy or failing: read it with the Sarvam voice of the same kind instead
       console.warn("expressive voice failed, using Sarvam", e);
       voiceNote = e instanceof Error && /quota|429/i.test(e.message)
         ? "Google's voice limit was reached, so the standard voice was used."
         : "The expressive voice didn't respond, so the standard voice was used.";
-      return performLines(plan.lines, language, { stock: (voice === "xfemale" ? "female" : "male") as VoiceId });
+      return performLines(spoken, language, { stock: (voice === "xfemale" ? "female" : "male") as VoiceId });
     });
+    if (story) {
+      // Explainer: every word's moment (Scribe listens to the voice when it's set up), then shots and captions
+      const heard = scribeReady()
+        ? await scribeWords(new Blob([new Uint8Array(Buffer.from(performed.wav, "base64"))], { type: "audio/wav" }), language).catch((e) => {
+            console.warn("scribe on voice failed", e);
+            return null;
+          })
+        : null;
+      const { shots, groups } = layOutTimes(story.lines, timeWords(story.lines, performed.timings, heard), performed.durationMs);
+      const mood = MOODS.find((m) => m.name === body.mood) ?? MOODS[Math.floor(Math.random() * MOODS.length)];
+      output.voices = (output.voices ?? 0) + 1;
+      await admin.from("generations").update({ output }).eq("id", gen.id);
+      console.log("explainer video", id, body.index, `${story.scenes.length} scenes`, `${shots.length} shots`, heard ? "scribe" : "estimated");
+      return NextResponse.json({
+        mode: "explainer",
+        audio: performed.wav,
+        format: "wav",
+        durationMs: performed.durationMs,
+        hook: short.hook,
+        topic: story.topic,
+        world: story.world,
+        mood,
+        language,
+        fonts: lookStyle.fonts,
+        voiceNote,
+        premium,
+        scenes: story.scenes,
+        shots,
+        captions: groups,
+      });
+    }
     // Topic illustrations: the app fetches each one from /illustration before rendering
     const illustrations = body.pictures !== false && (await geminiAllowed()) ? chooseIllustrations(plan.lines, premium ? 4 : 3) : [];
     for (const i of illustrations) {
