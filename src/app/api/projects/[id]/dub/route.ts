@@ -95,7 +95,14 @@ ${text}
     output.voices = (output.voices ?? 0) + 1;
     await admin.from("generations").update({ output }).eq("id", gen.id);
     console.log("dub", id, body.index, language, "gemini" in speaker ? "gemini-voice" : "sarvam-voice", `${lines.length} lines`);
-    return NextResponse.json({ audio: performed.wav, format: "wav", durationMs: performed.durationMs, captions });
+    return NextResponse.json({
+      audio: performed.wav,
+      format: "wav",
+      durationMs: performed.durationMs,
+      captions,
+      // Line timings: the phone times each word to the voice
+      lines: lines.map((text, i) => ({ text, startMs: performed.timings[i]?.startMs ?? 0, endMs: performed.timings[i]?.endMs ?? 0 })),
+    });
   } catch (e) {
     console.error("dub failed", e);
     if (/402|429|quota|credits/i.test(e instanceof Error ? e.message : String(e))) {

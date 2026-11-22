@@ -219,6 +219,7 @@ public class ClipsPlugin extends Plugin {
         final String speech = call.getString("speech", "");
         final JSArray capsIn = call.getArray("captions", new JSArray());
         final JSObject captionLook = call.getObject("captionLook");
+        final JSArray phrasesIn = call.getArray("phrases", new JSArray());
         VideoWorkService.start(getContext());
         Job job = newJob("clip", call);
         job.stage = "preparing";
@@ -256,10 +257,24 @@ public class ClipsPlugin extends Plugin {
                     if (voiceMs <= 0) voiceMs = r.optLong("durationMs", 0);
                     if (voiceMs <= 0) throw new IllegalStateException("The dubbed voice couldn't be read.");
                     dubCaps = new ArrayList<>();
-                    org.json.JSONArray dc = r.optJSONArray("captions");
-                    for (int i = 0; dc != null && i < dc.length(); i++) {
-                        JSONObject c = dc.getJSONObject(i);
-                        dubCaps.add(new FormulaOverlays.Cap(c.optString("text"), c.optLong("startMs") * 1000, c.optLong("endMs") * 1000));
+                    org.json.JSONArray dl = r.optJSONArray("lines");
+                    if (dl != null && dl.length() > 0) {
+                        // Word by word, timed to the new voice itself
+                        List<String> texts = new ArrayList<>();
+                        List<long[]> spans = new ArrayList<>();
+                        for (int i = 0; i < dl.length(); i++) {
+                            JSONObject l = dl.getJSONObject(i);
+                            texts.add(l.optString("text"));
+                            spans.add(new long[]{l.optLong("startMs"), l.optLong("endMs")});
+                        }
+                        AudioScan.Envelope venv = AudioScan.envelope(getContext(), Uri.fromFile(voice), 0, voiceMs, null);
+                        for (WordTimer.Chunk ch : WordTimer.chunks(WordTimer.align(texts, spans, venv))) dubCaps.add(capOf(ch, x -> x));
+                    } else {
+                        org.json.JSONArray dc = r.optJSONArray("captions");
+                        for (int i = 0; dc != null && i < dc.length(); i++) {
+                            JSONObject c = dc.getJSONObject(i);
+                            dubCaps.add(new FormulaOverlays.Cap(c.optString("text"), c.optLong("startMs") * 1000, c.optLong("endMs") * 1000));
+                        }
                     }
                 }
                 job.percent = 15;
@@ -331,7 +346,10 @@ public class ClipsPlugin extends Plugin {
                 }
                 boolean trim = voice == null && steps.optBoolean("trimPauses");
                 boolean even = voice == null && steps.optBoolean("evenVolume");
-                AudioScan.Result scan = AudioScan.scan(getContext(), uri, from, to, trim, even, null);
+                // One listen to the sound serves pause cutting, volume and word timing
+                boolean timeWords = voice == null && steps.optBoolean("captions", true) && phrasesIn.length() > 0;
+                AudioScan.Envelope env = trim || even || timeWords ? AudioScan.envelope(getContext(), uri, from, to, null) : null;
+                AudioScan.Result scan = AudioScan.scan(env, from, to, trim, even);
                 if ((trim || even) && !scan.hadAudio) notes.add("This video has no sound track, so pauses and volume were left as they are.");
 
                 // 4. Pieces: each framing shot, minus the cut pauses, in order
@@ -361,7 +379,22 @@ public class ClipsPlugin extends Plugin {
                 List<FormulaOverlays.Cap> caps = new ArrayList<>();
                 if (steps.optBoolean("captions", true)) {
                     if (dubCaps != null) caps = dubCaps;
-                    else for (int i = 0; i < capsIn.length(); i++) {
+                    else if (timeWords) {
+                        // Words timed to the voice, grouped into short captions, moved onto the edited timeline
+                        List<String> texts = new ArrayList<>();
+                        List<long[]> spans = new ArrayList<>();
+                        for (int i = 0; i < phrasesIn.length(); i++) {
+                            JSONObject ph = phrasesIn.getJSONObject(i);
+                            long a = from + ph.optLong("startMs"), b = Math.min(to, from + ph.optLong("endMs"));
+                            if (b - a < 150) continue;
+                            texts.add(ph.optString("text"));
+                            spans.add(new long[]{Math.max(from, a), b});
+                        }
+                        for (WordTimer.Chunk ch : WordTimer.chunks(WordTimer.align(texts, spans, env))) {
+                            FormulaOverlays.Cap c = capOf(ch, abs -> out.applyAsLong(abs - from));
+                            if (c.endUs - c.startUs >= 120_000) caps.add(c);
+                        }
+                    } else for (int i = 0; i < capsIn.length(); i++) {
                         JSONObject c = capsIn.getJSONObject(i);
                         long a = out.applyAsLong(c.optLong("startMs")), b = out.applyAsLong(c.optLong("endMs"));
                         if (b - a >= 120) caps.add(new FormulaOverlays.Cap(c.optString("text"), a * 1000, b * 1000));
@@ -392,6 +425,19 @@ public class ClipsPlugin extends Plugin {
                 handler.post(() -> job.fail(m == null || m.isEmpty() ? "The clip couldn't be made. Try again." : m));
             }
         }).start();
+    }
+
+    /** A caption from timed words, with each word's moment moved by the given time map (ms to ms) */
+    private static FormulaOverlays.Cap capOf(WordTimer.Chunk ch, java.util.function.LongUnaryOperator map) {
+        FormulaOverlays.Cap c = new FormulaOverlays.Cap(ch.text(), map.applyAsLong(ch.startMs) * 1000, map.applyAsLong(ch.endMs) * 1000);
+        c.words = new String[ch.words.size()];
+        c.wordUs = new long[ch.words.size()];
+        for (int i = 0; i < ch.words.size(); i++) {
+            c.words[i] = ch.words.get(i).text;
+            c.wordUs[i] = map.applyAsLong(ch.words.get(i).startMs) * 1000;
+        }
+        c.sentence = ch.sentence;
+        return c;
     }
 
     private void formulaOnMain(Job job, Uri uri, JSObject steps, String title, float aspect, List<SmartFrame.Shot> shots, List<long[]> pieces,

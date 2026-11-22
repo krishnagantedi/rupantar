@@ -42,27 +42,57 @@ final class AudioScan {
         void on(int percent);
     }
 
-    static Result scan(Context ctx, Uri uri, long startMs, long endMs, boolean wantCuts, boolean wantGain, Progress progress) {
-        List<long[]> whole = new ArrayList<>();
-        whole.add(new long[]{startMs, endMs});
-        float[] rms;
-        float peak;
+    /** The loudness of the sound, 20 ms at a time, from startMs; and where silence ends */
+    static final class Envelope {
+        final long startMs;
+        final float[] rms;
+        final float peak, threshold;
+
+        Envelope(long startMs, float[] rms, float peak) {
+            this.startMs = startMs;
+            this.rms = rms;
+            this.peak = peak;
+            if (rms.length < 10) {
+                threshold = 0.004f;
+                return;
+            }
+            float[] sorted = rms.clone();
+            Arrays.sort(sorted);
+            float floor = sorted[(int) (sorted.length * 0.10f)];
+            float speech = sorted[(int) (sorted.length * 0.80f)];
+            // Silence: well under the speaking level, and above the room's own noise
+            threshold = Math.max(Math.max(floor * 2.5f, speech * 0.12f), 0.004f);
+        }
+
+        /** Loudness at a time (ms from startMs) */
+        float at(long ms) {
+            int i = (int) ((ms - startMs) / WINDOW_MS);
+            return i < 0 || i >= rms.length ? 0 : rms[i];
+        }
+    }
+
+    /** Listens to a stretch of a file's sound; null if there's no sound track */
+    static Envelope envelope(Context ctx, Uri uri, long startMs, long endMs, Progress progress) {
         try {
             float[][] out = levels(ctx, uri, startMs, endMs, progress);
-            if (out == null) return new Result(whole, 1f, false);
-            rms = out[0];
-            peak = out[1][0];
+            return out == null ? null : new Envelope(startMs, out[0], out[1][0]);
         } catch (Exception e) {
-            return new Result(whole, 1f, false);
+            return null;
         }
-        if (rms.length < 10) return new Result(whole, 1f, true);
+    }
 
-        float[] sorted = rms.clone();
-        Arrays.sort(sorted);
-        float floor = sorted[(int) (sorted.length * 0.10f)];
-        float speech = sorted[(int) (sorted.length * 0.80f)];
-        // Silence: well under the speaking level, and above the room's own noise
-        float threshold = Math.max(Math.max(floor * 2.5f, speech * 0.12f), 0.004f);
+    static Result scan(Context ctx, Uri uri, long startMs, long endMs, boolean wantCuts, boolean wantGain, Progress progress) {
+        return scan(envelope(ctx, uri, startMs, endMs, progress), startMs, endMs, wantCuts, wantGain);
+    }
+
+    static Result scan(Envelope env, long startMs, long endMs, boolean wantCuts, boolean wantGain) {
+        List<long[]> whole = new ArrayList<>();
+        whole.add(new long[]{startMs, endMs});
+        if (env == null) return new Result(whole, 1f, false);
+        float[] rms = env.rms;
+        float peak = env.peak;
+        if (rms.length < 10) return new Result(whole, 1f, true);
+        float threshold = env.threshold;
 
         // Volume: lift the average speaking level toward about -18 dBFS, never past the peak
         float gain = 1f;

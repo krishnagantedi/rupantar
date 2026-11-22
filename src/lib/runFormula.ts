@@ -3,7 +3,7 @@
 import type { Segment } from "@/lib/data";
 import type { Formula } from "@/lib/formulas";
 import type { ShortScript } from "@/lib/mock";
-import { pickStyle } from "@/lib/styles";
+import { FONT_SETS, PALETTES, pickStyle } from "@/lib/styles";
 
 /* Runs a formula on one Short: hands everything to the phone, which works in the background */
 
@@ -44,6 +44,18 @@ export async function chooseVideo(project: ProjectRef): Promise<string> {
   return picked.uri;
 }
 
+/* Pairings that work as captions over video; others (mono, handwriting) stay available when picked by hand */
+const CAPTION_TYPES = ["keynote", "poster", "heavy", "condensed", "rounded", "editorial", "wide", "art", "grotesk", "soft", "classic", "script"];
+const CAPTION_PALETTES = ["ember", "signal", "sunbeam", "crimson", "neon", "saffron", "lime", "electric", "gold", "rose", "berry", "cobalt", "lagoon", "peach"];
+
+function captionLook(palette: string, type: string, language: string) {
+  const types = CAPTION_TYPES.filter((t) => t in FONT_SETS);
+  const t = type || types[Math.floor(Math.random() * types.length)];
+  const pals = CAPTION_PALETTES.filter((n) => PALETTES.some((p) => p.name === n));
+  const p = palette || pals[Math.floor(Math.random() * pals.length)] || "";
+  return pickStyle(p, t, language);
+}
+
 /** Starts one Short with the formula. uri is needed for clip formulas. */
 export async function runFormula(formula: Formula, project: ProjectRef, ref: ShortRef, uri: string | null) {
   const { Clips, captionsFor } = await import("@/lib/native/clips");
@@ -81,9 +93,11 @@ export async function runFormula(formula: Formula, project: ProjectRef, ref: Sho
     endMs: Math.round(range.endSec * 1000),
     captions: captionsFor(lines, range.startSec).filter((c) => c.startMs < seconds * 1000),
     speech: lines.map((l) => l.text).join(" "),
+    // Phrases with their times: the phone times each word to the voice
+    phrases: lines.map((l) => ({ text: l.text, startMs: Math.round((l.start - range.startSec) * 1000), endMs: Math.round((l.end - range.startSec) * 1000) })),
     baseUrl: window.location.origin,
     steps: formula.steps,
     // Styled captions: the chosen (or a fresh) font pairing and colours, with the Indian-script font for this language
-    captionLook: formula.steps.captionStyle === "styled" ? pickStyle(formula.steps.captionPalette, formula.steps.captionFont, project.language ?? "en") : undefined,
+    captionLook: formula.steps.captionStyle === "styled" ? captionLook(formula.steps.captionPalette, formula.steps.captionFont, project.language ?? "en") : undefined,
   });
 }

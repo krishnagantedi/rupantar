@@ -35,7 +35,12 @@ final class FormulaOverlays {
     /** A caption shown from startUs to endUs in the finished clip */
     static final class Cap {
         final String text;
-        final long startUs, endUs;
+        long startUs, endUs;
+
+        /** Each word and when it's said (finished-clip time), when known; and whether a new sentence starts here */
+        String[] words;
+        long[] wordUs;
+        boolean sentence;
 
         Cap(String text, long startUs, long endUs) {
             this.text = text;
