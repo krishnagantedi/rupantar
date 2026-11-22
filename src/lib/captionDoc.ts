@@ -89,6 +89,15 @@ export function split(c: CapEdit, atMs: number): [CapEdit, CapEdit] | null {
   return [a, b];
 }
 
+/** Move captions from index `from` onward by deltaMs (words too), kept inside the clip and in order */
+export function shift(caps: CapEdit[], from: number, deltaMs: number, lenMs: number): CapEdit[] {
+  const mv = (v: number) => Math.max(0, Math.min(lenMs, v + deltaMs));
+  const out = caps.map((c, i) => (i < from ? c : { ...c, startMs: mv(c.startMs), endMs: mv(c.endMs), wordMs: c.wordMs.map(mv) }));
+  // The caption before the moved ones must not run over the first moved one
+  if (from > 0 && out[from - 1].endMs > out[from].startMs) out[from - 1] = { ...out[from - 1], endMs: Math.max(out[from - 1].startMs + 200, out[from].startMs) };
+  return out;
+}
+
 export function merge(a: CapEdit, b: CapEdit): CapEdit {
   const words = [...a.words, ...b.words];
   return { ...a, words, wordMs: [...a.wordMs, ...b.wordMs], text: words.join(" "), endMs: b.endMs, key: undefined };

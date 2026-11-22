@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconPlay } from "@/components/icons";
 import { FACES, face } from "@/components/LookPicker";
-import { autoKey, type CapDoc, type CapEdit, type CapMotion, type CapPos, loadDoc, merge, retext, saveDoc, split } from "@/lib/captionDoc";
+import { autoKey, type CapDoc, type CapEdit, type CapMotion, type CapPos, loadDoc, merge, retext, saveDoc, shift, split } from "@/lib/captionDoc";
 import { FONT_SETS, PALETTES, type Palette } from "@/lib/styles";
 
 /* Places a caption can snap to; "Auto" leaves it to the phone, which moves captions around the face */
@@ -307,6 +307,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
             onMerge={() => setDoc((d) => (d ? { ...d, caps: [...d.caps.slice(0, sel), merge(d.caps[sel], d.caps[sel + 1]), ...d.caps.slice(sel + 2)] } : d))}
             onApplyAll={() => applyLook(0, caps.length - 1, selected)}
             onApplyRest={() => applyLook(sel, caps.length - 1, selected)}
+            onSyncHere={() => setDoc((d) => (d ? { ...d, caps: shift(d.caps, sel, t - d.caps[sel].startMs, lenMs) } : d))}
           />
         ) : (
           doc && (
@@ -394,7 +395,7 @@ function Chips<T extends string>({ value, options, onChange, label }: { value: T
   );
 }
 
-function Inspector({ c, doc, t, onChange, onSplit, canMerge, onMerge, onApplyAll, onApplyRest }: {
+function Inspector({ c, doc, t, onChange, onSplit, canMerge, onMerge, onApplyAll, onApplyRest, onSyncHere }: {
   c: CapEdit;
   doc: CapDoc;
   t: number;
@@ -404,6 +405,7 @@ function Inspector({ c, doc, t, onChange, onSplit, canMerge, onMerge, onApplyAll
   onMerge: () => void;
   onApplyAll: () => void;
   onApplyRest: () => void;
+  onSyncHere: () => void;
 }) {
   const [text, setText] = useState(c.text);
   const key = c.key === undefined ? autoKey(c.words) : c.key;
@@ -492,12 +494,20 @@ function Inspector({ c, doc, t, onChange, onSplit, canMerge, onMerge, onApplyAll
         <div className="grid grid-cols-2 gap-2 text-[12px]">
           {(["startMs", "endMs"] as const).map((k) => (
             <div key={k} className="flex items-center justify-between rounded-[12px] bg-raised px-2 py-1.5">
-              <button type="button" aria-label={`${k === "startMs" ? "Start" : "End"} earlier`} onClick={() => onChange((x) => ({ ...x, [k]: Math.max(0, x[k] - 100) }))} className="h-8 w-8 rounded-full text-[16px]">−</button>
+              <button type="button" aria-label={`${k === "startMs" ? "Start" : "End"} earlier`} onClick={() => onChange((x) => (k === "startMs" ? { ...x, startMs: Math.max(0, x.startMs - 100), wordMs: x.wordMs.map((w) => Math.max(0, w - 100)) } : { ...x, endMs: Math.max(x.startMs + 200, x.endMs - 100) }))} className="h-8 w-8 rounded-full text-[16px]">−</button>
               <span className="font-mono">{k === "startMs" ? "In" : "Out"} {clock(c[k])}</span>
-              <button type="button" aria-label={`${k === "startMs" ? "Start" : "End"} later`} onClick={() => onChange((x) => ({ ...x, [k]: x[k] + 100 }))} className="h-8 w-8 rounded-full text-[16px]">+</button>
+              <button type="button" aria-label={`${k === "startMs" ? "Start" : "End"} later`} onClick={() => onChange((x) => (k === "startMs" ? { ...x, startMs: Math.min(x.endMs - 200, x.startMs + 100), wordMs: x.wordMs.map((w) => Math.min(x.endMs - 200, w + 100)) } : { ...x, endMs: x.endMs + 100 }))} className="h-8 w-8 rounded-full text-[16px]">+</button>
             </div>
           ))}
         </div>
+      </div>
+
+      <div className="mt-3 rounded-[14px] border border-edge bg-raised p-3">
+        <p className="text-[13px] font-medium">Out of sync?</p>
+        <p className="mt-0.5 text-[12px] text-ink-soft">Play the video, pause the moment &ldquo;{c.words[0]}&rdquo; is said, then tap below. This caption and every one after it move to match.</p>
+        <button type="button" onClick={onSyncHere} disabled={Math.abs(t - c.startMs) < 50} className="btn btn-sm mt-2.5 w-full border border-teal/50 bg-teal-tint text-teal">
+          Start here at {clock(t)}{Math.abs(t - c.startMs) >= 50 ? ` (${t > c.startMs ? "+" : "−"}${(Math.abs(t - c.startMs) / 1000).toFixed(1)}s)` : ""}
+        </button>
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-2">
@@ -523,6 +533,12 @@ function ClipLook({ doc, onChange, onReset }: { doc: CapDoc; onChange: (d: CapDo
     <section className="mt-5 rounded-[20px] border border-edge bg-surface p-4" aria-label="Whole clip">
       <p className="text-[14px] font-semibold">Whole clip</p>
       <p className="mt-0.5 text-[12.5px] text-ink-soft">Tap a caption above (or on the video) to change just that one.</p>
+      <p className="label mb-2 mt-4">MOVE ALL CAPTIONS</p>
+      <div className="flex items-center justify-between rounded-[12px] bg-raised px-2 py-1.5 text-[12.5px]">
+        <button type="button" onClick={() => onChange({ ...doc, caps: shift(doc.caps, 0, -250, doc.endMs - doc.startMs) })} className="h-9 rounded-full px-3">− Earlier</button>
+        <span className="text-ink-soft">0.25s a tap</span>
+        <button type="button" onClick={() => onChange({ ...doc, caps: shift(doc.caps, 0, 250, doc.endMs - doc.startMs) })} className="h-9 rounded-full px-3">Later +</button>
+      </div>
       <p className="label mb-2 mt-4">FONT FOR EVERY CAPTION</p>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
         {Object.keys(FONT_SETS).map((k) => {

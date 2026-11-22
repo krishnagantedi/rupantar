@@ -72,6 +72,8 @@ final class AudioScan {
     }
 
     /** Listens to a stretch of a file's sound; null if there's no sound track */
+    private static final double HP_RC = 1.0 / (2 * Math.PI * 250), LP_RC = 1.0 / (2 * Math.PI * 3400);
+
     static Envelope envelope(Context ctx, Uri uri, long startMs, long endMs, Progress progress) {
         try {
             float[][] out = levels(ctx, uri, startMs, endMs, progress);
@@ -168,6 +170,7 @@ final class AudioScan {
             int windows = (int) ((endMs - startMs) / WINDOW_MS);
             float[] rms = new float[Math.max(0, windows)];
             double acc = 0;
+            double hp1 = 0, hx1 = 0, hp2 = 0, hx2 = 0, lp = 0;
             int accN = 0, w = 0;
             float peak = 0;
             long startUs = startMs * 1000, endUs = endMs * 1000;
@@ -218,10 +221,19 @@ final class AudioScan {
                                 mono += isFloat ? b.getFloat(idx) : b.getShort(idx) / 32768f;
                             }
                             mono /= channels;
+                            // Voice band only (about 250 Hz to 3.4 kHz): beats and bass in background music
+                            // otherwise fill the pauses between words and pull the captions out of time
+                            double dt = 1.0 / rate;
+                            double hpA = HP_RC / (HP_RC + dt), lpB = dt / (LP_RC + dt);
+                            hp1 = hpA * (hp1 + mono - hx1);
+                            hx1 = mono;
+                            hp2 = hpA * (hp2 + hp1 - hx2);
+                            hx2 = hp1;
+                            lp += lpB * (hp2 - lp);
                             if (t < startUs) continue;
                             float a = Math.abs(mono);
                             if (a > peak) peak = a;
-                            acc += mono * mono;
+                            acc += lp * lp;
                             if (++accN >= perWindow) {
                                 rms[w++] = (float) Math.sqrt(acc / accN);
                                 acc = 0;
