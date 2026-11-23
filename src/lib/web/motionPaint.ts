@@ -1425,6 +1425,484 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     st.text(l.sub && pairs.length && l.items.length ? l.sub : "", 40, F.medium, soft, "left", 2, rise(s, 0.4 + pairs.length * 0.75 * tempo), 34).draw();
   }
 
+  /* ---------- charts and diagrams (batch 2) ---------- */
+
+  /** The headline at the top of a data scene; returns where the content may start */
+  function header(l: Line, s: number) {
+    let y = 150;
+    if (l.kicker) {
+      text(plain(l.kicker), M, y, 30, F.medium, soft, rise(s, 0), "left", W - 2 * M);
+      y += 26;
+    }
+    const L = lay(mainOf(l), 80, F.black, W - 2 * M, 2);
+    const a = rise(s, 0.05);
+    drawLaid(L, M, y + (1 - a) * 24, W - 2 * M, ink, a);
+    return y + L.height + 60;
+  }
+
+  /** Horizontal bars that grow and re-sort by value, numbers counting up */
+  function barRace(l: Line, s: number) {
+    const top = header(l, s);
+    const items = l.items.slice(0, 6);
+    const vals = items.map((x) => numberOf(x.number || x.label));
+    const max = Math.max(1, ...vals);
+    const grow = ease(clamp((s - 0.3) / 0.9));
+    const order = vals.map((v, i) => [v * grow * (0.6 + 0.4 * grow) + (1 - grow) * (items.length - i), i]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+    const rowH = Math.min(150, (H * 0.86 - top) / Math.max(1, items.length));
+    const settle = ease(clamp((s - 0.9) / 0.5));
+    items.forEach((it, i) => {
+      const rank = order.indexOf(i);
+      const y = top + (i + (rank - i) * settle) * rowH;
+      const a = rise(s, 0.1 + i * 0.06);
+      const w = (W - 2 * M - 150) * (vals[i] / max) * grow;
+      const lead = rank === 0;
+      text(plain(it.label || it.number), M, y + 30, 32, F.bold, ink, a, "left", W - 2 * M);
+      c.save();
+      c.globalAlpha = a;
+      const g = c.createLinearGradient(M, 0, M + Math.max(1, w), 0);
+      g.addColorStop(0, lead ? accent : mix(accent, bg, 0.45));
+      g.addColorStop(1, lead ? accent2 : mix(accent, bg, 0.25));
+      c.fillStyle = g;
+      c.beginPath();
+      c.roundRect(M, y + 48, Math.max(8, w), rowH * 0.36, rowH * 0.18);
+      c.fill();
+      c.restore();
+      text(countUp(it.number || String(vals[i]), grow), M + Math.max(8, w) + 18, y + 48 + rowH * 0.27, 34, F.black, lead ? accentInk : soft, a, "left", 160);
+    });
+  }
+
+  /** A 10x10 waffle that fills to the percentage while the number counts up */
+  function waffle(l: Line, s: number) {
+    const pct = Math.max(0, Math.min(100, numberOf(l.number || l.items[0]?.number || "50")));
+    const k = ease(clamp((s - 0.3) / 1.0));
+    const lit = Math.round(pct * k);
+    const cell = 46, gap = 10, size = 10 * cell + 9 * gap, x0 = (W - size) / 2, y0 = H * 0.36;
+    if (l.kicker) text(plain(l.kicker), W / 2, 170, 30, F.medium, soft, rise(s, 0), "center", W - 2 * M);
+    text(countUp(l.number || `${pct}%`, k), W / 2, 300, 150, F.black, accentInk, rise(s, 0.05), "center", W - 2 * M);
+    for (let i = 0; i < 100; i++) {
+      const r0 = Math.floor(i / 10), col = i % 10;
+      const order = (9 - r0) * 10 + col;
+      const on = order < lit;
+      const a = rise(s, 0.1 + (r0 + col) * 0.015);
+      c.fillStyle = on ? rgba(order === lit - 1 ? accent2 : accent, a) : rgba(ink, 0.08 * a);
+      c.beginPath();
+      c.roundRect(x0 + col * (cell + gap), y0 + r0 * (cell + gap), cell, cell, 10);
+      c.fill();
+    }
+    const label = plain(l.label || mainOf(l));
+    const L = lay(label, 52, F.bold, W - 2 * M, 2, "center");
+    drawLaid(L, M, y0 + size + 50, W - 2 * M, ink, rise(s, 0.6));
+  }
+
+  /** Two or three overlapping circles, each labelled, the shared idea in the middle */
+  function venn(l: Line, s: number) {
+    const items = l.items.slice(0, 3);
+    const n = Math.max(2, items.length);
+    const cx = W / 2, cy = H * 0.5, rad = n === 2 ? 190 : 170;
+    const cols = [accent, accent2, mix(accent, accent2, 0.5)];
+    const centres = n === 2 ? [[cx - 120, cy], [cx + 120, cy]] : [[cx, cy - 115], [cx - 125, cy + 85], [cx + 125, cy + 85]];
+    if (l.kicker) text(plain(l.kicker), W / 2, 190, 30, F.medium, soft, rise(s, 0), "center", W - 2 * M);
+    centres.forEach(([x, y], i) => {
+      const k = easeBack(clamp((s - 0.15 - i * 0.2) / 0.45));
+      if (k <= 0) return;
+      c.save();
+      c.globalAlpha = clamp(k) * (dark ? 0.32 : 0.28);
+      c.fillStyle = cols[i];
+      c.beginPath();
+      c.arc(x, y, rad * k, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = clamp(k);
+      c.strokeStyle = cols[i];
+      c.lineWidth = 3;
+      c.stroke();
+      c.restore();
+      const lab = plain(items[i]?.label ?? "");
+      const lx = n === 2 ? x + (i ? 70 : -70) : x + (x - cx) * 0.55;
+      const ly = n === 2 ? y : y + (y - cy) * 0.6;
+      if (lab) text(lab, lx, ly + 12, 34, F.bold, ink, clamp(k), "center", rad);
+    });
+    const mid = plain(mainOf(l));
+    const ka = rise(s, 0.75);
+    c.save();
+    c.font = font(F.black, 40);
+    const tw = Math.min(W - 2 * M, c.measureText(mid).width + 50);
+    c.restore();
+    c.save();
+    c.globalAlpha = ka;
+    c.fillStyle = surface;
+    c.beginPath();
+    c.roundRect(cx - tw / 2, cy - 38 + (n === 2 ? 0 : 10), tw, 76, 38);
+    c.fill();
+    c.restore();
+    text(mid, cx, cy + 14 + (n === 2 ? 0 : 10), 40, F.black, dark ? "#111111" : ink, ka, "center", tw - 30);
+    if (l.sub) text(l.sub, W / 2, H * 0.84, 40, F.medium, soft, rise(s, 0.9), "center", W - 2 * M);
+  }
+
+  /** A top-to-bottom flowchart: boxes drop in and arrows draw between them */
+  function flow(l: Line, s: number) {
+    const top = header(l, s);
+    const items = l.items.slice(0, 5);
+    const n = items.length;
+    const avail = H * 0.9 - top, gap = 46;
+    const boxH = Math.min(110, (avail - gap * (n - 1)) / Math.max(1, n));
+    items.forEach((it, i) => {
+      const y = top + i * (boxH + gap);
+      const t0 = 0.25 + i * 0.32 * tempo;
+      const k = easeBack(clamp((s - t0) / 0.35));
+      if (i > 0) {
+        const ak = ease(clamp((s - t0 + 0.12) / 0.2));
+        c.strokeStyle = rgba(accent, ak);
+        c.lineWidth = 4;
+        c.beginPath();
+        c.moveTo(W / 2, y - gap + 4);
+        c.lineTo(W / 2, y - gap + 4 + (gap - 12) * ak);
+        c.stroke();
+        if (ak > 0.95) {
+          c.fillStyle = accent;
+          c.beginPath();
+          c.moveTo(W / 2 - 10, y - 14);
+          c.lineTo(W / 2 + 10, y - 14);
+          c.lineTo(W / 2, y - 2);
+          c.fill();
+        }
+      }
+      if (k <= 0) return;
+      const last = i === n - 1;
+      c.save();
+      c.translate(W / 2, y + boxH / 2);
+      c.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k);
+      c.translate(-W / 2, -(y + boxH / 2));
+      if (last) {
+        c.globalAlpha = clamp(k);
+        c.fillStyle = accent;
+        c.beginPath();
+        c.roundRect(M, y, W - 2 * M, boxH, 24);
+        c.fill();
+      } else card(M, y, W - 2 * M, boxH, 24, clamp(k));
+      c.restore();
+      const sz = Math.min(boxH * 0.5, 54);
+      tile(M + 22, y + (boxH - sz) / 2, sz, it.icon, clamp(k));
+      text(plain(it.label), M + 44 + sz, y + boxH / 2 + 12, 36, F.bold, last ? onAccent : ink, clamp(k), "left", W - 2 * M - sz - 80);
+    });
+  }
+
+  /* ---------- phone and product UI ---------- */
+
+  /** A phone frame; returns the screen box */
+  function phone(cx: number, top: number, w: number, h: number, a: number) {
+    c.save();
+    c.globalAlpha = a;
+    c.shadowColor = "rgba(0,0,0,.45)";
+    c.shadowBlur = 50;
+    c.shadowOffsetY = 24;
+    c.fillStyle = "#0c0d10";
+    c.beginPath();
+    c.roundRect(cx - w / 2, top, w, h, 64);
+    c.fill();
+    c.shadowColor = "transparent";
+    c.fillStyle = dark ? "#16181d" : "#f4f5f7";
+    c.beginPath();
+    c.roundRect(cx - w / 2 + 14, top + 14, w - 28, h - 28, 52);
+    c.fill();
+    c.fillStyle = "#0c0d10";
+    c.beginPath();
+    c.roundRect(cx - 60, top + 30, 120, 34, 17);
+    c.fill();
+    c.restore();
+    return { x: cx - w / 2 + 14, y: top + 14, w: w - 28, h: h - 28 };
+  }
+  const screenInk = dark ? "#f2f3f5" : "#111316";
+  // Text on an accent-filled shape: dark on pale accents, white on deep ones
+  const onAccent = lum(accent) > 0.55 ? "#111316" : "#ffffff";
+  const screenSoft = dark ? "rgba(242,243,245,.55)" : "rgba(17,19,22,.55)";
+
+  /** Chat bubbles arriving on a phone, typing dots before each */
+  function phoneChat(l: Line, s: number) {
+    const msgs = l.items.map((x) => plain(x.label)).filter(Boolean).slice(0, 5);
+    if (!msgs.length) msgs.push(plain(mainOf(l)));
+    const a = rise(s, 0);
+    const pw = 540, ph = 980, top = H * 0.5 - ph / 2 + 40;
+    if (l.kicker || l.main) text(plain(l.main || l.kicker), W / 2, top - 40, 44, F.black, ink, rise(s, 0), "center", W - 2 * M);
+    const sc = phone(W / 2, top + (1 - a) * 60, pw, ph, a);
+    c.save();
+    c.beginPath();
+    c.roundRect(sc.x, sc.y, sc.w, sc.h, 52);
+    c.clip();
+    c.fillStyle = dark ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.04)";
+    c.fillRect(sc.x, sc.y, sc.w, 120);
+    c.fillStyle = accent;
+    c.beginPath();
+    c.arc(sc.x + 60, sc.y + 86, 22, 0, Math.PI * 2);
+    c.fill();
+    c.font = font(F.bold, 24);
+    c.fillStyle = screenInk;
+    c.fillText(plain(l.kicker) || "Chat", sc.x + 96, sc.y + 94, sc.w - 120);
+    let y = sc.y + 150;
+    const per = 0.55 * tempo;
+    msgs.forEach((m, i) => {
+      const t0 = 0.3 + i * per;
+      if (s < t0) return;
+      const mine = i % 2 === 1;
+      c.font = font(F.medium, 32);
+      const maxW = sc.w * 0.76;
+      // wrap
+      const words = m.split(/\s+/);
+      const rows: string[] = [];
+      let row = "";
+      for (const w of words) {
+        const t = row ? `${row} ${w}` : w;
+        if (c.measureText(t).width > maxW - 40 && row) {
+          rows.push(row);
+          row = w;
+        } else row = t;
+      }
+      if (row) rows.push(row);
+      const bw = Math.min(maxW, Math.max(...rows.map((r) => c.measureText(r).width)) + 40);
+      const bh = rows.length * 40 + 30;
+      const typing = s < t0 + 0.28;
+      const k = ease(clamp((s - t0 - 0.28) / 0.2));
+      const bx = mine ? sc.x + sc.w - 24 - (typing ? 90 : bw) : sc.x + 24;
+      c.fillStyle = mine ? accent : dark ? "#2a2d34" : "#ffffff";
+      c.beginPath();
+      c.roundRect(bx, y, typing ? 90 : bw, typing ? 52 : bh, 24);
+      c.fill();
+      if (typing) {
+        for (let d = 0; d < 3; d++) {
+          c.fillStyle = mine ? rgba(onAccent, 0.6 + 0.4 * Math.sin(s * 10 - d)) : screenSoft;
+          c.beginPath();
+          c.arc(bx + 26 + d * 19, y + 26, 6, 0, Math.PI * 2);
+          c.fill();
+        }
+        y += 52 + 18;
+        return;
+      }
+      c.globalAlpha = k;
+      c.fillStyle = mine ? onAccent : screenInk;
+      rows.forEach((r, j) => c.fillText(r, bx + 20, y + 46 + j * 40));
+      c.globalAlpha = 1;
+      y += bh + 18;
+    });
+    c.restore();
+  }
+
+  /** Notifications slide onto a lock screen, stacking up */
+  function notifications(l: Line, s: number) {
+    const items = l.items.slice(0, 4);
+    if (!items.length) items.push({ icon: l.icon || "bell", label: plain(mainOf(l)), sub: l.sub, number: "" });
+    const a = rise(s, 0);
+    const pw = 540, ph = 980, top = H * 0.5 - ph / 2 + 40;
+    if (l.main) text(plain(l.main), W / 2, top - 40, 44, F.black, ink, a, "center", W - 2 * M);
+    const sc = phone(W / 2, top + (1 - a) * 60, pw, ph, a);
+    c.save();
+    c.beginPath();
+    c.roundRect(sc.x, sc.y, sc.w, sc.h, 52);
+    c.clip();
+    const g = c.createLinearGradient(0, sc.y, 0, sc.y + sc.h);
+    g.addColorStop(0, mix(accent, "#000000", 0.55));
+    g.addColorStop(1, mix(accent2, "#000000", 0.7));
+    c.fillStyle = g;
+    c.fillRect(sc.x, sc.y, sc.w, sc.h);
+    c.fillStyle = "#ffffff";
+    c.textAlign = "center";
+    c.font = font(F.medium, 24);
+    c.fillText(plain(l.kicker) || "Monday, 9 June", W / 2, sc.y + 120);
+    c.font = font(F.black, 104);
+    c.fillText("9:41", W / 2, sc.y + 230);
+    c.textAlign = "left";
+    items.forEach((it, i) => {
+      const t0 = 0.35 + i * 0.45 * tempo;
+      const k = ease(clamp((s - t0) / 0.3));
+      if (k <= 0) return;
+      const ny = sc.y + 290 + i * 140 + (1 - k) * -80;
+      c.globalAlpha = k;
+      c.fillStyle = "rgba(255,255,255,.88)";
+      c.beginPath();
+      c.roundRect(sc.x + 20, ny, sc.w - 40, 124, 26);
+      c.fill();
+      c.fillStyle = mix(accent, "#000000", 0.1);
+      c.beginPath();
+      c.roundRect(sc.x + 38, ny + 28, 66, 66, 16);
+      c.fill();
+      drawIcon(c, it.icon || "bell", sc.x + 52, ny + 42, 38, "#ffffff");
+      c.fillStyle = "#111316";
+      c.font = font(F.bold, 30);
+      c.fillText(plain(it.label), sc.x + 122, ny + 56, sc.w - 170);
+      c.fillStyle = "rgba(17,19,22,.6)";
+      c.font = font(F.medium, 26);
+      c.fillText(plain(it.sub || it.number), sc.x + 122, ny + 94, sc.w - 170);
+      c.globalAlpha = 1;
+    });
+    c.restore();
+  }
+
+  /** A search bar types the question, then results tick in */
+  function search(l: Line, s: number) {
+    const q = plain(l.kicker || mainOf(l));
+    const results = l.items.slice(0, 4);
+    const cps = 18 / tempo;
+    const n = Math.min(q.length, Math.floor(Math.max(0, s - 0.2) * cps));
+    const done = 0.2 + q.length / cps;
+    const top = H * 0.3;
+    if (l.kicker && l.main) {
+      const L = lay(mainOf(l), 76, F.black, W - 2 * M, 2);
+      drawLaid(L, M, top - L.height - 50, W - 2 * M, ink, rise(s, 0));
+    }
+    const a = rise(s, 0.05);
+    c.save();
+    c.globalAlpha = a;
+    c.shadowColor = "rgba(0,0,0,.3)";
+    c.shadowBlur = 30;
+    c.shadowOffsetY = 12;
+    c.fillStyle = dark ? "#1c1f25" : "#ffffff";
+    c.beginPath();
+    c.roundRect(M, top, W - 2 * M, 96, 48);
+    c.fill();
+    c.restore();
+    drawIcon(c, "search", M + 30, top + 28, 40, rgba(soft, a));
+    text(q.slice(0, n), M + 92, top + 60, 34, F.medium, ink, a, "left", W - 2 * M - 120);
+    if (s < done || Math.floor(s * 2.4) % 2 === 0) {
+      c.font = font(F.medium, 34);
+      c.fillStyle = accent;
+      c.fillRect(M + 96 + c.measureText(q.slice(0, n)).width, top + 28, 3, 42);
+    }
+    results.forEach((it, i) => {
+      const k = rise(s - done, 0.15 + i * 0.12);
+      if (k <= 0) return;
+      const y = top + 140 + i * 130;
+      card(M, y + (1 - k) * 30, W - 2 * M, 110, 26, k);
+      tile(M + 22, y + 22 + (1 - k) * 30, 66, it.icon, k);
+      text(plain(it.label), M + 110, y + 50 + (1 - k) * 30, 32, F.bold, ink, k, "left", W - 2 * M - 220);
+      if (it.sub || it.number) text(plain(it.sub || it.number), M + 110, y + 88 + (1 - k) * 30, 26, F.medium, soft, k, "left", W - 2 * M - 220);
+      const ck = easeBack(clamp((s - done - 0.35 - i * 0.12) / 0.3));
+      if (ck > 0) {
+        c.fillStyle = rgba(accent, clamp(ck));
+        c.beginPath();
+        c.arc(W - M - 50, y + 55 + (1 - k) * 30, 22 * ck, 0, Math.PI * 2);
+        c.fill();
+        drawIcon(c, "check", W - M - 64, y + 41 + (1 - k) * 30, 28, rgba(onAccent, clamp(ck)));
+      }
+    });
+  }
+
+  /* ---------- particles and shapes ---------- */
+
+  const rnd = (i: number, salt: number) => {
+    const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+
+  /** A number or word lands with a burst of confetti and sparks */
+  function burst(l: Line, s: number) {
+    const big = l.number || keyWordOf(mainOf(l));
+    const cx = W / 2, cy = H * 0.45;
+    const k = easeBack(clamp((s - 0.15) / 0.4));
+    const boom = clamp((s - 0.3) / 1.6);
+    const cols = [accent, accent2, LIME, GREEN, ink];
+    for (let i = 0; i < 90; i++) {
+      if (boom <= 0) break;
+      const ang = rnd(i, 1) * Math.PI * 2, sp = 300 + rnd(i, 2) * 520;
+      const d = sp * (1 - (1 - boom) ** 3);
+      const x = cx + Math.cos(ang) * d, y = cy + Math.sin(ang) * d + 260 * boom * boom;
+      const sz = 6 + rnd(i, 3) * 12;
+      c.save();
+      c.globalAlpha = clamp(1.25 - boom);
+      c.translate(x, y);
+      c.rotate(rnd(i, 4) * 6 + s * (rnd(i, 5) * 8 - 4));
+      c.fillStyle = cols[i % cols.length];
+      if (i % 3 === 0) {
+        c.beginPath();
+        c.arc(0, 0, sz / 2, 0, Math.PI * 2);
+        c.fill();
+      } else c.fillRect(-sz / 2, -sz / 4, sz, sz / 2);
+      c.restore();
+    }
+    glow(cx, cy, 300, accent, 0.35 * clamp(k));
+    if (k > 0) {
+      c.save();
+      c.translate(cx, cy);
+      c.scale(k, k);
+      const size = fit(countUp(big, 1), F.black, 210, W - 2 * M);
+      text(countUp(big, ease(clamp((s - 0.15) / 0.8))), 0, size * 0.36, size, F.black, accentInk, 1, "center", W - 2 * M);
+      c.restore();
+    }
+    const label = plain(l.number ? l.label || mainOf(l) : l.sub);
+    if (label) {
+      const L = lay(label, 52, F.bold, W - 2 * M, 2, "center");
+      drawLaid(L, M, cy + 170, W - 2 * M, ink, rise(s, 0.5));
+    }
+    if (l.kicker) text(plain(l.kicker), W / 2, cy - 200, 32, F.medium, soft, rise(s, 0), "center", W - 2 * M);
+  }
+
+  /** Drifting particles gather into a ring around the idea */
+  function swarm(l: Line, s: number) {
+    const cx = W / 2, cy = H * 0.46;
+    const g = ease(clamp((s - 0.1) / 1.3));
+    for (let i = 0; i < 140; i++) {
+      const sx = rnd(i, 7) * W, sy = rnd(i, 8) * H;
+      const ang = (i / 140) * Math.PI * 2 + s * 0.35;
+      const rr = 250 + Math.sin(i * 3.1 + s * 2) * 14;
+      const tx = cx + Math.cos(ang) * rr, ty = cy + Math.sin(ang) * rr;
+      const x = sx + (tx - sx) * g + Math.sin(s * 1.3 + i) * 6 * (1 - g);
+      const y = sy + (ty - sy) * g + Math.cos(s * 1.1 + i) * 6 * (1 - g);
+      c.fillStyle = rgba(i % 5 === 0 ? accent2 : accent, 0.35 + 0.5 * rnd(i, 9));
+      c.beginPath();
+      c.arc(x, y, 2 + rnd(i, 10) * 4, 0, Math.PI * 2);
+      c.fill();
+    }
+    glow(cx, cy, 240, accent, 0.25 * g);
+    const L = lay(mainOf(l), 84, F.black, 400, 3, "center");
+    const a = rise(s, 0.5);
+    drawLaid(L, cx - 200, cy - L.height / 2 + (1 - a) * 20, 400, ink, a);
+    if (l.kicker) text(plain(l.kicker), cx, cy - 300, 30, F.medium, soft, rise(s, 0.2), "center", W - 2 * M);
+    if (l.sub) text(l.sub, cx, cy + 340, 40, F.medium, soft, rise(s, 0.8), "center", W - 2 * M);
+  }
+
+  /** Bold geometric shapes tumble in behind a statement, Bauhaus style */
+  function shapes(l: Line, s: number) {
+    const cols = [accent, accent2, mix(accent, accent2, 0.5), ink];
+    const defs: [string, number, number, number][] = [["circle", 0.24, 0.24, 150], ["square", 0.78, 0.2, 130], ["tri", 0.2, 0.76, 150], ["half", 0.8, 0.74, 170], ["ring", 0.55, 0.12, 70], ["bar", 0.5, 0.88, 120]];
+    defs.forEach(([kind, fx, fy, sz], i) => {
+      const k = easeBack(clamp((s - i * 0.09) / 0.5));
+      if (k <= 0) return;
+      const x = fx * W, y = fy * H + (1 - clamp(k)) * 120;
+      c.save();
+      c.translate(x, y);
+      c.rotate((1 - clamp(k)) * 1.2 + Math.sin(s * 0.8 + i) * 0.08);
+      c.scale(k, k);
+      c.globalAlpha = 0.9;
+      c.fillStyle = cols[i % cols.length];
+      c.strokeStyle = cols[i % cols.length];
+      c.beginPath();
+      if (kind === "circle") c.arc(0, 0, sz / 2, 0, Math.PI * 2);
+      else if (kind === "square") c.rect(-sz / 2, -sz / 2, sz, sz);
+      else if (kind === "tri") {
+        c.moveTo(0, -sz / 2);
+        c.lineTo(sz / 2, sz / 2);
+        c.lineTo(-sz / 2, sz / 2);
+        c.closePath();
+      } else if (kind === "half") c.arc(0, 0, sz / 2, Math.PI, 0);
+      else if (kind === "bar") c.roundRect(-sz, -14, sz * 2, 28, 14);
+      if (kind === "ring") {
+        c.lineWidth = 14;
+        c.arc(0, 0, sz / 2, 0, Math.PI * 2);
+        c.stroke();
+      } else c.fill();
+      c.restore();
+    });
+    const L = lay(mainOf(l), 100, F.black, W - 2 * M, 4, "center");
+    const a = rise(s, 0.45);
+    const cy = H * 0.48 - L.height / 2;
+    c.save();
+    c.globalAlpha = 0.9 * a;
+    c.fillStyle = bg;
+    c.beginPath();
+    c.roundRect(M - 10, cy - 30, W - 2 * M + 20, L.height + 60, 30);
+    c.fill();
+    c.restore();
+    drawLaid(L, M, cy + (1 - a) * 24, W - 2 * M, ink, a);
+    if (l.sub) text(l.sub, W / 2, cy + L.height + 90, 40, F.medium, soft, rise(s, 0.7), "center", W - 2 * M);
+  }
+
   function scene(l: Line, s: number) {
     switch (l.template) {
       case "statement": return statement(l, s);
@@ -1464,6 +1942,16 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       case "code": return codeEditor(l, s);
       case "terminal": return terminal(l, s);
       case "diff": return codeDiff(l, s);
+      case "bar_race": return barRace(l, s);
+      case "waffle": return waffle(l, s);
+      case "venn": return venn(l, s);
+      case "flow": return flow(l, s);
+      case "phone_chat": return phoneChat(l, s);
+      case "notifications": return notifications(l, s);
+      case "search": return search(l, s);
+      case "burst": return burst(l, s);
+      case "swarm": return swarm(l, s);
+      case "shapes": return shapes(l, s);
       case "illustration": return l.image ? illustration(l, s) : statement(l, s);
       default: return quote(l, s);
     }

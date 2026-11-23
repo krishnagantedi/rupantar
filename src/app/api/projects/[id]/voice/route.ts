@@ -10,7 +10,7 @@ import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
 
 // Text-only layouts that read better with a picture; the app swaps a few of them for illustrations
-const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight"]);
+const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes"]);
 
 /** Up to three lines per video get a topic illustration: text-only lines, never side by side, never the closing line */
 function chooseIllustrations(lines: PlannedLine[], most = 3) {
@@ -336,22 +336,22 @@ async function direct(language: LangId, style: WritingStyle, short: { hook: stri
 
 // Layouts that can show each kind of content, best first
 const POOLS: Record<string, string[]> = {
-  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight"],
-  number: ["big_number", "dots", "gauge", "tiles", "big_number"],
-  percent: ["donut", "gauge", "bento", "big_number"],
-  compare: ["bars", "bento", "donut", "numbered"],
-  trend: ["area_chart", "line_chart", "bars"],
-  list: ["numbered", "checklist", "hub", "radial", "rules", "bento"],
-  process: ["timeline", "steps", "journey", "numbered"],
+  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight", "burst", "shapes"],
+  number: ["big_number", "dots", "gauge", "tiles", "big_number", "burst", "notifications"],
+  percent: ["donut", "gauge", "bento", "big_number", "waffle"],
+  compare: ["bars", "bento", "donut", "numbered", "bar_race", "venn"],
+  trend: ["area_chart", "line_chart", "bars", "bar_race"],
+  list: ["numbered", "checklist", "hub", "radial", "rules", "bento", "search", "notifications", "venn"],
+  process: ["timeline", "steps", "journey", "numbered", "flow"],
   hierarchy: ["org", "hub", "radial"],
-  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight"],
-  question: ["quote", "editorial", "glow", "frame", "typewriter", "highlight"],
+  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes"],
+  question: ["quote", "editorial", "glow", "frame", "typewriter", "highlight", "phone_chat", "search"],
   code: ["code", "terminal", "diff"],
   cta: ["cta"],
 };
 // Layouts that need items or a number to look right
-const NEEDS_ITEMS = new Set(["numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
-const NEEDS_NUMBER = new Set(["big_number", "dots", "gauge", "donut"]);
+const NEEDS_ITEMS = new Set(["bar_race", "venn", "flow", "phone_chat", "notifications", "search", "numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
+const NEEDS_NUMBER = new Set(["big_number", "dots", "gauge", "donut", "waffle"]);
 
 // Recently used layouts on this server instance, so back-to-back videos differ too
 const recent: string[] = [];
@@ -377,7 +377,8 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
     const fits = (t: string) =>
       (!NEEDS_ITEMS.has(t) || items.length >= (t === "org" ? 3 : 2)) &&
       (!NEEDS_NUMBER.has(t) || /\d/.test(l.number)) &&
-      (!["bars", "line_chart", "area_chart", "bento"].includes(t) || withNumbers >= 2) &&
+      (!["bars", "line_chart", "area_chart", "bento", "bar_race"].includes(t) || withNumbers >= 2) &&
+      (t !== "waffle" || /%/.test(l.number)) &&
       (t !== "tiles" || /\b(\d{1,2})\s*(day|week|step|month)/i.test(`${l.number} ${l.label} ${l.say}`));
     // Code lines: the planner says which window fits (editor, terminal, or a before/after change)
     const codePick = kind === "code" && items.length ? (/term/i.test(l.label) ? "terminal" : /change|diff/i.test(l.label) ? "diff" : "code") : "";
