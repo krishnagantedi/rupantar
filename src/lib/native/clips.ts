@@ -22,6 +22,8 @@ export type VideoJob = {
   ytPercent?: number;
   ytId?: string;
   ytError?: string;
+  /** Set when the post is scheduled: YouTube publishes it at this time (ISO) */
+  ytPublishAt?: string | null;
 };
 
 type JobInfo = { projectId: string; projectTitle: string; shortIndex: number; title: string };
@@ -67,7 +69,7 @@ export interface ClipsPlugin {
   lastCrash(): Promise<{ report?: string }>;
   cancel(): Promise<void>;
   share(o: { path: string; text?: string }): Promise<void>;
-  postYouTube(o: { id: string; accessToken: string; title: string; description: string; tags: string[]; privacy: "public" | "unlisted" | "private"; synthetic: boolean }): Promise<void>;
+  postYouTube(o: { id: string; accessToken: string; title: string; description: string; tags: string[]; privacy: "public" | "unlisted" | "private"; synthetic: boolean; publishAt?: string }): Promise<void>;
   addListener(event: "progress", fn: (p: { percent: number; stage?: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: "jobs", fn: (p: { jobs: VideoJob[] }) => void): Promise<PluginListenerHandle>;
 }

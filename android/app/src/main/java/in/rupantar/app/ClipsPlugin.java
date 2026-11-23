@@ -1353,7 +1353,7 @@ public class ClipsPlugin extends Plugin {
     final class Job {
         String id, kind, title, projectId, projectTitle, stage = "queued", path, thumb, error, note;
         // Posting to YouTube: "" | uploading | posted | failed
-        String ytState = "", ytId, ytError;
+        String ytState = "", ytId, ytError, ytPublishAt;
         int ytPercent;
         int shortIndex, percent;
         long createdAt, durationMs;
@@ -1407,6 +1407,7 @@ public class ClipsPlugin extends Plugin {
             o.put("ytPercent", ytPercent);
             o.put("ytId", ytId);
             o.put("ytError", ytError);
+            o.put("ytPublishAt", ytPublishAt);
             return o;
         }
     }
@@ -1575,6 +1576,7 @@ public class ClipsPlugin extends Plugin {
                     j.ytState = o.optString("ytState", "");
                     j.ytId = o.optString("ytId", null);
                     j.ytError = o.optString("ytError", null);
+                    j.ytPublishAt = o.optString("ytPublishAt", null);
                     if ("uploading".equals(j.ytState)) {
                         j.ytState = "failed";
                         j.ytError = "Stopped when the app closed. Try again.";
@@ -1653,10 +1655,14 @@ public class ClipsPlugin extends Plugin {
 
         final String title = call.getString("title", job.title);
         final String description = call.getString("description", "");
-        final String privacy = call.getString("privacy", "public");
+        // Scheduled: YouTube keeps it private and makes it public by itself at this time (ISO 8601, UTC)
+        final String publishAt = call.getString("publishAt", null);
+        final String privacy = publishAt != null ? "private" : call.getString("privacy", "public");
+        job.ytPublishAt = publishAt;
         final boolean synthetic = Boolean.TRUE.equals(call.getBoolean("synthetic", "ai".equals(job.kind)));
         JSArray tagsJs = call.getArray("tags");
-        new Thread(() -> {
+        // One upload at a time, so a batch of scheduled posts goes up in order
+        YT_UPLOADS.execute(() -> {
             java.net.HttpURLConnection start = null, put = null;
             try {
                 File file = new File(job.path);
@@ -1668,6 +1674,7 @@ public class ClipsPlugin extends Plugin {
                 if (tagsJs != null) snippet.put("tags", new org.json.JSONArray(tagsJs.toString()));
                 JSONObject status = new JSONObject();
                 status.put("privacyStatus", privacy);
+                if (publishAt != null) status.put("publishAt", publishAt);
                 status.put("selfDeclaredMadeForKids", false);
                 status.put("containsSyntheticMedia", synthetic);
                 meta.put("snippet", snippet);
@@ -1727,8 +1734,10 @@ public class ClipsPlugin extends Plugin {
                 if (put != null) put.disconnect();
                 publishJobs(true);
             }
-        }).start();
+        });
     }
+
+    private static final java.util.concurrent.ExecutorService YT_UPLOADS = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private static byte[] readAll(InputStream in) throws java.io.IOException {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();

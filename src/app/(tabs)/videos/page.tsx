@@ -28,6 +28,31 @@ function ago(ms: number) {
   return new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
+/** "Tue 24 Nov, 6:00 pm" */
+function when(iso: string) {
+  return new Date(iso).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
+/** A date for an <input type="datetime-local">, in the phone's time zone */
+function localInput(d: Date) {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Tomorrow at 6 pm, a good default slot for Shorts */
+function nextSlot() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(18, 0, 0, 0);
+  return localInput(d);
+}
+
+/** YouTube needs a little lead time for a scheduled post */
+const tooSoon = (d: Date) => d.getTime() < Date.now() + 15 * 60_000;
+
+const scheduled = (j: VideoJob) => j.ytState === "posted" && !!j.ytPublishAt && Date.parse(j.ytPublishAt) > Date.now();
+const canPost = (j: VideoJob) => j.stage === "ready" && !!j.path && j.ytState !== "posted" && j.ytState !== "uploading";
+
 /** Every clip and AI video made on this phone, with live progress */
 export default function VideosPage() {
   const app = useSyncExternalStore(noop, isApp, () => false);
@@ -36,6 +61,10 @@ export default function VideosPage() {
   const [note, setNote] = useState<string | null>(null);
   const [posting, setPosting] = useState<VideoJob | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  // Picking several videos to schedule on YouTube
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [planning, setPlanning] = useState(false);
 
   useEffect(() => {
     if (!isApp()) return;
@@ -73,8 +102,23 @@ export default function VideosPage() {
     <main>
       <header className="flex items-end justify-between pt-2">
         <h1 className="h-large">Videos</h1>
-        {active > 0 && <span className="mb-1.5 font-mono text-[12px] text-teal">{active} rendering</span>}
+        <div className="mb-1 flex items-center gap-3">
+          {active > 0 && <span className="font-mono text-[12px] text-teal">{active} rendering</span>}
+          {(jobs ?? []).some(canPost) && (
+            <button
+              type="button"
+              onClick={() => {
+                setPicking(!picking);
+                setPicked([]);
+              }}
+              className={`rounded-full px-3 py-1.5 text-[12.5px] font-semibold ${picking ? "bg-ink text-bg" : "border border-edge bg-surface"}`}
+            >
+              {picking ? "Cancel" : "Schedule posts"}
+            </button>
+          )}
+        </div>
       </header>
+      {picking && <p className="mt-2 text-[13px] text-ink-soft">Tap the videos to post, in the order they should go out.</p>}
 
       <div className="mt-4 grid grid-cols-3 gap-1 rounded-full border border-edge bg-surface p-1" role="group" aria-label="Show">
         {(
@@ -113,10 +157,22 @@ export default function VideosPage() {
       <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-5">
         {shown.map((j, i) => {
           const working = j.stage === "preparing" || j.stage === "queued" || j.stage === "framing" || j.stage === "rendering";
+          const order = picked.indexOf(j.id);
+          const pickable = picking && canPost(j);
           return (
-            <li key={j.id} className="rise" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
-              <button type="button" onClick={() => setViewing(j.id)} className="group block w-full text-left" aria-label={`Open ${j.title}`}>
-                <div className="relative aspect-[9/16] overflow-hidden rounded-[18px] border border-edge bg-raised transition-transform group-active:scale-[0.97]">
+            <li key={j.id} className={`rise ${picking && !pickable ? "opacity-35" : ""}`} style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
+              <button
+                type="button"
+                disabled={picking && !pickable}
+                onClick={() => (picking ? setPicked(order >= 0 ? picked.filter((x) => x !== j.id) : [...picked, j.id]) : setViewing(j.id))}
+                className="group block w-full text-left"
+                aria-label={picking ? `${order >= 0 ? "Remove" : "Add"} ${j.title}` : `Open ${j.title}`}
+                aria-pressed={picking ? order >= 0 : undefined}
+              >
+                <div className={`relative aspect-[9/16] overflow-hidden rounded-[18px] border bg-raised transition-transform group-active:scale-[0.97] ${order >= 0 ? "border-teal ring-2 ring-teal" : "border-edge"}`}>
+                  {order >= 0 && (
+                    <span className="absolute bottom-3 left-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-teal font-mono text-[13px] font-semibold text-on-accent">{order + 1}</span>
+                  )}
                   {j.thumb && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={j.thumb} alt="" className={`h-full w-full object-cover ${working ? "opacity-40" : ""}`} />
@@ -125,7 +181,12 @@ export default function VideosPage() {
                     {j.kind === "ai" ? "AI video" : "Clip"}
                   </span>
                   {j.ytState === "posted" && (
-                    <span className="absolute right-2 top-2 rounded-full bg-[#ff0033] px-2 py-0.5 text-[10.5px] font-medium text-white">Posted</span>
+                    <span className={`absolute right-2 top-2 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${scheduled(j) ? "bg-ink text-bg" : "bg-[#ff0033] text-white"}`}>
+                      {scheduled(j) ? "Scheduled" : "Posted"}
+                    </span>
+                  )}
+                  {j.ytState === "uploading" && (
+                    <span className="absolute right-2 top-2 rounded-full bg-bg/80 px-2 py-0.5 text-[10.5px] font-medium">Posting {j.ytPercent ?? 0}%</span>
                   )}
                   {working && (
                     <span className="absolute inset-x-3 bottom-3" role="status">
@@ -143,7 +204,9 @@ export default function VideosPage() {
                   {j.stage === "failed" && <span className="absolute inset-x-3 bottom-3 text-[11.5px] font-medium text-danger">Didn&rsquo;t finish</span>}
                 </div>
                 <p className="mt-2 line-clamp-2 text-[13.5px] font-semibold leading-snug tracking-[-0.01em]">{j.title}</p>
-                <p className="mt-0.5 truncate text-[12px] text-ink-faint">{working ? STAGE[j.stage] : ago(j.createdAt)}</p>
+                <p className="mt-0.5 truncate text-[12px] text-ink-faint">
+                  {working ? STAGE[j.stage] : scheduled(j) && j.ytPublishAt ? `Goes live ${when(j.ytPublishAt)}` : ago(j.createdAt)}
+                </p>
               </button>
             </li>
           );
@@ -161,6 +224,26 @@ export default function VideosPage() {
         />
       )}
       {posting && <PostSheet job={posting} onClose={() => setPosting(null)} />}
+
+      {picking && picked.length > 0 && !planning && (
+        <div className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))] lg:left-[240px] lg:max-w-[720px]">
+          <button type="button" className="btn btn-teal w-full shadow-lg" onClick={() => setPlanning(true)}>
+            Schedule {picked.length} on YouTube
+          </button>
+        </div>
+      )}
+      {planning && (
+        <ScheduleSheet
+          jobs={picked.map((id) => (jobs ?? []).find((j) => j.id === id)).filter((j): j is VideoJob => !!j)}
+          onClose={() => setPlanning(false)}
+          onDone={(problem) => {
+            setPlanning(false);
+            setPicking(false);
+            setPicked([]);
+            setNote(problem);
+          }}
+        />
+      )}
     </main>
   );
 }
@@ -244,7 +327,12 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
         {job.note && <p className="mt-2 text-[12.5px] text-ink-soft">{job.note}</p>}
         {job.stage === "failed" && <p className="mt-2 text-[12.5px] font-medium text-danger">{job.error || STAGE.failed}</p>}
         {job.ytState === "uploading" && <p className="mt-2 text-[12.5px] text-teal" role="status">Posting to YouTube… {job.ytPercent ?? 0}%</p>}
-        {job.ytState === "posted" && <p className="mt-2 text-[12.5px] text-ink-soft">On YouTube as private until Google approves the app. Make it public in YouTube Studio.</p>}
+        {job.ytState === "posted" && scheduled(job) && job.ytPublishAt && (
+          <p className="mt-2 text-[12.5px] text-ink-soft">
+            Uploaded and scheduled. YouTube makes it public on <span className="font-semibold text-ink">{when(job.ytPublishAt)}</span>, even if your phone is off. Change the time in YouTube Studio.
+          </p>
+        )}
+        {job.ytState === "posted" && !scheduled(job) && <p className="mt-2 text-[12.5px] text-ink-soft">On YouTube as private until Google approves the app. Make it public in YouTube Studio.</p>}
         {job.ytState === "failed" && <p className="mt-2 text-[12.5px] font-medium text-danger">{job.ytError || "Couldn't post to YouTube."}</p>}
 
         {job.projectId && job.kind === "clip" && !working && (
@@ -293,6 +381,8 @@ function PostSheet({ job, onClose }: { job: VideoJob; onClose: () => void }) {
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [privacy, setPrivacy] = useState<"public" | "unlisted" | "private">("public");
+  const [later, setLater] = useState(false);
+  const [at, setAt] = useState(nextSlot);
 
   useEffect(() => {
     (async () => {
@@ -317,10 +407,25 @@ function PostSheet({ job, onClose }: { job: VideoJob; onClose: () => void }) {
   }, [job]);
 
   async function post() {
+    const time = later ? new Date(at) : null;
+    if (time && (Number.isNaN(time.getTime()) || tooSoon(time))) {
+      setError("Pick a time at least 15 minutes from now.");
+      return;
+    }
+    setError("");
     setState("sending");
     try {
       const { Clips } = await import("@/lib/native/clips");
-      await Clips.postYouTube({ id: job.id, accessToken: token, title: title.trim() || job.title, description, tags, privacy, synthetic: job.kind === "ai" });
+      await Clips.postYouTube({
+        id: job.id,
+        accessToken: token,
+        title: title.trim() || job.title,
+        description,
+        tags,
+        privacy,
+        synthetic: job.kind === "ai",
+        ...(time ? { publishAt: time.toISOString() } : {}),
+      });
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -351,17 +456,136 @@ function PostSheet({ job, onClose }: { job: VideoJob; onClose: () => void }) {
               Description
               <textarea className="mt-1 h-24 w-full rounded-xl border border-edge bg-raised px-3 py-2 text-[13px] font-normal" value={description} onChange={(e) => setDescription(e.target.value)} />
             </label>
-            <div className="flex gap-1.5" role="radiogroup" aria-label="Who can watch">
-              {(["public", "unlisted", "private"] as const).map((p) => (
-                <button key={p} type="button" role="radio" aria-checked={privacy === p} onClick={() => setPrivacy(p)}
-                  className={`rounded-full px-3 py-1.5 text-[12px] font-semibold capitalize ${privacy === p ? "bg-ink text-bg" : "bg-ink/5 text-ink-soft"}`}>
-                  {p}
+            <div className="flex gap-1.5" role="radiogroup" aria-label="When">
+              {([[false, "Post now"], [true, "Schedule"]] as const).map(([v, label]) => (
+                <button key={label} type="button" role="radio" aria-checked={later === v} onClick={() => setLater(v)}
+                  className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${later === v ? "bg-ink text-bg" : "bg-ink/5 text-ink-soft"}`}>
+                  {label}
                 </button>
               ))}
             </div>
+            {later ? (
+              <label className="block text-[12px] font-semibold">
+                Goes public on
+                <input type="datetime-local" className="mt-1 w-full rounded-xl border border-edge bg-raised px-3 py-2 text-[14px] font-normal" value={at} onChange={(e) => setAt(e.target.value)} />
+                <span className="mt-1 block text-[11.5px] font-normal text-ink-faint">It uploads now as private, and YouTube publishes it at this time, even if your phone is off.</span>
+              </label>
+            ) : (
+              <div className="flex gap-1.5" role="radiogroup" aria-label="Who can watch">
+                {(["public", "unlisted", "private"] as const).map((p) => (
+                  <button key={p} type="button" role="radio" aria-checked={privacy === p} onClick={() => setPrivacy(p)}
+                    className={`rounded-full px-3 py-1.5 text-[12px] font-semibold capitalize ${privacy === p ? "bg-ink text-bg" : "bg-ink/5 text-ink-soft"}`}>
+                    {p}
+                  </button>
+                ))}
+              </div>
+            )}
+            {error && <p className="text-[12.5px] font-semibold text-danger">{error}</p>}
             {job.kind === "ai" && <p className="text-[11.5px] text-ink-faint">Marked as AI-made, as YouTube requires.</p>}
             <button type="button" className="btn btn-teal w-full" disabled={state === "sending"} onClick={post}>
-              {state === "sending" ? "Starting…" : "Post"}
+              {state === "sending" ? "Starting…" : later ? "Schedule" : "Post"}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const GAPS = [
+  { hours: 6, label: "Every 6 hours" },
+  { hours: 12, label: "Every 12 hours" },
+  { hours: 24, label: "One a day" },
+  { hours: 48, label: "Every 2 days" },
+] as const;
+
+/** Several videos onto YouTube at once, spaced out: each uploads now and YouTube publishes it at its slot */
+function ScheduleSheet({ jobs, onClose, onDone }: { jobs: VideoJob[]; onClose: () => void; onDone: (problem: string | null) => void }) {
+  const [first, setFirst] = useState(nextSlot);
+  const [gap, setGap] = useState<number>(24);
+  const [state, setState] = useState<"ready" | "sending" | "connect">("ready");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(0);
+
+  const start = new Date(first);
+  const slots = jobs.map((_, i) => new Date(start.getTime() + i * gap * 3600_000));
+
+  async function schedule() {
+    if (Number.isNaN(start.getTime()) || tooSoon(start)) {
+      setError("Pick a first time at least 15 minutes from now.");
+      return;
+    }
+    setError("");
+    setState("sending");
+    const { Clips } = await import("@/lib/native/clips");
+    const failed: string[] = [];
+    for (let i = 0; i < jobs.length; i++) {
+      const job = jobs[i];
+      try {
+        // Each Short gets its own title, description and tags from its script
+        const res = await fetch("/api/youtube/token/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId: job.projectId, shortIndex: job.shortIndex }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 409 || res.status === 503) return setState("connect");
+        if (!res.ok) throw new Error(body.error ?? "Couldn't reach YouTube.");
+        await Clips.postYouTube({
+          id: job.id,
+          accessToken: body.accessToken,
+          title: body.title || job.title,
+          description: body.description ?? "",
+          tags: body.tags ?? [],
+          privacy: "private",
+          synthetic: job.kind === "ai",
+          publishAt: slots[i].toISOString(),
+        });
+      } catch {
+        failed.push(job.title);
+      }
+      setDone(i + 1);
+    }
+    onDone(failed.length ? `Couldn't schedule ${failed.length === 1 ? `"${failed[0]}"` : `${failed.length} videos`}. Open it and try again.` : null);
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-black/65" role="dialog" aria-modal="true" aria-label="Schedule on YouTube" onClick={state === "sending" ? undefined : onClose}>
+      <div className="glass max-h-[90dvh] w-full overflow-y-auto rounded-b-none p-5 pb-8" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-[17px] font-semibold">Schedule {jobs.length} on YouTube</h2>
+        {state === "connect" ? (
+          <div className="mt-3">
+            <p className="text-[13px] text-ink-soft">Connect your YouTube channel once, then schedule as many as you like.</p>
+            <Link href="/profile/" className="btn btn-teal btn-sm mt-3">Connect YouTube</Link>
+          </div>
+        ) : (
+          <div className="mt-3 space-y-3">
+            <label className="block text-[12px] font-semibold">
+              First one goes public on
+              <input type="datetime-local" className="mt-1 w-full rounded-xl border border-edge bg-raised px-3 py-2 text-[14px] font-normal" value={first} onChange={(e) => setFirst(e.target.value)} />
+            </label>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Then">
+              {GAPS.map((g) => (
+                <button key={g.hours} type="button" role="radio" aria-checked={gap === g.hours} onClick={() => setGap(g.hours)}
+                  className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${gap === g.hours ? "bg-ink text-bg" : "bg-ink/5 text-ink-soft"}`}>
+                  {g.label}
+                </button>
+              ))}
+            </div>
+            <ol className="divide-y divide-edge rounded-[14px] border border-edge bg-surface">
+              {jobs.map((j, i) => (
+                <li key={j.id} className="flex items-baseline justify-between gap-3 px-3 py-2.5">
+                  <span className="truncate text-[13px] font-medium">{j.title}</span>
+                  <span className="shrink-0 font-mono text-[11.5px] text-ink-soft">{Number.isNaN(slots[i].getTime()) ? "–" : when(slots[i].toISOString())}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="text-[11.5px] text-ink-faint">
+              They upload now as private, one after another, using each Short&rsquo;s own title and hashtags. YouTube publishes each at its time, even if your phone is off. Keep the app open until the uploads finish.
+            </p>
+            {error && <p className="text-[12.5px] font-semibold text-danger">{error}</p>}
+            <button type="button" className="btn btn-teal w-full" disabled={state === "sending"} onClick={schedule}>
+              {state === "sending" ? `Starting ${done} of ${jobs.length}…` : `Schedule ${jobs.length}`}
             </button>
           </div>
         )}
