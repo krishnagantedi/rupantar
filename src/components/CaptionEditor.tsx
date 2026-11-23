@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useBackClose } from "@/lib/useBackClose";
 import { createPortal } from "react-dom";
 import { IconPlay } from "@/components/icons";
 import { Timeline } from "@/components/Timeline";
@@ -99,10 +100,11 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
   }, []);
 
   const docRef = useRef<CapDoc | null>(null);
+  useBackClose(onClose);
   // The captions: saved edits for this Short, or freshly timed to the voice on the phone
   const prepare = useCallback(async (fresh: boolean) => {
     setError(null);
-    const saved = fresh ? null : loadDoc(projectId, index, startMs, endMs);
+    const saved = fresh ? null : loadDoc(projectId, index, startMs, endMs, { font: initialFont, palette: initialPalette });
     if (saved) {
       setDoc(saved);
       return;
@@ -119,8 +121,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
       // Starting the captions over keeps the timeline edits, layers and music
       const prev = fresh ? docRef.current : null;
       const d: CapDoc = { v: 1, startMs, endMs, font, palette, caps: r.caps.map((c) => ({ ...c })), savedAt: Date.now(), keep: prev?.keep, layers: prev?.layers, music: prev?.music, transition: prev?.transition, zoom: prev?.zoom };
-      // Captions already in the video at the bottom: start ours at the top
-      if (r.existing > 0.42) d.caps = d.caps.map((c) => ({ ...c, pos: { x: 0.5, y: 0.3, align: "center" } }));
+      // Captions already in the video: ours are placed automatically at the top, clear of the face (no fixed spot)
       setDoc(d);
     } catch (e) {
       setError((e as Error).message || "The captions couldn't be timed.");

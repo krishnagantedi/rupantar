@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useBackClose } from "@/lib/useBackClose";
 import { IconDownload, IconPlay } from "@/components/icons";
 import { deleteVideo, listVideos, type WebVideo } from "@/lib/web/library";
 import { cloudVideos, deleteCloud, isSynced, uploadVideo } from "@/lib/sync";
@@ -17,6 +18,7 @@ type Item = Omit<WebVideo, "blob"> & { blob?: Blob; url?: string; from: "here" |
 export function WebVideos() {
   const [videos, setVideos] = useState<Item[] | null>(null);
   const [open, setOpen] = useState<Item | null>(null);
+  useBackClose(() => setOpen(null), !!open);
   const [filter, setFilter] = useState<"all" | "clip" | "ai">("all");
 
   useEffect(() => {

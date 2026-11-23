@@ -130,11 +130,25 @@ export function throughCuts(doc: CapDoc): CapDoc {
 
 const key = (projectId: string, index: number) => `rupantar.capdoc.${projectId}.${index}`;
 
-export function loadDoc(projectId: string, index: number, startMs: number, endMs: number): CapDoc | null {
+/**
+ * Saved edits brought up to date with the Make clip screen:
+ * - a font or colour picked there after editing wins over the one saved with the edits
+ * - the old fixed "top" spot (which could sit on the face) goes back to automatic placement around the face
+ */
+function current(d: CapDoc, look?: { font?: string; palette?: string }): CapDoc {
+  let out = d;
+  const oldTop = (c: CapEdit) => c.pos && c.pos.x === 0.5 && c.pos.y === 0.3 && c.pos.align === "center";
+  if (out.caps.length && out.caps.every(oldTop)) out = { ...out, caps: out.caps.map((c) => ({ ...c, pos: undefined })) };
+  if (look?.font && look.font !== out.font) out = { ...out, font: look.font, caps: out.caps.map((c) => ({ ...c, font: undefined })) };
+  if (look?.palette && look.palette !== out.palette) out = { ...out, palette: look.palette, caps: out.caps.map((c) => ({ ...c, palette: undefined })) };
+  return out;
+}
+
+export function loadDoc(projectId: string, index: number, startMs: number, endMs: number, look?: { font?: string; palette?: string }): CapDoc | null {
   try {
     const d = JSON.parse(localStorage.getItem(key(projectId, index)) ?? "null") as CapDoc | null;
     // Edits belong to one stretch of the video: a different length starts afresh
-    return d && d.v === 1 && Math.abs(d.startMs - startMs) < 50 && Math.abs(d.endMs - endMs) < 50 ? d : null;
+    return d && d.v === 1 && Math.abs(d.startMs - startMs) < 50 && Math.abs(d.endMs - endMs) < 50 ? current(d, look) : null;
   } catch {
     return null;
   }

@@ -177,7 +177,8 @@ final class StyledCaptions {
         {0.13f, 70, 940, 0},   // 7 very top: above the face when the video has its own captions below
     };
     // With the video's own captions at the bottom, ours stay in the top half, clear of the face
-    private static final int[] TOP_ORDER = {6, 7, 5};
+    // Very top first: in a talking-head Short that is above the face
+    private static final int[] TOP_ORDER = {7, 6, 5};
     // By sentence: mostly the lower third, moving now and then
     private static final int[] ORDER = {0, 0, 3, 1, 0, 4, 2, 0, 5, 1};
 
@@ -249,7 +250,7 @@ final class StyledCaptions {
                 if (faceBox == null) faceBox = r; else faceBox.union(r);
             }
             if (look.top) {
-                int spot = 6;
+                int spot = 7;
                 for (int s : TOP_ORDER) {
                     float[] sp = SPOTS[s];
                     if (faceBox == null || !RectF.intersects(new RectF(sp[1], sp[0] * H - 130, sp[1] + sp[2], sp[0] * H + 130), faceBox)) {

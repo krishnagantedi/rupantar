@@ -621,7 +621,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
                 onClick={() => {
                   // Captions edited for this length are used as they are
                   const range = clipRange(short, segments, clipSec >= sectionSec ? 0 : clipSec);
-                  const doc = range ? loadDoc(projectId, index, Math.round(range.startSec * 1000), Math.round(range.endSec * 1000)) : null;
+                  const doc = range ? loadDoc(projectId, index, Math.round(range.startSec * 1000), Math.round(range.endSec * 1000), { font: capLook.type, palette: capLook.preset }) : null;
                   makeClip(clipSec, false, doc ?? undefined);
                 }}
               >

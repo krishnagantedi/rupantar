@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { IconPlay, IconScript, IconUpload } from "@/components/icons";
 import { isApp } from "@/lib/native";
+import { useBackClose } from "@/lib/useBackClose";
 import type { VideoJob } from "@/lib/native/clips";
 import { WebVideos } from "./WebVideos";
 import { CloudList } from "./CloudList";
@@ -65,6 +66,10 @@ export default function VideosPage() {
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [planning, setPlanning] = useState(false);
+  useBackClose(() => {
+    setPicking(false);
+    setPicked([]);
+  }, picking);
 
   useEffect(() => {
     if (!isApp()) return;
@@ -250,6 +255,7 @@ export default function VideosPage() {
 
 /** One video, full screen, with everything you can do with it */
 function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () => void; onAct: (w: "play" | "share" | "delete") => void; onPost: () => void }) {
+  useBackClose(onClose);
   const working = job.stage === "preparing" || job.stage === "queued" || job.stage === "framing" || job.stage === "rendering";
   const ready = job.stage === "ready";
   // Plays right here; another app is only offered if this phone's web view can't play the file
@@ -373,6 +379,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
 
 /** Title, description and visibility for a YouTube post, prefilled from the Short */
 function PostSheet({ job, onClose }: { job: VideoJob; onClose: () => void }) {
+  useBackClose(onClose);
   const [state, setState] = useState<"loading" | "ready" | "sending" | "connect" | "error">("loading");
   const [error, setError] = useState("");
   const [token, setToken] = useState("");
@@ -501,6 +508,7 @@ const GAPS = [
 
 /** Several videos onto YouTube at once, spaced out: each uploads now and YouTube publishes it at its slot */
 function ScheduleSheet({ jobs, onClose, onDone }: { jobs: VideoJob[]; onClose: () => void; onDone: (problem: string | null) => void }) {
+  useBackClose(onClose);
   const [first, setFirst] = useState(nextSlot);
   const [gap, setGap] = useState<number>(24);
   const [state, setState] = useState<"ready" | "sending" | "connect">("ready");

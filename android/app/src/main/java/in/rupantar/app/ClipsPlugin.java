@@ -380,13 +380,15 @@ public class ClipsPlugin extends Plugin {
                 };
                 // Captions already burned into the video: skip ours, or put them at the top, as the formula says
                 boolean wantCaps = steps.optBoolean("captions", true) || captionDoc != null, capsTop = false;
-                if (wantCaps && captionDoc == null) {
+                boolean wantTop = "top".equals(steps.optString("ifCaptioned", "skip"));
+                // Edited captions are always kept; with "Put mine at the top" they still move above the video's own
+                if (wantCaps && (captionDoc == null || wantTop)) {
                     float existing = SmartFrame.burnedCaptions(getContext(), uri, from, to);
                     if (existing >= 0) {
-                        if ("top".equals(steps.optString("ifCaptioned", "skip")) && existing > 0.42f) {
+                        if (wantTop && existing > 0.42f) {
                             capsTop = true;
                             notes.add("This video already has captions at the bottom, so Rupantar's sit near the top.");
-                        } else {
+                        } else if (captionDoc == null) {
                             wantCaps = false;
                             notes.add("This video already has captions, so Rupantar didn't add a second set. You can change this in the formula's Captions step.");
                         }
