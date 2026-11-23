@@ -51,7 +51,9 @@ const VOICES: { id: Voice; label: string; hint: string; tag?: string; wave: numb
 const noop = () => () => {};
 
 /** Make clip (cut from the creator's video) or AI video (AI voice over the clip), made on the phone */
-export function ClipMaker({ projectId, projectTitle, index, short, segments, durationMin, language }: {
+export function ClipMaker({ projectId, projectTitle, index, short, segments, durationMin, language, aiOnly = false }: {
+  /** Written from a prompt: there is no video to cut clips from */
+  aiOnly?: boolean;
   projectId: string;
   projectTitle: string;
   index: number;
@@ -438,10 +440,12 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     <div className="mt-3 rounded-[18px] bg-raised p-3">
       {stage.kind === "idle" && (
         <div className="flex gap-2">
-          <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => setStage({ kind: "length" })}>
-            <IconPlay size={16} /> Make clip
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={openAi}>
+          {!aiOnly && (
+            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => setStage({ kind: "length" })}>
+              <IconPlay size={16} /> Make clip
+            </button>
+          )}
+          <button type="button" className={`btn btn-sm flex-1 ${aiOnly ? "btn-teal" : "btn-ghost"}`} onClick={openAi}>
             <IconWave size={16} /> AI video
           </button>
           {app && (

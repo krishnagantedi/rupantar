@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { IconBack, IconLink, IconMore, IconUpload } from "./icons";
+import { IconBack, IconLink, IconMore, IconSpark, IconUpload } from "./icons";
 import type { Project, ProjectStatus } from "@/lib/mock";
 
 /* App mark: a play button turning into stacked lines (one video becomes many pieces) */
@@ -157,7 +157,7 @@ export function Thumb({ project, size = "md" }: { project: Project; size?: "md" 
         ))}
       </div>
       {size !== "fill" && <span className="absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-raised" style={{ color: t.fg }}>
-        {project.source === "youtube" ? <IconLink size={15} /> : <IconUpload size={15} />}
+        {project.source === "youtube" ? <IconLink size={15} /> : project.source === "prompt" ? <IconSpark size={15} /> : <IconUpload size={15} />}
       </span>}
     </div>
   );

@@ -121,7 +121,7 @@ body::before {
   .glass-strong { background: var(--raised); }
   /* Frosted bars (tab bar, sticky headers) are the only blurred surfaces */
   .frost {
-    background: rgba(22, 22, 28, 0.84);
+    background: rgba(22, 22, 28, 0.96);
     border: 1px solid rgba(255, 255, 255, 0.08);
     backdrop-filter: blur(20px) saturate(160%);
     -webkit-backdrop-filter: blur(20px) saturate(160%);

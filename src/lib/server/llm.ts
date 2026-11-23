@@ -177,6 +177,18 @@ export async function complete(msg: Message): Promise<LlmResult> {
   return sarvam(msg);
 }
 
+/** Claude (the planning model, Sonnet) writes this, whatever the writing provider is; falls back to the usual chain */
+export async function completeWithClaude(msg: Message): Promise<LlmResult> {
+  if (process.env.ANTHROPIC_API_KEY) {
+    try {
+      return await claude({ ...msg, task: "plan" });
+    } catch (e) {
+      console.error("Claude failed, using the usual writer:", e);
+    }
+  }
+  return complete(msg);
+}
+
 /** Pulls the first JSON object out of a model reply (some models wrap it in prose or fences). */
 export function extractJson(text: string): unknown {
   const cleaned = text.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/```(?:json)?/g, "");

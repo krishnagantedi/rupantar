@@ -9,7 +9,7 @@ const TONES: Project["tone"][] = ["teal", "coral", "amber", "plum"];
 type ProjectRow = {
   id: string;
   title: string;
-  source_type: "youtube" | "upload";
+  source_type: "youtube" | "upload" | "prompt";
   duration_sec: number | null;
   status: ProjectStatus;
   created_at: string;

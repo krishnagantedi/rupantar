@@ -7,7 +7,7 @@ export type ProjectStatus = "draft" | "uploading" | "transcribing" | "review" | 
 export type Project = {
   id: string;
   title: string;
-  source: "youtube" | "upload";
+  source: "youtube" | "upload" | "prompt";
   durationMin: number;
   status: ProjectStatus;
   when: string;

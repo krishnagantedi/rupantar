@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { IconCheck, IconChevron, IconGlobe, IconLink, IconUpload } from "@/components/icons";
+import { IconCheck, IconChevron, IconGlobe, IconLink, IconSpark, IconUpload } from "@/components/icons";
 import { ScreenHeader } from "@/components/ui";
 import { LookPicker } from "@/components/LookPicker";
 import type { Summary } from "@/lib/data";
@@ -58,7 +58,7 @@ export function NewView({ summary }: { summary: Summary }) {
     () => window.location.hash === "#link",
     () => false,
   );
-  const [choice, setSource] = useState<"link" | "upload" | null>(null);
+  const [choice, setSource] = useState<"link" | "upload" | "idea" | null>(null);
   const source = choice ?? (hashIsLink ? "link" : "upload");
   const [file, setFile] = useState<Picked | null>(null);
   const app = useSyncExternalStore(noop, isApp, () => false);
@@ -69,6 +69,45 @@ export function NewView({ summary }: { summary: Summary }) {
   const [progress, setProgress] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = stage !== "idle";
+
+  // Written from a description: Claude turns the idea into a direction plan, which then writes the week
+  const [idea, setIdea] = useState("");
+  const [plan, setPlan] = useState("");
+  const [planning, setPlanning] = useState(false);
+
+  async function writePlan() {
+    if (idea.trim().length < 10) {
+      setError("Say a little more about the video: a sentence or two.");
+      return;
+    }
+    setError(null);
+    setPlanning(true);
+    const res = await fetch("/api/projects/idea/brief/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ description: idea }) });
+    const body = await res.json().catch(() => ({}));
+    setPlanning(false);
+    if (!res.ok) return setError(body.error ?? "Couldn't write the plan. Try again.");
+    setPlan(body.prompt);
+    setTitle(body.title ?? "");
+  }
+
+  async function startFromIdea() {
+    setError(null);
+    setLimitHit(false);
+    setStage("starting");
+    const res = await fetch("/api/projects/idea/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idea, prompt: plan, title, make }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(body.error ?? "Something went wrong. Try again.");
+      setLimitHit(!!body.limit);
+      setStage("idle");
+      return;
+    }
+    router.push(`/project/${body.projectId}/`);
+  }
 
   // What to make, remembered on this phone; the writer reads it when the transcript is checked
   const [make, setMake] = useState<MakeSettings>(DEFAULT_MAKE);
@@ -183,8 +222,9 @@ export function NewView({ summary }: { summary: Summary }) {
         <div className="flex gap-1 rounded-full border border-edge bg-surface p-1" role="group" aria-label="Source">
           {(
             [
-              ["upload", "Upload a file", IconUpload],
+              ["upload", "Upload", IconUpload],
               ["link", "My YouTube", IconLink],
+              ["idea", "Describe it", IconSpark],
             ] as const
           ).map(([id, label, Icon]) => (
             <button
@@ -203,7 +243,37 @@ export function NewView({ summary }: { summary: Summary }) {
           ))}
         </div>
 
-        {source === "link" ? (
+        {source === "idea" ? (
+          <div className="mt-4 space-y-3">
+            <label className="block">
+              <span className="label">WHAT&rsquo;S THE VIDEO ABOUT?</span>
+              <textarea
+                className="field mt-2 min-h-28 resize-y leading-relaxed"
+                value={idea}
+                maxLength={2000}
+                disabled={busy || planning}
+                onChange={(e) => setIdea(e.target.value)}
+                placeholder="e.g. 5 money habits for people in their first job, simple and practical, for Telugu viewers"
+              />
+            </label>
+            <button type="button" className={`btn w-full ${plan ? "btn-ghost" : "btn-teal"}`} disabled={busy || planning || idea.trim().length < 10} onClick={writePlan}>
+              <IconSpark size={16} /> {planning ? "Claude is writing the plan…" : plan ? "Write the plan again" : "Write the direction plan"}
+            </button>
+            {plan && (
+              <>
+                <label className="block">
+                  <span className="label">DIRECTION PLAN</span>
+                  <textarea className="field mt-2 min-h-64 resize-y text-[13.5px] leading-relaxed" value={plan} maxLength={6000} disabled={busy} onChange={(e) => setPlan(e.target.value)} />
+                  <span className="mt-1.5 block text-[12px] text-ink-faint">Edit anything. Your week&rsquo;s Shorts and posts are written from this plan.</span>
+                </label>
+                <label className="block">
+                  <span className="label">TITLE</span>
+                  <input className="field mt-2" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} disabled={busy} />
+                </label>
+              </>
+            )}
+          </div>
+        ) : source === "link" ? (
           <YouTubePicker onUploadInstead={() => setSource("upload")} />
         ) : (
           <>
@@ -329,6 +399,32 @@ export function NewView({ summary }: { summary: Summary }) {
 
         <p className="mt-6 text-center text-[12px] text-ink-faint">Saved on this phone for your next video.</p>
       </form>
+
+      {source === "idea" && (
+        <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[460px] px-4 lg:left-[240px] lg:max-w-[720px] pb-[max(14px,env(safe-area-inset-bottom))]">
+          <div className="frost rounded-[24px] p-3">
+            {error && (
+              <div role="alert" className="mb-2.5 rounded-[14px] bg-coral-tint px-3.5 py-2.5 text-[12.5px] font-medium text-danger">
+                {error}
+                {limitHit && <Link href="/plan/" className="ml-1 underline">See plans</Link>}
+              </div>
+            )}
+            <div className="flex items-center justify-between px-1.5 pb-2.5 text-[12px]">
+              <span className="text-ink-soft">
+                Uses <span className="font-medium text-ink">1</span> of {videosLeft} videos left
+              </span>
+              <span className="text-ink-faint">AI videos only</span>
+            </div>
+            {videosLeft === 0 ? (
+              <Link href="/plan/" className="btn btn-teal w-full">Get more videos</Link>
+            ) : (
+              <button type="button" disabled={!plan || busy || planning} onClick={startFromIdea} className="btn btn-teal w-full">
+                {busy ? "Starting…" : "Write my week"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Bottom bar: what it costs, then go */}
       {source === "upload" && (
