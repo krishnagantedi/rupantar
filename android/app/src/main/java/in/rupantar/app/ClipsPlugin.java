@@ -331,6 +331,7 @@ public class ClipsPlugin extends Plugin {
                 List<SmartFrame.Shot> shots;
                 if ("smart".equals(framing)) {
                     shots = SmartFrame.analyse(getContext(), uri, from, to, aspect, pct -> {
+                        if (job.cancelled) throw new java.util.concurrent.CancellationException();
                         job.percent = 30 + pct * (needTrack ? 20 : 40) / 100;
                         publishJobs(false);
                     });
@@ -342,9 +343,16 @@ public class ClipsPlugin extends Plugin {
                 if (needTrack) {
                     final int pFrom = "smart".equals(framing) ? 50 : 30, pSpan = "smart".equals(framing) ? 20 : 40;
                     track = SmartFrame.track(getContext(), uri, from, to, aspect, pct -> {
+                        if (job.cancelled) throw new java.util.concurrent.CancellationException();
                         job.percent = pFrom + pct * pSpan / 100;
                         publishJobs(false);
                     });
+                }
+                // Cancelled while looking at the video: stop here and free the memory
+                if (job.cancelled) {
+                    if (voice != null) //noinspection ResultOfMethodCallIgnored
+                        voice.delete();
+                    return;
                 }
                 boolean trim = voice == null && steps.optBoolean("trimPauses");
                 boolean even = voice == null && steps.optBoolean("evenVolume");
