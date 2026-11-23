@@ -10,7 +10,7 @@ import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
 
 // Text-only layouts that read better with a picture; the app swaps a few of them for illustrations
-const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes", "beat_words", "equalizer"]);
+const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "word_roll"]);
 
 /** Up to three lines per video get a topic illustration: text-only lines, never side by side, never the closing line */
 function chooseIllustrations(lines: PlannedLine[], most = 3) {
@@ -339,21 +339,21 @@ const PHOTO_LAYOUTS = ["illustration", "photo_mask", "photo_split", "photo_strip
 
 // Layouts that can show each kind of content, best first
 const POOLS: Record<string, string[]> = {
-  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight", "burst", "shapes", "character", "beat_words", "equalizer"],
-  number: ["big_number", "dots", "gauge", "tiles", "big_number", "burst", "notifications", "pulse_rings", "character"],
+  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight", "burst", "shapes", "character", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "text_mask"],
+  number: ["big_number", "dots", "gauge", "tiles", "big_number", "burst", "notifications", "pulse_rings", "character", "text_mask"],
   percent: ["donut", "gauge", "bento", "big_number", "waffle", "pulse_rings"],
   compare: ["bars", "bento", "donut", "numbered", "bar_race", "venn"],
   trend: ["area_chart", "line_chart", "bars", "bar_race"],
-  list: ["numbered", "checklist", "hub", "radial", "rules", "bento", "search", "notifications", "venn", "character_board"],
-  process: ["timeline", "steps", "journey", "numbered", "flow"],
+  list: ["numbered", "checklist", "hub", "radial", "rules", "bento", "search", "notifications", "venn", "character_board", "glitch_cycle", "freeze_frame"],
+  process: ["timeline", "steps", "journey", "numbered", "flow", "glitch_cycle"],
   hierarchy: ["org", "hub", "radial"],
-  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes", "character", "beat_words", "equalizer"],
+  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes", "character", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "word_roll"],
   question: ["quote", "editorial", "glow", "frame", "typewriter", "highlight", "phone_chat", "search", "character", "character_duo"],
   code: ["code", "terminal", "diff"],
   cta: ["cta"],
 };
 // Layouts that need items or a number to look right
-const NEEDS_ITEMS = new Set(["character_board", "bar_race", "venn", "flow", "phone_chat", "notifications", "search", "numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
+const NEEDS_ITEMS = new Set(["glitch_cycle", "freeze_frame", "character_board", "bar_race", "venn", "flow", "phone_chat", "notifications", "search", "numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
 const NEEDS_NUMBER = new Set(["big_number", "dots", "gauge", "donut", "waffle", "pulse_rings"]);
 
 // Recently used layouts on this server instance, so back-to-back videos differ too
@@ -384,6 +384,7 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
       (t !== "waffle" || /%/.test(l.number)) &&
       // the duo: one mascot asks the line's question, the other answers with its supporting line
       (t !== "character_duo" || !!l.sub.trim()) &&
+      (t !== "freeze_frame" || items.length >= 3) &&
       (t !== "beat_words" || (l.main || l.say).split(/\s+/).length <= 6) &&
       (t !== "tiles" || /\b(\d{1,2})\s*(day|week|step|month)/i.test(`${l.number} ${l.label} ${l.say}`));
     // Code lines: the planner says which window fits (editor, terminal, or a before/after change)
