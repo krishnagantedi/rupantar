@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { IconCheck, IconPlay, IconWave, IconSliders } from "@/components/icons";
 import type { Segment } from "@/lib/data";
 import type { ShortScript } from "@/lib/mock";
@@ -15,7 +15,7 @@ import { ApplySheet } from "@/components/formulas/ApplySheet";
 import { BUILT_IN, type Formula } from "@/lib/formulas";
 import { clipRange, phrasesFor, runFormula } from "@/lib/runFormula";
 import { CaptionEditor } from "@/components/CaptionEditor";
-import { WebClipMaker } from "@/components/WebClipMaker";
+import { webFile, pickWebFile, makeOnWeb, makeAiOnWeb } from "@/lib/web/clipFlow";
 import { type CapDoc, hasDoc, loadDoc, renderDoc } from "@/lib/captionDoc";
 import { LOOK_KEY } from "@/lib/make";
 
@@ -34,6 +34,7 @@ type Stage =
   | { kind: "need-video"; seconds: number }
   | { kind: "working"; label: string; percent: number }
   | { kind: "queued"; ai: boolean; note?: string }
+  | { kind: "done"; ai: boolean; url: string; name: string; note?: string }
   | { kind: "error"; message: string };
 
 type Voice = "male" | "female" | "xmale" | "xfemale" | "mine";
@@ -141,10 +142,17 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   };
   // false while rendering on the server, true on the phone app once it loads
   const app = useSyncExternalStore(noop, isApp, () => false);
+  // On the website the captions are timed in the browser (stable per editor opening)
+  const webTimer = useMemo(() => {
+    if (app || !editor) return undefined;
+    const { startMs, endMs, phrases } = editor;
+    return async () => {
+      const f = webFile(projectId);
+      const { timeCaptions } = await import("@/lib/web/media");
+      return { caps: f ? await timeCaptions({ file: f, projectId, startMs, endMs, phrases }) : [], existing: -1 };
+    };
+  }, [app, editor, projectId]);
 
-  if (!app) {
-    return <WebClipMaker projectId={projectId} projectTitle={projectTitle} index={index} short={short} segments={segments} durationMin={durationMin} language={language ?? "en"} />;
-  }
   if (!segments || !short.fromLine || !short.toLine) return null;
 
   const first = segments[short.fromLine - 1];
@@ -153,6 +161,10 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 
   /* The original video, if this phone already has access to it */
   async function knownVideo(): Promise<string | null> {
+    if (!app) {
+      const f = webFile(projectId);
+      return f ? URL.createObjectURL(f) : null;
+    }
     const { Clips, savedVideo, forgetVideo } = await import("@/lib/native/clips");
     const saved = savedVideo(projectId);
     if (!saved) return null;
@@ -163,6 +175,11 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   }
 
   async function chooseVideo(): Promise<string | null> {
+    if (!app) {
+      const r = await pickWebFile(projectId, durationMin);
+      if (r.error) setStage({ kind: "error", message: r.error });
+      return r.file ? URL.createObjectURL(r.file) : null;
+    }
     const { Clips, rememberVideo } = await import("@/lib/native/clips");
     try {
       const picked = await Clips.pickVideo();
@@ -198,6 +215,31 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     const uri0 = pick ? await chooseVideo() : await knownVideo();
     if (!uri0) {
       if (!pick) setStage({ kind: "need-video", seconds });
+      return;
+    }
+    if (!app) {
+      // The website: made right here in the browser
+      const range = clipRange(short, segments, seconds >= sectionSec ? 0 : seconds);
+      if (!range) return;
+      if (!webFile(projectId)) {
+        const r = await pickWebFile(projectId, durationMin);
+        if (!r.file) {
+          if (r.error) setStage({ kind: "error", message: r.error });
+          return;
+        }
+      }
+      setStage({ kind: "working", label: "Getting ready", percent: 0 });
+      try {
+        const r = await makeOnWeb({
+          projectId, projectTitle, index, short, language: language ?? "en",
+          startMs: Math.round(range.startSec * 1000), endMs: Math.round(range.endSec * 1000), phrases: phrasesFor(segments, range),
+          doc, framing, place: capLook.place, mix: capLook.mix, font: capLook.type, palette: capLook.preset,
+          onProgress: (p, label) => setStage({ kind: "working", label: label ?? "Making the clip", percent: Math.round(p * 100) }),
+        });
+        setStage({ kind: "done", ai: false, url: r.url, name: r.name });
+      } catch (e) {
+        setStage({ kind: "error", message: (e as Error).message || "The clip couldn't be made in this browser." });
+      }
       return;
     }
     // Newer app builds: styled captions in the chosen fonts, placed around the face
@@ -266,6 +308,21 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 
   /* AI video: made only from this Short's script and an AI voice. No video file needed. */
   async function makeAi(voice: Voice) {
+    if (!app) {
+      setStage({ kind: "working", label: "Starting", percent: 0 });
+      try {
+        const r = await makeAiOnWeb({
+          projectId, projectTitle, index, short, voice, look: aiStyle.look, mood: aiStyle.mood, preset: look.preset, type: look.type,
+          onProgress: (p, label) => setStage({ kind: "working", label, percent: Math.round(p * 100) }),
+        });
+        setStage({ kind: "done", ai: true, url: r.url, name: r.name, note: r.note });
+      } catch (e) {
+        const err = e as Error & { needsVoice?: boolean };
+        if (err.needsVoice) router.push(`/voice/?next=${encodeURIComponent(window.location.pathname)}`);
+        else setStage({ kind: "error", message: err.message || "The AI video couldn't be made. Try again." });
+      }
+      return;
+    }
     const { Clips } = await import("@/lib/native/clips");
     // Newer app builds do every step on the phone's side, so locking the screen doesn't stop it
     try {
@@ -387,9 +444,11 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           <button type="button" className="btn btn-ghost btn-sm flex-1" onClick={openAi}>
             <IconWave size={16} /> AI video
           </button>
-          <button type="button" className="btn btn-ghost btn-sm shrink-0 px-3" onClick={() => setFormulaOpen(true)} aria-label="Make with a formula">
-            <IconSliders size={16} />
-          </button>
+          {app && (
+            <button type="button" className="btn btn-ghost btn-sm shrink-0 px-3" onClick={() => setFormulaOpen(true)} aria-label="Make with a formula">
+              <IconSliders size={16} />
+            </button>
+          )}
         </div>
       )}
       {editor && (
@@ -403,6 +462,9 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
           framing={framing}
           initialFont={capLook.type}
           initialPalette={capLook.preset}
+          timer={webTimer}
+          timeline={!app}
+          makeLabel={app ? undefined : "Make clip"}
           onClose={() => {
             setEditor(null);
             setEdited(hasDoc(projectId, index));
@@ -485,7 +547,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
                   </button>
                 ))}
               </div>
-              <p className="mt-2.5 text-[12px] text-ink-faint">Pictures take a minute or two to draw; it keeps going with the phone locked.</p>
+              <p className="mt-2.5 text-[12px] text-ink-faint">{app ? "Pictures take a minute or two to draw; it keeps going with the phone locked." : "Pictures take a minute or two to draw. Keep this tab open."}</p>
             </div>
           )}
 
@@ -625,6 +687,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             </span>
             <Switch on={capLook.mix} onChange={(v) => setCapLook({ ...capLook, mix: v })} label="Mix fonts within the video" />
           </div>
+          {app && <>
           <p className="label mb-2 mt-1">IF THE VIDEO ALREADY HAS CAPTIONS</p>
           <div className="mb-5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="If the video already has captions">
             {(
@@ -639,6 +702,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
               </button>
             ))}
           </div>
+          </>}
           <LookPicker captions look={{ preset: capLook.preset, type: capLook.type }} onChange={(l) => setCapLook({ ...capLook, preset: l.preset, type: l.type })} />
 
           <h3 className="mt-9 text-[19px] font-semibold tracking-[-0.025em]">Length</h3>
@@ -663,7 +727,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         <div>
           <p className="text-[13px] font-semibold">Choose the original video</p>
           <p className="mt-0.5 text-[12px] text-ink-soft">
-            Clips are cut from your video file on this phone. Pick the same video you uploaded; Rupantar remembers it for the rest of this project.
+            {app ? "Clips are cut from your video file on this phone. Pick the same video you uploaded; Rupantar remembers it for the rest of this project." : "Clips are made from your video file on this computer, without uploading it again. Pick the same video you uploaded."}
           </p>
           <div className="mt-3 flex gap-2">
             <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => makeClip(stage.seconds, true)}>Choose video</button>
@@ -673,6 +737,21 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       )}
 
       {stage.kind === "working" && <WaitCard label={stage.label} percent={stage.percent} />}
+
+      {stage.kind === "done" && (
+        <div>
+          <video src={stage.url} controls playsInline className="mx-auto aspect-[9/16] max-h-[60vh] rounded-[14px] bg-black" />
+          <p className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-teal-deep">
+            <IconCheck size={16} /> {stage.ai ? "AI video" : "Clip"} saved to your downloads and your Videos
+          </p>
+          {stage.note ? <p className="mt-1 text-[12px] text-ink-soft">{stage.note}</p> : null}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <a href={stage.url} download={stage.name} className="btn btn-ghost btn-sm">Download again</a>
+            <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => router.push("/videos/")}><IconPlay size={16} /> Open Videos</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStage({ kind: "idle" })}>Make another</button>
+          </div>
+        </div>
+      )}
 
       {stage.kind === "queued" && (
         <div>

@@ -4,6 +4,7 @@ import type { VideoSample } from "mediabunny";
 import { joinsOf, keptOf, throughCuts, type CapDoc, type CapEdit, type Music } from "@/lib/captionDoc";
 import { composer } from "@/lib/web/compose";
 import { getAsset } from "@/lib/web/library";
+import { faceTrack } from "@/lib/web/faces";
 import { captionPainter, H, loadFonts, W } from "@/lib/web/paint";
 
 /*
@@ -199,7 +200,11 @@ export async function timeCaptions(o: { file: File; projectId: string; startMs: 
 
 const FPS = 30;
 
-export type Framing = { mode: "crop" | "fit"; x: number }; // x: centre of the 9:16 window, 0..1 across the frame
+/**
+ * crop: a fixed 9:16 window at x (0..1 across the frame); track: the window glides with the face;
+ * smart (Follow speaker): on the face when there is one, the whole frame when there isn't (slides, screens); fit: the whole frame
+ */
+export type Framing = { mode: "crop" | "track" | "smart" | "fit"; x: number };
 
 /**
  * Makes the finished clip: the kept parts of startMs..endMs back to back, framed 9:16, with zooms, transitions,
@@ -212,13 +217,30 @@ export async function makeClip(o: {
   doc: CapDoc;
   language: string;
   framing: Framing;
-  onProgress?: (p: number) => void;
+  /** smart: captions move around the face; bottom: always the lower third */
+  captionPlace?: "smart" | "bottom";
+  /** more font pairings that take turns by sentence */
+  mix?: string[];
+  onProgress?: (p: number, label?: string) => void;
   signal?: AbortSignal;
 }): Promise<Blob> {
   const { Input, Output, BlobSource, BufferTarget, Mp4OutputFormat, ALL_FORMATS, VideoSampleSink, AudioSampleSink, CanvasSource, AudioBufferSource, QUALITY_HIGH, canEncodeAudio } = await mb();
   const edited = throughCuts(o.doc);
-  await loadFonts(edited, o.language);
-  const painter = captionPainter(edited, o.language);
+  await loadFonts(edited, o.language, o.mix);
+  const keepMs = keptOf(o.doc);
+  // Where the face is, when the framing or the captions need it
+  const needFaces = o.framing.mode === "track" || o.framing.mode === "smart" || o.captionPlace !== "bottom";
+  const faces = needFaces
+    ? await faceTrack(o.file, o.startMs, o.endMs, (p) => o.onProgress?.(p * 0.12, "Finding the speaker"), o.signal).catch(() => null)
+    : null;
+  const srcOf = (outMs: number) => {
+    let acc = 0;
+    for (const [a, b] of keepMs) {
+      if (outMs <= acc + (b - a)) return o.startMs + a + (outMs - acc);
+      acc += b - a;
+    }
+    return o.startMs + keepMs[keepMs.length - 1][1];
+  };
   const joins = joinsOf(o.doc);
   const comp = await composer(edited, o.language, joins);
   const keep = keptOf(o.doc).map(([a, b]) => [(o.startMs + a) / 1000, (o.startMs + b) / 1000] as [number, number]);
@@ -233,6 +255,33 @@ export async function makeClip(o: {
   const aTrack = await input.getPrimaryAudioTrack();
   const hasAudio = !!aTrack && (await aTrack.canDecode());
   const aac = await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: 48000, bitrate: 160000 }).catch(() => false);
+
+  const vw0 = vTrack.displayWidth, vh0 = vTrack.displayHeight;
+  // The 9:16 window for a moment: null for the whole frame. The centre glides toward the face.
+  let glide = o.framing.x;
+  const windowAt = (srcMs: number, step: boolean) => {
+    if (o.framing.mode === "fit") return null;
+    const face = faces?.at(srcMs) ?? null;
+    if (o.framing.mode === "smart" && faces?.any && !face) return null;
+    const target = (o.framing.mode === "track" || o.framing.mode === "smart") && face ? face.x : o.framing.x;
+    if (step) glide += (target - glide) * 0.12;
+    const cw = Math.min(vw0, (vh0 * 9) / 16), ch = (cw * 16) / 9;
+    const cx = step ? glide : target;
+    return { sx: Math.max(0, Math.min(vw0 - cw, cx * vw0 - cw / 2)), sy: (vh0 - ch) / 2, cw, ch };
+  };
+  // The face on the finished frame, so captions keep off it
+  const faceOut = (outMs: number) => {
+    const src = srcOf(outMs);
+    const f = faces?.at(src);
+    if (!f) return null;
+    const w = windowAt(src, false);
+    if (!w) {
+      const fh = (vh0 * W) / vw0;
+      return { x: f.x, y: ((H - fh) / 2 + f.y * fh) / H, h: (f.h * fh) / H };
+    }
+    return { x: (f.x * vw0 - w.sx) / w.cw, y: (f.y * vh0 - w.sy) / w.ch, h: (f.h * vh0) / w.ch };
+  };
+  const painter = captionPainter(edited, o.language, { faceAt: o.captionPlace === "bottom" ? undefined : faceOut, bottom: o.captionPlace === "bottom", mix: o.mix });
 
   const canvas = new OffscreenCanvas(W, H);
   const ctx = canvas.getContext("2d")!;
@@ -260,7 +309,8 @@ export async function makeClip(o: {
       ctx.scale(z, z);
       ctx.translate(-W / 2, -H * 0.4);
     }
-    if (o.framing.mode === "fit") {
+    const win = windowAt(srcOf(outSec * 1000), true);
+    if (!win) {
       // The whole frame, centred, over a blurred copy of itself (drawn small, then stretched)
       const s = Math.max(bg.width / vw, bg.height / vh);
       s0.draw(bgx, (bg.width - vw * s) / 2, (bg.height - vh * s) / 2, vw * s, vh * s);
@@ -270,12 +320,7 @@ export async function makeClip(o: {
       ctx.fillRect(0, 0, W, H);
       const f = W / vw;
       s0.draw(ctx, 0, (H - vh * f) / 2, W, vh * f);
-    } else {
-      // A 9:16 window of the frame, as wide as the height allows
-      const cw = Math.min(vw, (vh * 9) / 16), ch = (cw * 16) / 9;
-      const sx = Math.max(0, Math.min(vw - cw, o.framing.x * vw - cw / 2));
-      s0.draw(ctx, sx, (vh - ch) / 2, cw, ch, 0, 0, W, H);
-    }
+    } else s0.draw(ctx, win.sx * (vw / vw0), win.sy * (vh / vh0), win.cw * (vw / vw0), win.ch * (vh / vh0), 0, 0, W, H);
     ctx.restore();
   };
 
@@ -302,7 +347,7 @@ export async function makeClip(o: {
         painter.draw(ctx, (n / FPS) * 1000);
         await video.add(n / FPS, 1 / FPS);
         n++;
-        o.onProgress?.((n / FPS / total) * (audio ? 0.9 : 1));
+        o.onProgress?.((needFaces ? 0.12 : 0) + (n / FPS / total) * (audio ? 0.8 : 0.88), "Making the clip");
       }
       if (!cur.done) cur.value.close();
       if (!next.done) next.value.close();

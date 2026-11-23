@@ -60,8 +60,8 @@ function facesFor(type: string, language: string): Faces {
 }
 
 /** Loads every font file the captions of this doc use */
-export async function loadFonts(doc: CapDoc, language: string) {
-  const types = new Set([doc.font, ...doc.caps.map((c) => c.font).filter((f): f is string => !!f)]);
+export async function loadFonts(doc: CapDoc, language: string, extra: string[] = []) {
+  const types = new Set([doc.font, ...extra, ...doc.caps.map((c) => c.font).filter((f): f is string => !!f)]);
   const files = new Set<string>();
   for (const t of types) {
     const set = setOf(t);
@@ -118,7 +118,12 @@ export type Painter = { draw: (ctx: CanvasRenderingContext2D | OffscreenCanvasRe
  * A painter for one clip's captions. faceAt (optional) gives the face box at a moment, as shares of the frame,
  * so automatic spots avoid it.
  */
-export function captionPainter(doc: CapDoc, language: string, faceAt?: (tMs: number) => { x: number; y: number; h: number } | null): Painter {
+export function captionPainter(
+  doc: CapDoc,
+  language: string,
+  opts: { faceAt?: (tMs: number) => { x: number; y: number; h: number } | null; bottom?: boolean; mix?: string[] } = {},
+): Painter {
+  const { faceAt, bottom, mix } = opts;
   const caps = doc.caps.filter((c) => !c.hidden);
   const sentenceOf: number[] = [];
   let sn = -1;
@@ -131,6 +136,7 @@ export function captionPainter(doc: CapDoc, language: string, faceAt?: (tMs: num
   const measure = new OffscreenCanvas(8, 8).getContext("2d")!;
 
   function spotFor(i: number, t: number) {
+    if (bottom) return 0;
     const s = sentenceOf[i];
     const known = sentenceSpot.get(s);
     if (known !== undefined) return known;
@@ -161,7 +167,9 @@ export function captionPainter(doc: CapDoc, language: string, faceAt?: (tMs: num
   }
 
   function layout(i: number, c: CapEdit, t: number): Plan {
-    const faces = facesFor(c.font || doc.font, language);
+    // Mixed pairings take turns by sentence; a caption given its own font keeps it
+    const pairing = c.font || (mix?.length ? [doc.font, ...mix][sentenceOf[i] % (mix.length + 1)] : doc.font);
+    const faces = facesFor(pairing, language);
     const accent = accentOf(PALETTES.find((p) => p.name === (c.palette || doc.palette)));
     const words = c.words.length ? c.words : c.text.trim().split(/\s+/);
     const key = c.key === undefined ? autoKey(words) : c.key < words.length ? c.key : -1;

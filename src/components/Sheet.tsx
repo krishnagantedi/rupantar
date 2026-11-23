@@ -16,7 +16,7 @@ export function Sheet({ title, sub, onClose, footer, action, children }: { title
   // On document.body, so no animated parent can trap the fixed layer
   return createPortal(
     <div className="fixed inset-0 z-50 overflow-y-auto bg-bg animate-[sheet_.34s_cubic-bezier(.2,.9,.25,1)]" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="mx-auto max-w-[460px] px-5 pb-44 pt-[max(14px,env(safe-area-inset-top))]">
+      <div className="mx-auto max-w-[460px] px-5 pb-44 lg:max-w-[760px] pt-[max(14px,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between">
           <button type="button" onClick={onClose} className="rounded-full border border-edge bg-surface px-4 py-2 text-[13px] font-medium">Cancel</button>
           {action}
@@ -26,7 +26,7 @@ export function Sheet({ title, sub, onClose, footer, action, children }: { title
         <div className="mt-7">{children}</div>
       </div>
       {footer && (
-        <div className="fixed inset-x-0 bottom-0 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))]">
+        <div className="fixed inset-x-0 bottom-0 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))] lg:max-w-[760px]">
           <div className="frost rounded-[26px] p-3">{footer}</div>
         </div>
       )}
