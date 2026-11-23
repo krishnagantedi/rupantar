@@ -255,13 +255,15 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
       </div>
 
       {/* The player, scrubber and caption strip stay put; only the settings scroll (beside them on a wide screen) */}
-      <div className="mx-auto flex min-h-0 w-full max-w-[460px] flex-1 flex-col lg:max-w-[1040px] lg:flex-row lg:gap-6">
-      <div className="w-full shrink-0 px-4 pb-2 lg:w-[460px] lg:pb-6">
+      <div className="mx-auto flex min-h-0 w-full max-w-[460px] flex-1 flex-col max-lg:overflow-y-auto lg:max-w-[1040px] lg:flex-row lg:gap-6">
+      {/* On a phone the video and play bar stick to the top and everything else scrolls under them */}
+      <div className="max-lg:contents lg:w-[460px] lg:shrink-0 lg:overflow-y-auto lg:px-4 lg:pb-6">
+      <div className="sticky top-0 z-20 bg-bg px-4 pb-2 shadow-[0_10px_14px_-12px_rgba(0,0,0,.9)] lg:static lg:px-0 lg:shadow-none">
         {/* Player */}
         <div className="flex justify-center">
           <div
             ref={box}
-            className={`relative aspect-[9/16] ${timeline ? "h-[32vh]" : "h-[38vh]"} max-w-full touch-none lg:h-[60vh] overflow-hidden rounded-[18px] border border-edge bg-black`}
+            className={`relative aspect-[9/16] h-[34vh] max-w-full touch-none lg:h-[60vh] overflow-hidden rounded-[18px] border border-edge bg-black`}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
@@ -279,7 +281,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
                 className={`absolute inset-0 h-full w-full ${framing === "fit" ? "object-contain" : "object-cover"}`}
               />
             )}
-            {c && doc && <CaptionPreview key={`${shown}-${c.motion}`} c={c} doc={doc} t={t} u={u} selected={sel === shown} onPointerDown={(e) => onPointerDown(e, shown)} />}
+            {c && doc && <CaptionPreview key={`${shown}-${c.motion}`} c={c} doc={doc} t={t} u={u} selected={sel === shown} hideHint={frameX !== undefined} onPointerDown={(e) => onPointerDown(e, shown)} />}
             {!playing && (
               <button type="button" onClick={toggle} aria-label="Play" className="absolute bottom-3 right-3 flex h-11 w-11 items-center justify-center rounded-full bg-bg/70 text-ink backdrop-blur">
                 <IconPlay size={18} />
@@ -293,7 +295,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
             )}
           </div>
         </div>
-        {framing !== "fit" && <p className="mt-1.5 text-center text-[11px] leading-tight text-ink-faint">{frameX !== undefined ? "Preview shows your framing." : <>Preview shows the centre of the frame{framing === "track" ? "; the clip follows the face" : ""}.</>}</p>}
+        {framing !== "fit" && <p className="mt-1.5 hidden text-center text-[11px] leading-tight text-ink-faint lg:block">{frameX !== undefined ? "Preview shows your framing." : <>Preview shows the centre of the frame{framing === "track" ? "; the clip follows the face" : ""}.</>}</p>}
         {error && <p role="alert" className="mt-3 rounded-[14px] bg-coral-tint px-4 py-3 text-[13px] text-danger">{error}</p>}
         {existing >= 0 && <p className="mt-2 rounded-[14px] bg-raised px-3.5 py-2.5 text-[12.5px] text-ink-soft">This video already has captions in it, so yours start near the top. Move them anywhere.</p>}
 
@@ -303,13 +305,15 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
             {playing ? <span className="flex gap-1"><span className="h-3.5 w-1 rounded bg-ink" /><span className="h-3.5 w-1 rounded bg-ink" /></span> : <IconPlay size={16} />}
           </button>
           {timeline ? (
-            <span className="flex-1 text-[12px] text-ink-faint">Tap the track to move. Drag a part&rsquo;s edges to trim.</span>
+            <span className="flex-1 text-[12px] text-ink-faint"><span className="hidden lg:inline">Tap the track to move. Drag a part&rsquo;s edges to trim.</span></span>
           ) : (
             <input type="range" min={0} max={lenMs} step={50} value={t} onChange={(e) => seek(Number(e.target.value))} aria-label="Position" className="h-1 flex-1 accent-[var(--teal)]" />
           )}
-          <span className="w-[78px] text-right font-mono text-[11.5px] text-ink-faint">{clock(t)} / {clock(lenMs)}</span>
+          <span className="whitespace-nowrap text-right font-mono text-[11.5px] text-ink-faint">{clock(t)} / {clock(lenMs)}</span>
         </div>
 
+      </div>
+      <div className="px-4 lg:px-0">
         {timeline && doc && <Timeline doc={doc} t={t} onSeek={seek} onChange={editCuts} onUndo={undoCuts} canUndo={cutHistory.length > 0} />}
 
         {/* Caption strip */}
@@ -333,7 +337,8 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
 
       </div>
 
-      <div className="min-h-0 w-full flex-1 overflow-y-auto border-t border-edge px-4 pb-[max(16px,env(safe-area-inset-bottom))] lg:border-l lg:border-t-0">
+      </div>
+      <div className="mt-3 w-full border-t border-edge px-4 pb-[max(16px,env(safe-area-inset-bottom))] lg:mt-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:border-l lg:border-t-0">
         {/* Inspector */}
         {selected && sel !== null && doc ? (
           <Inspector
@@ -374,7 +379,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
 
 /* ---------- the caption drawn over the video, as the phone will draw it ---------- */
 
-function CaptionPreview({ c, doc, t, u, selected, onPointerDown }: { c: CapEdit; doc: CapDoc; t: number; u: number; selected: boolean; onPointerDown: (e: React.PointerEvent) => void }) {
+function CaptionPreview({ c, doc, t, u, selected, onPointerDown, hideHint }: { c: CapEdit; doc: CapDoc; t: number; u: number; selected: boolean; onPointerDown: (e: React.PointerEvent) => void; hideHint?: boolean }) {
   const type = c.font && c.font in FONT_SETS ? c.font : doc.font in FONT_SETS ? doc.font : "keynote";
   const set = FONT_SETS[type].set;
   const accent = accentOf(PALETTES.find((p) => p.name === (c.palette || doc.palette)));
@@ -446,7 +451,7 @@ function CaptionPreview({ c, doc, t, u, selected, onPointerDown }: { c: CapEdit;
           </span>
         );
       })}
-      {!c.pos && selected && <span className="absolute left-1/2 top-full mt-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-bg/80 px-2 py-0.5 text-[10px] text-ink-soft" style={{ WebkitTextStroke: 0 }}>Auto: moves around the face</span>}
+      {!c.pos && selected && !hideHint && <span className="absolute left-1/2 top-full mt-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-bg/80 px-2 py-0.5 text-[10px] text-ink-soft" style={{ WebkitTextStroke: 0 }}>Auto: moves around the face</span>}
     </div>
   );
 }
