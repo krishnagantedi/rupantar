@@ -1,6 +1,7 @@
 "use client";
 
 import { explainerFonts, explainerPainter, H, W, type ExplainerData, type XScene } from "@/lib/web/explainerPaint";
+import { motionFonts, motionPainter, type MotionLine, type MotionStyle } from "@/lib/web/motionPaint";
 
 /*
   AI videos made in the browser: the server writes the plan and records the voice (the same /voice call the
@@ -22,6 +23,10 @@ type VoiceReply = ExplainerData & {
   world: string;
   scenes: { visual: string; labels: string[] }[];
   mood: ExplainerData["mood"] & { name: string };
+  // motion graphics
+  style?: MotionStyle;
+  lines?: MotionLine[];
+  illustrations?: { index: number; visual: string }[];
   voiceNote?: string;
   error?: string;
 };
@@ -86,13 +91,37 @@ async function allScenes(projectId: string, r: VoiceReply, onStep: (done: number
   });
 }
 
-/** Makes one Short's explainer AI video. Returns the MP4 and the reply's title and notes. */
-export async function makeExplainer(o: { projectId: string; index: number; voice: string; mood: string; onProgress: (p: number, label: string) => void; signal?: AbortSignal }) {
+/** The topic pictures of a motion-graphics video, four at a time; a scene whose picture fails keeps its normal layout */
+async function illustrations(projectId: string, r: VoiceReply, onStep: (done: number) => void, signal?: AbortSignal) {
+  const out = new Map<number, ImageBitmap>();
+  const list = r.illustrations ?? [];
+  let done = 0;
+  const one = async (it: { index: number; visual: string }) => {
+    try {
+      const res = await fetch(`/api/projects/${projectId}/illustration/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visual: it.visual, topic: r.topic, palette: r.style?.palette.name, style: r.style?.variants?.illusStyle ?? 0, video: r.videoId }),
+        signal,
+      });
+      if (res.ok) out.set(it.index, await createImageBitmap(await res.blob()));
+    } catch {
+      /* the scene keeps its normal layout */
+    }
+    onStep(++done);
+  };
+  const queue = [...list];
+  while (queue.length) await Promise.all(queue.splice(0, 4).map(one));
+  return out;
+}
+
+/** Makes one Short's AI video (explainer, or motion graphics). Returns the MP4 and the reply's title and notes. */
+export async function makeExplainer(o: { projectId: string; index: number; voice: string; mood: string; look?: "explainer" | "motion"; preset?: string; type?: string; onProgress: (p: number, label: string) => void; signal?: AbortSignal }) {
   o.onProgress(0.03, "Writing scenes and recording the voice");
   const res = await fetch(`/api/projects/${o.projectId}/voice/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ index: o.index, voice: o.voice, look: "explainer", explainerOnly: true, mood: o.mood || null, presenter: false }),
+    body: JSON.stringify({ index: o.index, voice: o.voice, look: o.look ?? "explainer", mood: o.mood || null, preset: o.preset || null, type: o.type || null, presenter: false }),
     signal: o.signal,
   });
   const r = (await res.json().catch(() => ({}))) as VoiceReply & { needsVoice?: boolean; needsPlan?: boolean };
@@ -102,15 +131,23 @@ export async function makeExplainer(o: { projectId: string; index: number; voice
     e.needsPlan = r.needsPlan;
     throw e;
   }
-  if (r.mode !== "explainer") throw new AiVideoError("This one came out in the motion-graphics style, which the website can't draw yet. Try again, or make it in the Android app.");
-
   o.onProgress(0.3, "Drawing the pictures");
-  const scenes = await allScenes(o.projectId, r, (d) => o.onProgress(0.3 + 0.35 * (d / Math.max(1, r.scenes.length)), "Drawing the pictures"), o.signal);
+  const motion = r.mode !== "explainer";
+  let scenes: XScene[] = [];
+  let pictures = new Map<number, ImageBitmap>();
+  let painter: { duration: number; draw: (c: OffscreenCanvasRenderingContext2D, t: number) => void };
+  if (!motion) {
+    scenes = await allScenes(o.projectId, r, (d) => o.onProgress(0.3 + 0.35 * (d / Math.max(1, r.scenes.length)), "Drawing the pictures"), o.signal);
+    painter = explainerPainter(r, scenes, await explainerFonts(r.language));
+  } else {
+    if (!r.style || !r.lines) throw new AiVideoError("The AI video came back incomplete. Try again.");
+    pictures = await illustrations(o.projectId, r, (d) => o.onProgress(0.3 + 0.35 * (d / Math.max(1, r.illustrations?.length ?? 1)), "Drawing the pictures"), o.signal);
+    await motionFonts(r.style);
+    painter = motionPainter(r.lines, r.durationMs, r.style, pictures);
+  }
 
   o.onProgress(0.66, "Animating");
   const { Output, BufferTarget, Mp4OutputFormat, CanvasSource, AudioBufferSource, QUALITY_HIGH, canEncodeAudio } = await import("mediabunny");
-  const font = await explainerFonts(r.language);
-  const painter = explainerPainter(r, scenes, font);
   const ac = new AudioContext();
   const voice = await ac.decodeAudioData(b64ToBytes(r.audio).buffer as ArrayBuffer).finally(() => ac.close());
   const total = Math.max(voice.duration, r.durationMs / 1000);
@@ -142,6 +179,7 @@ export async function makeExplainer(o: { projectId: string; index: number; voice
     throw e;
   } finally {
     for (const s of scenes) s.image?.close();
+    for (const b of pictures.values()) b.close();
   }
   o.onProgress(1, "Done");
   return { blob: new Blob([target.buffer!], { type: "video/mp4" }), title: r.hook, durationMs: Math.round(total * 1000), note: r.voiceNote ?? "" };

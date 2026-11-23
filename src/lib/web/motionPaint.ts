@@ -1,0 +1,1192 @@
+"use client";
+
+import { drawIcon } from "@/lib/web/icons";
+import { fam, loadFont } from "@/lib/web/paint";
+import type { FontSpec } from "@/lib/styles";
+
+/*
+  Motion-graphics AI videos in the browser, in the spirit of the Android app's KeynoteRenderer: every spoken
+  line gets a scene from the layout library (statements, numbers, gauges, charts, lists, timelines, hubs,
+  word-led titles, the closing call to action), timed to the voice, in the video's palette and font pairing.
+  Scenes are laid out on a 720x1280 grid and drawn at 1080x1920.
+*/
+
+export const OUT_W = 1080;
+export const OUT_H = 1920;
+const W = 720, H = 1280, M = 60, SCALE = OUT_W / W;
+type C = OffscreenCanvasRenderingContext2D;
+
+type Item = { icon: string; label: string; number: string; sub: string };
+export type MotionLine = {
+  say: string;
+  startMs: number;
+  endMs: number;
+  scene: { template?: string; alt?: string; icon?: string; kicker?: string; main?: string; sub?: string; number?: string; label?: string; value?: number; good?: boolean; count?: number; notify?: string; items?: Partial<Item>[] };
+};
+type Line = { say: string; start: number; end: number; sceneEnd: number; template: string; icon: string; kicker: string; main: string; sub: string; number: string; label: string; value: number; good: boolean; count: number; items: Item[]; image: ImageBitmap | null };
+type FontSet = { display: FontSpec; bold: FontSpec; body: FontSpec; accent: FontSpec; spacing?: number; highlight?: boolean; accentScale?: number; indic?: { display?: FontSpec; body?: FontSpec; accent?: FontSpec } | null };
+export type MotionStyle = { palette: { name: string; bg: string; surface: string; ink: string; soft: string; a1: string; a2: string; a3: string; dark: boolean }; fonts: FontSet; variants?: Record<string, number> };
+
+/* ---------- colour ---------- */
+
+const hexN = (h: string) => parseInt(h.replace("#", "").slice(0, 6), 16);
+const rgba = (hex: string, a: number) => {
+  const n = hexN(hex);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a))})`;
+};
+function mix(a: string, b: string, k: number) {
+  const x = hexN(a), y = hexN(b);
+  const ch = (s: number) => Math.round(((x >> s) & 255) * (1 - k) + ((y >> s) & 255) * k);
+  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0")}`;
+}
+const lum = (h: string) => {
+  const n = hexN(h);
+  return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+};
+
+/* ---------- timing ---------- */
+
+const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+export async function motionFonts(style: MotionStyle) {
+  const f = style.fonts;
+  const files = [f.display, f.bold, f.body, f.accent, f.indic?.display, f.indic?.body, f.indic?.accent].filter((x): x is FontSpec => !!x?.file).map((x) => x.file);
+  await Promise.all([...new Set(files)].map((x) => loadFont(x).catch(() => undefined)));
+}
+
+export function motionPainter(input: MotionLine[], totalMs: number, style: MotionStyle, images: Map<number, ImageBitmap>) {
+  const pal = style.palette;
+  const v = style.variants ?? {};
+  const dark = pal.dark;
+  const bg = pal.bg, surface = pal.surface, ink = pal.ink, soft = pal.soft;
+  const GREEN = pal.a1, LIME = pal.a2, CORAL = pal.a3;
+  const GREEN_DEEP = mix(GREEN, "#000000", 0.35);
+  const mid = mix(GREEN, LIME, 0.5);
+  const tileTop = mix(GREEN, "#ffffff", 0.18), tileBottom = mix(GREEN, "#000000", 0.38);
+  const tileIcon = lum(GREEN) > 0.62 ? "#111111" : "#ffffff";
+  const accent = dark ? LIME : GREEN, accent2 = CORAL;
+  // Accent-coloured words on a light background: a deeper shade when the accent is too pale to read
+  const accentInk = !dark && lum(accent) > 0.55 ? mix(accent, "#000000", 0.45) : accent;
+  const faint = dark ? "rgba(255,255,255,.13)" : "rgba(12,19,16,.1)";
+  const cardEdge = dark ? "rgba(255,255,255,.2)" : "rgba(12,19,16,.12)";
+  const tempo = v.tempo === 1 ? 0.75 : v.tempo === 2 ? 1.25 : 1;
+  const ease = (x: number) => (v.ease === 1 ? 1 - (1 - x) ** 5 : v.ease === 2 ? (x >= 1 ? 1 : 1 - 2 ** (-10 * x)) : 1 - (1 - x) ** 3);
+  const easeBack = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.5 * (x - 1) ** 3 + 1.5 * (x - 1) ** 2);
+  const rise = (s: number, delay: number) => ease(clamp((s - delay * 0.7 * tempo) / (0.3 * tempo)));
+  const headSpacing = style.fonts.spacing ?? -0.045;
+  const highlightBox = !!style.fonts.highlight;
+  const accentScale = style.fonts.accentScale ?? 1.12;
+
+  const stack = (spec: FontSpec, ind?: FontSpec) => `"${fam(spec.file)}"${ind?.file ? `, "${fam(ind.file)}"` : ""}, sans-serif`;
+  const ind = style.fonts.indic ?? undefined;
+  const F = {
+    black: { fam: stack(style.fonts.display, ind?.display), w: style.fonts.display.wght ?? 800 },
+    bold: { fam: stack(style.fonts.bold, ind?.display), w: style.fonts.bold.wght ?? 700 },
+    medium: { fam: stack(style.fonts.body, ind?.body), w: style.fonts.body.wght ?? 500 },
+    serif: { fam: stack(style.fonts.accent, ind?.accent ?? ind?.display), w: style.fonts.accent.wght ?? 400 },
+  };
+  type Face = (typeof F)[keyof typeof F];
+  const font = (f: Face, size: number) => `${f.w} ${size}px ${f.fam}`;
+
+  const lines: Line[] = input.map((o) => {
+    const s = o.scene ?? {};
+    let template = s.template ?? "quote";
+    if (template === "illustration" && !images.has(input.indexOf(o))) template = s.alt && s.alt !== "illustration" ? s.alt : "statement";
+    return {
+      say: o.say ?? "",
+      start: o.startMs / 1000,
+      end: o.endMs / 1000,
+      sceneEnd: 0,
+      template,
+      icon: s.icon ?? "",
+      kicker: s.kicker ?? "",
+      main: s.main ?? "",
+      sub: s.sub ?? "",
+      number: s.number ?? "",
+      label: s.label ?? "",
+      value: Math.max(0, Math.min(1, s.value ?? 0.5)),
+      good: s.good ?? true,
+      count: s.count ?? 0,
+      items: (s.items ?? []).slice(0, 8).map((x) => ({ icon: x.icon || "sparkle", label: x.label ?? "", number: x.number ?? "", sub: x.sub ?? "" })).filter((x) => x.label || x.number),
+      image: images.get(input.indexOf(o)) ?? null,
+    };
+  });
+  const total = totalMs / 1000;
+  lines.forEach((l, i) => (l.sceneEnd = i + 1 < lines.length ? lines[i + 1].start : Infinity));
+
+  let c!: C;
+
+  /* ---------- text ---------- */
+
+  type Run = { text: string; acc: number }; // acc: -1 plain, else accent index
+  function runsOf(s: string): Run[] {
+    const out: Run[] = [];
+    let on = false, n = 0;
+    for (const part of s.split("*")) {
+      if (part) out.push({ text: part, acc: on ? n : -1 });
+      if (on) n++;
+      on = !on;
+    }
+    return out;
+  }
+  type Word = { text: string; acc: number; w: number };
+  type Laid = { rows: { words: Word[]; w: number }[]; size: number; lh: number; height: number; base: Face; align: "left" | "center" };
+  function measureWord(t: string, acc: number, size: number, base: Face) {
+    c.font = acc >= 0 ? font(F.serif, size * (highlightBox ? 1 : accentScale)) : font(base, size);
+    c.letterSpacing = acc >= 0 ? "0px" : `${(base === F.black ? headSpacing : -0.015) * size}px`;
+    // Italic accent words lean into their neighbours: a little room either side
+    return c.measureText(t).width + (acc >= 0 ? size * (highlightBox ? 0.3 : 0.14) : 0);
+  }
+  /** Wraps text into lines; *stars* mark accent words. Steps the size down until it fits in maxLines without breaking words. */
+  function lay(s: string, size: number, base: Face, width: number, maxLines: number, align: "left" | "center" = "left"): Laid {
+    const min = Math.max(14, size * 0.5);
+    for (let sz = size; ; sz = Math.max(min, sz * 0.9)) {
+      const words: Word[] = [];
+      for (const r of runsOf(s)) for (const t of r.text.split(/\s+/).filter(Boolean)) words.push({ text: t, acc: r.acc, w: measureWord(t, r.acc, sz, base) });
+      c.font = font(base, sz);
+      const space = c.measureText(" ").width;
+      const rows: { words: Word[]; w: number }[] = [];
+      let row: Word[] = [], rw = 0;
+      for (const w of words) {
+        if (row.length && rw + space + w.w > width) {
+          rows.push({ words: row, w: rw });
+          row = [];
+          rw = 0;
+        }
+        rw += (row.length ? space : 0) + w.w;
+        row.push(w);
+      }
+      if (row.length) rows.push({ words: row, w: rw });
+      const fits = rows.length <= maxLines && words.every((w) => w.w <= width);
+      if (fits || sz <= min) {
+        const kept = rows.slice(0, maxLines);
+        const lh = sz * 1.05;
+        return { rows: kept, size: sz, lh, height: kept.length * lh, base, align };
+      }
+    }
+  }
+  function drawLaid(L: Laid, x: number, y: number, width: number, color: string, a: number) {
+    if (a <= 0) return;
+    c.save();
+    c.globalAlpha = a;
+    c.textBaseline = "alphabetic";
+    c.font = font(L.base, L.size);
+    const space = c.measureText(" ").width;
+    L.rows.forEach((row, i) => {
+      let xx = L.align === "center" ? x + (width - row.w) / 2 : x;
+      const by = y + i * L.lh + L.size * 0.82;
+      for (const w of row.words) {
+        if (w.acc >= 0) {
+          if (highlightBox) {
+            c.fillStyle = GREEN;
+            c.beginPath();
+            c.roundRect(xx, by - L.size * 0.82, w.w, L.size * 1.0, L.size * 0.12);
+            c.fill();
+          }
+          c.font = font(F.serif, L.size * (highlightBox ? 1 : accentScale));
+          c.letterSpacing = "0px";
+          c.fillStyle = highlightBox ? tileIcon : w.acc % 2 === 0 ? accentInk : accent2;
+          c.fillText(w.text, xx + L.size * (highlightBox ? 0.15 : 0.07), by);
+        } else {
+          c.font = font(L.base, L.size);
+          c.letterSpacing = `${(L.base === F.black ? headSpacing : -0.015) * L.size}px`;
+          c.fillStyle = color;
+          c.fillText(w.text, xx, by);
+        }
+        xx += w.w + space;
+      }
+    });
+    c.restore();
+  }
+  /** Largest size (up to max) at which the text fits in maxLines without splitting a word */
+  const fitBlock = (s: string, base: Face, max: number, maxLines: number) => lay(s, max, base, W - 2 * M, maxLines).size;
+  function fit(s: string, f: Face, size: number, maxW: number) {
+    c.font = font(f, size);
+    const w = c.measureText(s.replace(/\*/g, "")).width;
+    return w > maxW ? Math.max(40, (size * maxW) / w) : size;
+  }
+  function text(s: string, x: number, y: number, size: number, f: Face, color: string, a: number, align: CanvasTextAlign, maxW: number) {
+    if (!s || a <= 0) return;
+    c.save();
+    c.font = font(f, size);
+    c.letterSpacing = `${(size > 70 ? -0.045 : -0.02) * size}px`;
+    let shown = s;
+    while (shown.length > 1 && c.measureText(shown).width > maxW) shown = shown.slice(0, -2) + "…";
+    c.globalAlpha = a;
+    c.fillStyle = color;
+    c.textAlign = align;
+    c.fillText(shown, x, y + (1 - a) * 24);
+    c.restore();
+  }
+
+  /* ---------- stacks of pieces, centred vertically ---------- */
+
+  type Piece = { h: number; gap: number; draw: (y: number) => void };
+  class Stack {
+    p: Piece[] = [];
+    add(h: number, gap: number, draw: (y: number) => void) {
+      this.p.push({ h, gap: this.p.length ? gap : 0, draw });
+      return this;
+    }
+    text(s: string, size: number, f: Face, color: string, align: "left" | "center", maxLines: number, a: number, gap: number) {
+      if (!s?.trim()) return this;
+      const L = lay(s, size > 60 ? fitBlock(s, f, size, maxLines) : size, f, W - 2 * M, maxLines, align);
+      return this.add(L.height, gap, (y) => drawLaid(L, M, y + (1 - a) * 28, W - 2 * M, color, a));
+    }
+    tag(s: string, a: number, align: "left" | "center") {
+      if (!s?.trim()) return this;
+      const plain = s.replace(/\*/g, "");
+      return this.add(56, 0, (y) => {
+        if (a <= 0) return;
+        c.save();
+        c.font = font(F.medium, 28);
+        const w = Math.min(W - 2 * M, c.measureText(plain).width + 70);
+        const x = align === "center" ? (W - w) / 2 : M;
+        const yy = y + (1 - a) * 20;
+        c.globalAlpha = a;
+        c.fillStyle = dark ? "rgba(255,255,255,.1)" : "rgba(12,19,16,.08)";
+        c.beginPath();
+        c.roundRect(x, yy, w, 52, 26);
+        c.fill();
+        c.strokeStyle = dark ? "rgba(255,255,255,.2)" : "rgba(12,19,16,.13)";
+        c.lineWidth = 1.5;
+        c.stroke();
+        c.fillStyle = accent;
+        c.beginPath();
+        c.arc(x + 28, yy + 26, 6, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = ink;
+        c.fillText(plain, x + 46, yy + 36, w - 60);
+        c.restore();
+      });
+    }
+    draw() {
+      const total = this.p.reduce((n, x) => n + x.h + x.gap, 0);
+      let y = Math.max(110, H * 0.47 - total / 2);
+      for (const x of this.p) {
+        y += x.gap;
+        x.draw(y);
+        y += x.h;
+      }
+    }
+  }
+
+  /* ---------- drawing helpers ---------- */
+
+  function glow(x: number, y: number, rad: number, color: string, a: number) {
+    const g = c.createRadialGradient(x, y, 0, x, y, rad);
+    g.addColorStop(0, rgba(color, a));
+    g.addColorStop(1, rgba(color, 0));
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x, y, rad, 0, Math.PI * 2);
+    c.fill();
+  }
+  function tile(x: number, y: number, size: number, icon: string, a: number, top = tileTop, bottom = tileBottom) {
+    if (a <= 0) return;
+    c.save();
+    c.globalAlpha = a;
+    c.shadowColor = "rgba(0,0,0,.4)";
+    c.shadowBlur = 18;
+    c.shadowOffsetY = 10;
+    const g = c.createLinearGradient(x, y, x + size * 0.4, y + size);
+    g.addColorStop(0, top);
+    g.addColorStop(1, bottom);
+    c.fillStyle = g;
+    c.beginPath();
+    c.roundRect(x, y, size, size, size * 0.26);
+    c.fill();
+    c.restore();
+    drawIcon(c, icon || "sparkle", x + size * 0.25, y + size * 0.25, size * 0.5, rgba(tileIcon, a));
+  }
+  function card(x: number, y: number, w: number, h: number, rad: number, a: number) {
+    c.save();
+    c.globalAlpha = a;
+    c.fillStyle = dark ? "rgba(255,255,255,.07)" : "rgba(255,255,255,.7)";
+    c.beginPath();
+    c.roundRect(x, y, w, h, rad);
+    c.fill();
+    c.lineWidth = 1.5;
+    c.strokeStyle = cardEdge;
+    c.stroke();
+    c.restore();
+  }
+  const icon = (name: string, x: number, y: number, s: number, color: string) => drawIcon(c, name || "sparkle", x, y, s, color);
+  const numberOf = (s: string) => parseFloat((/\d[\d,]*(?:\.\d+)?/.exec(s ?? "")?.[0] ?? "0").replace(/,/g, "")) || 0;
+  function countUp(s: string, k: number) {
+    const m = /^([^\d]*)(\d[\d,]*(?:\.\d+)?)(.*)$/.exec(s ?? "");
+    if (!m || k >= 1) return s ?? "";
+    const d = m[2];
+    const dec = d.includes(".") ? d.length - d.indexOf(".") - 1 : 0;
+    const val = parseFloat(d.replace(/,/g, "")) * k;
+    const shown = d.includes(",") ? val.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }) : val.toFixed(dec);
+    return m[1] + shown + m[3];
+  }
+  const SAT = ["sparkle", "chart", "bulb", "target", "rocket", "users", "star", "heart"];
+  const hash = (s: string) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7);
+
+  /* ---------- word-led art: a glowing icon tile with rings and orbiting icons ---------- */
+
+  function orbit(l: Line, s: number, top: number, h: number) {
+    const cx = W / 2, cy = top + h / 2;
+    const a = rise(s, 0);
+    glow(cx, cy, 260, GREEN, dark ? 0.3 : 0.2);
+    const outer = Math.min(215, h / 2 - 44), inner = outer * 0.7;
+    c.save();
+    c.lineWidth = 2;
+    c.setLineDash([6, 10]);
+    c.lineDashOffset = -s * 20;
+    c.strokeStyle = dark ? `rgba(255,255,255,${0.33 * a})` : `rgba(12,19,16,${0.27 * a})`;
+    c.beginPath();
+    c.arc(cx, cy, inner * (0.8 + 0.2 * a), 0, Math.PI * 2);
+    c.stroke();
+    c.setLineDash([]);
+    c.strokeStyle = dark ? `rgba(255,255,255,${0.15 * a})` : `rgba(12,19,16,${0.12 * a})`;
+    c.beginPath();
+    c.arc(cx, cy, outer * (0.8 + 0.2 * a), 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+    for (let i = 0; i < 3; i++) {
+      const k = rise(s, 0.25 + i * 0.12);
+      const sat = i < l.items.length ? l.items[i].icon : SAT[(Math.abs(hash(l.icon + l.main)) + i) % SAT.length];
+      const ang = s * (i % 2 === 0 ? 0.45 : -0.35) + i * 2.1;
+      const rad = i === 1 ? outer : inner;
+      const x = cx + Math.cos(ang) * rad, y = cy + Math.sin(ang) * rad * 0.92;
+      c.save();
+      c.globalAlpha = k;
+      c.shadowColor = "rgba(0,0,0,.33)";
+      c.shadowBlur = 12;
+      c.shadowOffsetY = 6;
+      c.fillStyle = surface;
+      c.beginPath();
+      c.arc(x, y, 38, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+      icon(sat, x - 20, y - 20, 40, rgba(i === 1 ? accent2 : accent, k));
+    }
+    c.fillStyle = rgba(LIME, 0.6 * a);
+    for (let i = 0; i < 8; i++) {
+      const ph = (s * 0.25 + i * 0.13) % 1;
+      c.beginPath();
+      c.arc(cx - 200 + i * 57, cy + 150 - ph * 300, 3 * (1 - ph) + 1, 0, Math.PI * 2);
+      c.fill();
+    }
+    const k = easeBack(clamp((s - 0.05) / 0.4));
+    const size = Math.min(150, inner * 1.05) * k;
+    if (size > 1) tile(cx - size / 2, cy - size / 2 + 6 * Math.sin(s * 2), size, l.icon || "sparkle", clamp(k));
+  }
+
+  /* ---------- scenes ---------- */
+
+  const mainOf = (l: Line) => l.main || l.say;
+
+  function statement(l: Line, s: number) {
+    const st = new Stack().add(500, 0, (y) => orbit(l, s, y, 500)).tag(l.kicker, rise(s, 0.1), "left");
+    const L = lay(mainOf(l), 112, F.black, W - 2 * M, 2);
+    const a = rise(s, 0.2);
+    st.add(L.height, 30, (y) => {
+      drawLaid(L, M, y + (1 - a) * 36, W - 2 * M, ink, a);
+      const w = Math.min(W - 2 * M, L.rows[L.rows.length - 1]?.w ?? 0);
+      c.fillStyle = accent;
+      c.beginPath();
+      c.roundRect(M, y + L.height + 10, Math.max(1, w * ease(clamp((s - 0.4) / 0.45))), 8, 4);
+      c.fill();
+    });
+    st.text(l.sub, 44, F.bold, soft, "left", 3, rise(s, 0.45), 46).draw();
+  }
+
+  function quote(l: Line, s: number) {
+    const words = mainOf(l).split(/\s+/);
+    const shown = Math.min(words.length, 1 + Math.floor(s / 0.12));
+    const L = lay(mainOf(l), mainOf(l).length > 42 ? 64 : 80, F.black, W - 2 * M, 4, "center");
+    new Stack()
+      .add(440, 0, (y) => orbit(l, s, y, 440))
+      .tag(l.kicker, rise(s, 0.1), "center")
+      .add(L.height, 30, (y) => {
+        // words arrive one after another: the rest wait faintly
+        let n = 0;
+        const dim: Laid = { ...L, rows: L.rows.map((r) => ({ ...r, words: r.words.map((w) => ({ ...w })) })) };
+        drawLaid(dim, M, y, W - 2 * M, rgba(ink, 0.12), 1);
+        const lit: Laid = { ...L, rows: L.rows.map((r) => ({ ...r, words: r.words.map((w) => (n++ < shown ? w : { ...w, text: "" })) })) };
+        drawLaid(lit, M, y, W - 2 * M, ink, 1);
+      })
+      .text(l.sub, 40, F.medium, soft, "center", 2, rise(s, 0.5), 36)
+      .draw();
+  }
+
+  function growth(l: Line, s: number, top: number, h: number) {
+    const a = rise(s, 0.15);
+    const x0 = M, x1 = W - M, y0 = top, y1 = top + h;
+    card(x0, y0, x1 - x0, h, 36, a);
+    c.strokeStyle = faint;
+    c.lineWidth = 1.5;
+    for (let i = 1; i <= 3; i++) {
+      c.beginPath();
+      c.moveTo(x0 + 30, y0 + (h * i) / 4);
+      c.lineTo(x1 - 30, y0 + (h * i) / 4);
+      c.stroke();
+    }
+    const n = 6, bw = (x1 - x0 - 60 - (n - 1) * 18) / n, base = y1 - 40;
+    const hs = [0.22, 0.3, 0.38, 0.52, 0.68, 0.9];
+    const pts: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      const bh = (h - 90) * hs[i] * ease(clamp((s - 0.25 - i * 0.08) / 0.5));
+      const bx = x0 + 30 + i * (bw + 18);
+      const g = c.createLinearGradient(0, base - bh, 0, base);
+      g.addColorStop(0, rgba(i === n - 1 ? LIME : mid, a));
+      g.addColorStop(1, rgba(GREEN_DEEP, a * 0.6));
+      c.fillStyle = g;
+      c.beginPath();
+      c.roundRect(bx, base - bh, bw, Math.max(1, bh), 14);
+      c.fill();
+      pts.push([bx + bw / 2, base - (h - 90) * hs[i] - 26]);
+    }
+    polyline(pts, ease(clamp((s - 0.3) / 0.9)), ink, 5, a);
+    if (s > 1.2) {
+      const [px, py] = pts[n - 1];
+      glow(px, py, 40 * (1 + 0.25 * Math.abs(Math.sin(s * 4))), LIME, 0.55);
+      c.fillStyle = LIME;
+      c.beginPath();
+      c.arc(px, py, 10, 0, Math.PI * 2);
+      c.fill();
+    }
+    icon(l.icon || "chart", x0 + 34, y0 + 30, 40, rgba(accent, a));
+  }
+
+  /** draws the first k (0..1) of a polyline */
+  function polyline(pts: [number, number][], k: number, color: string, width: number, a: number) {
+    if (pts.length < 2 || k <= 0) return;
+    const segs = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+    let left = segs.reduce((x, y) => x + y, 0) * k;
+    c.save();
+    c.strokeStyle = color.startsWith("#") ? rgba(color, a) : color;
+    c.lineWidth = width;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.beginPath();
+    c.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 0; i < segs.length && left > 0; i++) {
+      const f = Math.min(1, left / segs[i]);
+      c.lineTo(pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f);
+      left -= segs[i];
+    }
+    c.stroke();
+    c.restore();
+  }
+
+  function bigNumber(l: Line, s: number) {
+    const num = l.number || mainOf(l).replace(/\*/g, "");
+    const size = fit(num, F.black, 210, W - 2 * M);
+    const k = ease(clamp((s - 0.05) / 0.7));
+    new Stack()
+      .tag(l.kicker, rise(s, 0), "left")
+      .add(size * 0.95, 24, (y) => {
+        glow(M + 220, y + size * 0.45, 300, GREEN, dark ? 0.3 : 0.2);
+        c.save();
+        c.font = font(F.black, size);
+        c.letterSpacing = `${-0.05 * size}px`;
+        const g = c.createLinearGradient(0, y, 0, y + size);
+        g.addColorStop(0, ink);
+        g.addColorStop(1, mix(ink, LIME, 0.55));
+        c.fillStyle = g;
+        c.globalAlpha = rise(s, 0);
+        c.fillText(countUp(num, k), M, y + size * 0.78);
+        c.restore();
+      })
+      .text(l.label ? `*${l.label.replace(/\*/g, "")}*` : "", 54, F.medium, ink, "left", 2, rise(s, 0.3), 6)
+      .add(420, 60, (y) => growth(l, s, y, 420))
+      .draw();
+  }
+
+  function gauge(l: Line, s: number) {
+    const num = l.number || mainOf(l).replace(/\*/g, "");
+    const size = fit(num, F.black, 180, W - 2 * M);
+    const st = new Stack().tag(l.kicker, rise(s, 0), "left");
+    if (num) st.add(size * 0.9, 20, (y) => text(countUp(num, ease(clamp(s / 0.7))), M, y + size * 0.76, size, F.black, ink, rise(s, 0), "left", W));
+    st.text(l.label, 52, F.bold, ink, "left", 2, rise(s, 0.15), 8).add(330, 60, (y) => {
+      const cx = W / 2, cy = y + 300, rad = 250;
+      c.save();
+      c.lineWidth = 38;
+      c.lineCap = "round";
+      c.strokeStyle = faint;
+      c.beginPath();
+      c.arc(cx, cy, rad, Math.PI, Math.PI * 2);
+      c.stroke();
+      const val = l.value * ease(clamp((s - 0.25) / 0.8));
+      const g = c.createLinearGradient(cx - rad, cy, cx + rad, cy);
+      g.addColorStop(0, GREEN_DEEP);
+      g.addColorStop(1, LIME);
+      c.strokeStyle = g;
+      c.beginPath();
+      c.arc(cx, cy, rad, Math.PI, Math.PI + Math.PI * Math.max(0.01, val));
+      c.stroke();
+      c.fillStyle = soft;
+      for (let i = 0; i <= 12; i++) {
+        const a = Math.PI + (Math.PI * i) / 12;
+        c.beginPath();
+        c.arc(cx + Math.cos(a) * (rad - 58), cy + Math.sin(a) * (rad - 58), 3.5, 0, Math.PI * 2);
+        c.fill();
+      }
+      const a = Math.PI + Math.PI * val;
+      c.lineWidth = 9;
+      c.strokeStyle = ink;
+      c.beginPath();
+      c.moveTo(cx, cy);
+      c.lineTo(cx + Math.cos(a) * (rad - 78), cy + Math.sin(a) * (rad - 78));
+      c.stroke();
+      c.fillStyle = ink;
+      c.beginPath();
+      c.arc(cx, cy, 22, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = LIME;
+      c.beginPath();
+      c.arc(cx, cy, 10, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    });
+    st.draw();
+  }
+
+  /** Rows of icon tiles and labels in a glass card: steps (with a progress line), checklists, numbered lists, rules */
+  function rows(l: Line, s: number, kind: "steps" | "checklist" | "numbered" | "rules") {
+    const items = l.items.length ? l.items : [{ icon: l.icon || "sparkle", label: mainOf(l), number: "", sub: "" }];
+    const n = Math.min(5, items.length), rowH = 116, h = n * rowH + 40;
+    const start = 0.3, step = 0.35;
+    new Stack()
+      .tag(l.kicker, rise(s, 0), "left")
+      .text(l.main && l.items.length ? l.main : "", 64, F.black, ink, "left", 2, rise(s, 0.1), 20)
+      .add(h, 36, (y) => {
+        const a = rise(s, start - 0.1);
+        card(M - 10, y, W - 2 * M + 20, h, 40, a);
+        const filled = clamp((s - start) / Math.max(0.9, n * step)) * n;
+        if (kind === "steps" && n > 1) {
+          c.fillStyle = faint;
+          c.beginPath();
+          c.roundRect(M + 54, y + 20 + rowH / 2, 8, rowH * (n - 1), 4);
+          c.fill();
+          c.fillStyle = LIME;
+          c.beginPath();
+          c.roundRect(M + 54, y + 20 + rowH / 2, 8, Math.max(1, rowH * Math.max(0, Math.min(n - 1, filled - 0.6))), 4);
+          c.fill();
+        }
+        for (let i = 0; i < n; i++) {
+          const it = items[i];
+          const k = kind === "steps" ? 0.3 + 0.7 * clamp(filled - i) : rise(s, start + i * step);
+          const ry = y + 20 + i * rowH;
+          const slide = kind === "steps" ? 0 : (1 - k) * 50;
+          if (kind === "numbered") {
+            c.save();
+            c.globalAlpha = k;
+            c.fillStyle = GREEN;
+            c.beginPath();
+            c.arc(M + 58 - slide, ry + 58, 44, 0, Math.PI * 2);
+            c.fill();
+            c.restore();
+            text(String(i + 1), M + 58 - slide, ry + 76, 50, F.black, tileIcon, k, "center", 90);
+          } else if (kind === "rules") {
+            const good = !/^(no|don'?t|never|avoid|stop)\b|❌|✗/i.test(it.label) && (i < n - 1 || l.good);
+            tile(M + 12 - slide, ry + 12, 92, good ? "check" : "cross", k, good ? tileTop : mix(CORAL, "#ffffff", 0.15), good ? tileBottom : mix(CORAL, "#000000", 0.35));
+          } else tile(M + 12 - slide, ry + 12, 92, it.icon, k);
+          const L = lay(it.label || it.number, 44, F.bold, W - 2 * M - 200, 2);
+          drawLaid(L, M + 132 - slide, ry + 58 - L.height / 2, W - 2 * M - 200, ink, k);
+          if (it.number && it.label) text(countUp(it.number, clamp((s - start - i * step) / 0.6)), W - M - 20, ry + 72, 40, F.black, accentInk, k, "right", 160);
+          else if (kind === "checklist" && k >= 1) icon("check", W - M - 52, ry + 40, 32, accent);
+        }
+      })
+      .draw();
+  }
+
+  /** A vertical line of milestones; journey winds, timeline runs straight */
+  function timeline(l: Line, s: number, winding: boolean) {
+    const items = l.items.length ? l.items.slice(0, 5) : [{ icon: l.icon, label: mainOf(l), number: "", sub: "" }];
+    const n = items.length, gap = 150;
+    new Stack()
+      .tag(l.kicker, rise(s, 0), "left")
+      .text(l.main && l.items.length ? l.main : "", 64, F.black, ink, "left", 2, rise(s, 0.1), 16)
+      .add(n * gap, 40, (y) => {
+        const x = M + 50;
+        const k = ease(clamp((s - 0.2) / (0.4 * n)));
+        const pts: [number, number][] = items.map((_, i) => [x + (winding ? (i % 2 ? 60 : 0) : 0), y + 40 + i * gap]);
+        c.save();
+        c.setLineDash(winding ? [4, 14] : []);
+        polyline(pts, 1, faint, 6, 1);
+        c.setLineDash([]);
+        polyline(pts, k, GREEN, 6, 1);
+        c.restore();
+        items.forEach((it, i) => {
+          const a = rise(s, 0.25 + i * 0.3);
+          const [px, py] = pts[i];
+          glow(px, py, 60, GREEN, 0.3 * a);
+          c.fillStyle = rgba(i <= k * (n - 1) + 0.01 ? LIME : soft, a);
+          c.beginPath();
+          c.arc(px, py, 16, 0, Math.PI * 2);
+          c.fill();
+          const tx = px + 50 + (1 - a) * 30;
+          if (it.number) text(it.number, tx, py - 8, 30, F.medium, accentInk, a, "left", 400);
+          const L = lay(it.label || it.number, 42, F.bold, W - tx - M, 2);
+          drawLaid(L, tx, py - (it.number ? 2 : L.height / 2 + 4), W - tx - M, ink, a);
+        });
+      })
+      .draw();
+  }
+
+  /** Days filling a month, or a count of dots/tiles filling up */
+  function grid(l: Line, s: number, kind: "calendar" | "dots" | "tiles" | "bucket") {
+    const num = l.number || "";
+    const total = kind === "calendar" ? 30 : kind === "tiles" ? Math.max(3, Math.min(12, l.count || numberOf(num) || 7)) : 100;
+    const lit = kind === "calendar" ? Math.max(1, Math.min(30, l.count || Math.round(numberOf(num)) || 7)) : kind === "tiles" ? total : Math.round(100 * (l.value || numberOf(num) / 100 || 0.5));
+    const cols = kind === "calendar" ? 7 : kind === "tiles" ? Math.min(4, total) : 10;
+    const rowsN = Math.ceil(total / cols);
+    const cell = Math.min(90, (W - 2 * M) / cols - 10);
+    const st = new Stack().tag(l.kicker, rise(s, 0), "left");
+    if (num) st.add(150, 10, (y) => text(countUp(num, ease(clamp(s / 0.7))), M, y + 130, 150, F.black, ink, rise(s, 0), "left", W - 2 * M));
+    st.text(l.label || (num ? "" : mainOf(l)), 52, F.bold, ink, "left", 2, rise(s, 0.1), 8);
+    st.add(rowsN * (cell + 10) + 40, 40, (y) => {
+      const k = ease(clamp((s - 0.3) / 1.2));
+      const gx = (W - cols * (cell + 10) + 10) / 2;
+      for (let i = 0; i < total; i++) {
+        const r = Math.floor(i / cols), col = i % cols;
+        const x = gx + col * (cell + 10), yy = y + 20 + r * (cell + 10);
+        const on = i < lit * k;
+        if (kind === "tiles") tile(x, yy, cell, l.items[i % Math.max(1, l.items.length)]?.icon || l.icon, rise(s, 0.3 + i * 0.08));
+        else if (kind === "calendar") {
+          c.fillStyle = on ? GREEN : faint;
+          c.beginPath();
+          c.roundRect(x, yy, cell, cell, 14);
+          c.fill();
+          text(String(i + 1), x + cell / 2, yy + cell * 0.62, cell * 0.38, F.medium, on ? tileIcon : soft, 1, "center", cell);
+        } else {
+          c.fillStyle = on ? (i % 9 === 0 ? LIME : GREEN) : faint;
+          c.beginPath();
+          if (kind === "bucket") c.roundRect(x, yy, cell, cell, 8);
+          else c.arc(x + cell / 2, yy + cell / 2, cell * 0.42, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+    });
+    st.draw();
+  }
+
+  function values(l: Line) {
+    const xs = l.items.map((it) => numberOf(it.number || it.label));
+    return xs.length >= 2 ? xs : [3, 5, 4, 7, 9];
+  }
+
+  function bars(l: Line, s: number) {
+    const vals = values(l), max = Math.max(...vals, 1);
+    const labels = l.items.length >= 2 ? l.items : vals.map(() => ({ label: "", number: "", icon: "", sub: "" }));
+    const h = 520;
+    new Stack()
+      .tag(l.kicker, rise(s, 0), "left")
+      .text(l.main || l.label || "", 64, F.black, ink, "left", 2, rise(s, 0.05), 16)
+      .add(h, 40, (y) => {
+        const n = vals.length, gap = 26, bw = (W - 2 * M - (n - 1) * gap) / n, base = y + h - 70;
+        vals.forEach((val, i) => {
+          const k = ease(clamp((s - 0.2 - i * 0.12) / 0.6));
+          const bh = (h - 150) * (val / max) * k;
+          const x = M + i * (bw + gap);
+          const best = val === max;
+          const g = c.createLinearGradient(0, base - bh, 0, base);
+          g.addColorStop(0, best ? LIME : mid);
+          g.addColorStop(1, GREEN_DEEP);
+          c.fillStyle = g;
+          c.beginPath();
+          c.roundRect(x, base - bh, bw, Math.max(1, bh), 16);
+          c.fill();
+          text(countUp(labels[i].number || String(val), k), x + bw / 2, base - bh - 16, 34, F.black, best ? accentInk : ink, k, "center", bw + gap);
+          text(labels[i].label, x + bw / 2, base + 44, 26, F.medium, soft, rise(s, 0.3 + i * 0.1), "center", bw + gap - 4);
+        });
+      })
+      .draw();
+  }
+
+  function lineChart(l: Line, s: number, area: boolean) {
+    const vals = values(l), max = Math.max(...vals, 1), min = Math.min(...vals, 0);
+    const h = 480;
+    new Stack()
+      .tag(l.kicker, rise(s, 0), "left")
+      .text(l.main || l.label || "", 64, F.black, ink, "left", 2, rise(s, 0.05), 16)
+      .add(h, 40, (y) => {
+        card(M - 10, y, W - 2 * M + 20, h, 36, rise(s, 0.1));
+        const x0 = M + 30, x1 = W - M - 30, y0 = y + 50, y1 = y + h - 70;
+        const pts: [number, number][] = vals.map((val, i) => [x0 + ((x1 - x0) * i) / (vals.length - 1), y1 - ((y1 - y0) * (val - min)) / Math.max(1e-6, max - min)]);
+        const k = ease(clamp((s - 0.2) / 1));
+        if (area) {
+          c.save();
+          c.beginPath();
+          c.rect(x0 - 10, y0 - 40, (x1 - x0 + 20) * k, y1 - y0 + 60);
+          c.clip();
+          const g = c.createLinearGradient(0, y0, 0, y1);
+          g.addColorStop(0, rgba(GREEN, 0.55));
+          g.addColorStop(1, rgba(GREEN, 0));
+          c.fillStyle = g;
+          c.beginPath();
+          c.moveTo(pts[0][0], y1);
+          pts.forEach((p) => c.lineTo(p[0], p[1]));
+          c.lineTo(pts[pts.length - 1][0], y1);
+          c.fill();
+          c.restore();
+        }
+        polyline(pts, k, LIME, 6, 1);
+        pts.forEach((p, i) => {
+          if (i / (pts.length - 1) > k) return;
+          c.fillStyle = i === pts.length - 1 ? LIME : ink;
+          c.beginPath();
+          c.arc(p[0], p[1], 9, 0, Math.PI * 2);
+          c.fill();
+          text(l.items[i]?.label ?? "", p[0], y1 + 46, 24, F.medium, soft, 1, "center", 140);
+        });
+        const last = pts[pts.length - 1];
+        if (k >= 1) glow(last[0], last[1], 50 * (1 + 0.2 * Math.sin(s * 4)), LIME, 0.5);
+      })
+      .draw();
+  }
+
+  function donut(l: Line, s: number) {
+    const num = l.number || `${Math.round(l.value * 100)}%`;
+    const val = l.value * ease(clamp((s - 0.2) / 0.9));
+    new Stack()
+      .tag(l.kicker, rise(s, 0), "left")
+      .text(l.main && !/^\d/.test(l.main) ? l.main : "", 64, F.black, ink, "left", 2, rise(s, 0.05), 16)
+      .add(460, 40, (y) => {
+        const cx = W / 2, cy = y + 230, rad = 190;
+        glow(cx, cy, 300, GREEN, 0.25);
+        c.save();
+        c.lineWidth = 56;
+        c.strokeStyle = faint;
+        c.beginPath();
+        c.arc(cx, cy, rad, 0, Math.PI * 2);
+        c.stroke();
+        const g = c.createLinearGradient(cx - rad, cy - rad, cx + rad, cy + rad);
+        g.addColorStop(0, LIME);
+        g.addColorStop(1, GREEN);
+        c.strokeStyle = g;
+        c.lineCap = "round";
+        c.beginPath();
+        c.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.005, val));
+        c.stroke();
+        c.restore();
+        const ns = fit(num, F.black, 110, rad * 1.45);
+        text(countUp(num, ease(clamp((s - 0.2) / 0.9))), cx, cy + ns * 0.32, ns, F.black, ink, rise(s, 0.1), "center", rad * 1.6);
+      })
+      .text(l.label ? `*${l.label.replace(/\*/g, "")}*` : l.sub, 48, F.bold, ink, "center", 2, rise(s, 0.4), 30)
+      .draw();
+  }
+
+  function bento(l: Line, s: number) {
+    const items = l.items.slice(0, 4);
+    const n = Math.max(1, items.length);
+    const cols = 2, rowsN = Math.ceil(n / cols), gap = 22, cw = (W - 2 * M - gap) / cols, ch = 240;
+    new Stack()
+      .tag(l.kicker, rise(s, 0), "left")
+      .text(l.main || "", 64, F.black, ink, "left", 2, rise(s, 0.05), 16)
+      .add(rowsN * (ch + gap), 36, (y) => {
+        items.forEach((it, i) => {
+          const a = rise(s, 0.2 + i * 0.15);
+          const x = M + (i % cols) * (cw + gap) + (1 - a) * 0, yy = y + Math.floor(i / cols) * (ch + gap) + (1 - a) * 40;
+          const wide = n === 3 && i === 2;
+          card(x, yy, wide ? W - 2 * M : cw, ch, 32, a);
+          tile(x + 26, yy + 26, 70, it.icon, a);
+          if (it.number) text(countUp(it.number, clamp((s - 0.3 - i * 0.15) / 0.6)), x + 26, yy + 160, 64, F.black, i === 0 ? accentInk : ink, a, "left", (wide ? W - 2 * M : cw) - 52);
+          text(it.label, x + 26, yy + (it.number ? 210 : 175), 32, F.bold, it.number ? soft : ink, a, "left", (wide ? W - 2 * M : cw) - 52);
+        });
+      })
+      .draw();
+  }
+
+  /** A centre tile with the items around it on spokes; org is a tree, hub/radial a wheel */
+  function hub(l: Line, s: number, kind: "hub" | "radial" | "org") {
+    const items = l.items.slice(0, kind === "org" ? 4 : 6);
+    const n = Math.max(1, items.length);
+    new Stack()
+      .tag(l.kicker, rise(s, 0), "center")
+      .text(l.main || "", 60, F.black, ink, "center", 2, rise(s, 0.05), 16)
+      .add(560, 30, (y) => {
+        const cx = W / 2, cy = kind === "org" ? y + 90 : y + 280;
+        const k0 = easeBack(clamp(s / 0.4));
+        const pos = items.map((_, i) => {
+          if (kind === "org") return [M + 70 + ((W - 2 * M - 140) * i) / Math.max(1, n - 1) + (n === 1 ? (W - 2 * M - 140) / 2 : 0), y + 400] as [number, number];
+          const ang = -Math.PI / 2 + (Math.PI * 2 * i) / n + (kind === "radial" ? s * 0.08 : 0);
+          return [cx + Math.cos(ang) * 225, cy + Math.sin(ang) * 225] as [number, number];
+        });
+        pos.forEach(([x, yy], i) => {
+          const a = rise(s, 0.25 + i * 0.15);
+          c.save();
+          c.strokeStyle = rgba(GREEN, 0.7 * a);
+          c.lineWidth = 3;
+          c.setLineDash(kind === "radial" ? [6, 10] : []);
+          c.beginPath();
+          if (kind === "org") {
+            c.moveTo(cx, cy + 60);
+            c.lineTo(cx, cy + 150);
+            c.lineTo(x, cy + 150);
+            c.lineTo(x, yy - 50);
+          } else {
+            c.moveTo(cx, cy);
+            c.lineTo(cx + (x - cx) * a, cy + (yy - cy) * a);
+          }
+          c.stroke();
+          c.restore();
+          c.save();
+          c.globalAlpha = a;
+          c.fillStyle = surface;
+          c.beginPath();
+          c.arc(x, yy, 50, 0, Math.PI * 2);
+          c.fill();
+          c.strokeStyle = cardEdge;
+          c.lineWidth = 2;
+          c.stroke();
+          c.restore();
+          icon(items[i].icon, x - 22, yy - 22, 44, rgba(i % 2 ? accent2 : accent, a));
+          text(items[i].label, x, yy + 90, 28, F.bold, ink, a, "center", kind === "org" ? (W - 2 * M) / n : 200);
+        });
+        tile(cx - 60 * k0, cy - 60 * k0, 120 * Math.max(0.01, k0), l.icon || "sparkle", clamp(k0));
+      })
+      .draw();
+  }
+
+  /* word-led titles */
+
+  function kinetic(l: Line, s: number) {
+    const words = mainOf(l).replace(/\*/g, "").split(/\s+/).filter(Boolean).slice(0, 8);
+    const per = 0.22;
+    const size = Math.min(150, fit(words.reduce((a, b) => (a.length > b.length ? a : b), ""), F.black, 150, W - 2 * M));
+    const top = H * 0.5 - (words.length * size * 0.95) / 2;
+    words.forEach((w, i) => {
+      const k = clamp((s - i * per) / 0.18);
+      if (k <= 0) return;
+      const sc = 1.6 - 0.6 * easeBack(k);
+      const y = top + i * size * 0.95 + size * 0.8;
+      c.save();
+      c.translate(W / 2, y - size * 0.3);
+      c.scale(sc, sc);
+      c.translate(-W / 2, -(y - size * 0.3));
+      text(w, W / 2, y, size, F.black, i % 3 === 1 ? accent : ink, k, "center", W - 2 * M);
+      c.restore();
+    });
+    if (l.sub) text(l.sub, W / 2, H * 0.86, 40, F.medium, soft, rise(s, words.length * per), "center", W - 2 * M);
+  }
+
+  function glowWord(l: Line, s: number) {
+    const main = mainOf(l);
+    const acc = /\*([^*]+)\*/.exec(main)?.[1] ?? main.split(/\s+/).slice(-1)[0];
+    const rest = main.replace(/\*[^*]+\*/, "").replace(/\*/g, "").trim();
+    const size = fit(acc, F.serif, 190, W - 2 * M);
+    const a = rise(s, 0.1);
+    glow(W / 2, H * 0.47, 420 * (0.9 + 0.1 * Math.sin(s * 2)), LIME, 0.35 * a);
+    c.save();
+    c.shadowColor = rgba(LIME, 0.9);
+    c.shadowBlur = 40 * a;
+    text(acc, W / 2, H * 0.5, size, F.serif, accentInk, a, "center", W - 2 * M);
+    c.restore();
+    if (rest) {
+      const L = lay(rest, 56, F.bold, W - 2 * M, 3, "center");
+      drawLaid(L, M, H * 0.5 + 60, W - 2 * M, ink, rise(s, 0.35));
+    }
+    if (l.kicker) text(l.kicker.replace(/\*/g, ""), W / 2, H * 0.5 - size - 10, 32, F.medium, soft, rise(s, 0), "center", W - 2 * M);
+  }
+
+  function frameTitle(l: Line, s: number) {
+    const L = lay(mainOf(l), 96, F.black, W - 2 * M - 80, 4, "center");
+    const h = L.height + 140, top = H * 0.47 - h / 2;
+    const k = ease(clamp(s / 0.6));
+    c.save();
+    c.strokeStyle = accent;
+    c.lineWidth = 6;
+    c.lineCap = "round";
+    const b = 70 * k, x0 = M, x1 = W - M, y0 = top, y1 = top + h;
+    c.beginPath();
+    c.moveTo(x0, y0 + b); c.lineTo(x0, y0); c.lineTo(x0 + b, y0);
+    c.moveTo(x1 - b, y0); c.lineTo(x1, y0); c.lineTo(x1, y0 + b);
+    c.moveTo(x1, y1 - b); c.lineTo(x1, y1); c.lineTo(x1 - b, y1);
+    c.moveTo(x0 + b, y1); c.lineTo(x0, y1); c.lineTo(x0, y1 - b);
+    c.stroke();
+    c.restore();
+    drawLaid(L, M + 40, top + 70 + (1 - rise(s, 0.15)) * 30, W - 2 * M - 80, ink, rise(s, 0.15));
+    if (l.kicker) text(l.kicker.replace(/\*/g, ""), W / 2, top - 30, 30, F.medium, soft, rise(s, 0), "center", W);
+    if (l.sub) text(l.sub, W / 2, y1 + 80, 38, F.medium, soft, rise(s, 0.4), "center", W - 2 * M);
+  }
+
+  function poster(l: Line, s: number) {
+    const main = mainOf(l).toUpperCase();
+    const L = lay(main, 190, F.black, W - 2 * M, 5);
+    const a = rise(s, 0.05);
+    c.save();
+    c.fillStyle = rgba(GREEN, 0.9 * a);
+    c.fillRect(0, H * 0.47 - L.height / 2 - 40, W * ease(clamp(s / 0.4)), 18);
+    c.restore();
+    drawLaid(L, M, H * 0.47 - L.height / 2 + (1 - a) * 50, W - 2 * M, ink, a);
+    if (l.sub) text(l.sub, M, H * 0.47 + L.height / 2 + 70, 40, F.medium, soft, rise(s, 0.4), "left", W - 2 * M);
+  }
+
+  function stackWords(l: Line, s: number) {
+    const words = mainOf(l).split(/\s+/).filter(Boolean).slice(0, 6);
+    const size = 120;
+    const top = H * 0.47 - (words.length * size) / 2;
+    words.forEach((w, i) => {
+      const a = rise(s, 0.1 + i * 0.12);
+      const acc = w.includes("*");
+      const t = w.replace(/\*/g, "");
+      const sz = fit(t, acc ? F.serif : F.black, size, W - 2 * M);
+      c.save();
+      c.translate((1 - a) * (i % 2 ? 80 : -80), 0);
+      text(t, i % 2 ? W - M : M, top + (i + 0.85) * size, sz, acc ? F.serif : F.black, acc ? accentInk : i % 2 ? soft : ink, a, i % 2 ? "right" : "left", W - 2 * M);
+      c.restore();
+    });
+  }
+
+  function editorial(l: Line, s: number) {
+    const st = new Stack();
+    st.add(40, 0, (y) => {
+      c.fillStyle = rgba(ink, 0.6 * rise(s, 0));
+      c.fillRect(M, y + 18, (W - 2 * M) * ease(clamp(s / 0.5)), 2);
+    });
+    st.tag(l.kicker, rise(s, 0.05), "left");
+    st.text(mainOf(l), 104, F.black, ink, "left", 4, rise(s, 0.15), 24);
+    st.text(l.sub, 40, F.medium, soft, "left", 3, rise(s, 0.4), 30);
+    st.add(40, 20, (y) => {
+      c.fillStyle = rgba(ink, 0.6 * rise(s, 0.5));
+      c.fillRect(M, y + 18, (W - 2 * M) * ease(clamp((s - 0.5) / 0.5)), 2);
+    });
+    st.draw();
+  }
+
+  function cta(l: Line, s: number) {
+    const main = l.main || "Follow for *more*";
+    const st = new Stack().add(320, 0, (y) => {
+      const k = easeBack(clamp(s / 0.45));
+      const size = 200 * k;
+      glow(W / 2, y + 160, 260, GREEN, 0.35);
+      if (size > 1) tile(W / 2 - size / 2, y + 160 - size / 2, size, l.icon || (/comment/i.test(main) ? "chat" : /save/i.test(main) ? "bookmark" : "bell"), clamp(k));
+    });
+    st.text(main, 96, F.black, ink, "center", 3, rise(s, 0.15), 30);
+    st.add(130, 50, (y) => {
+      const a = rise(s, 0.4);
+      const press = s > 1.2 && s < 1.45 ? 0.94 : 1;
+      const w = 420, h = 110, x = (W - w) / 2;
+      c.save();
+      c.globalAlpha = a;
+      c.translate(W / 2, y + h / 2);
+      c.scale(press, press);
+      c.translate(-W / 2, -(y + h / 2));
+      c.fillStyle = GREEN;
+      c.beginPath();
+      c.roundRect(x, y, w, h, h / 2);
+      c.fill();
+      c.restore();
+      text(/comment/i.test(main) ? "Comment" : /save/i.test(main) ? "Save" : /share/i.test(main) ? "Share" : "Follow", W / 2, y + 72, 48, F.bold, tileIcon, a, "center", w);
+      // a finger taps it
+      const tk = clamp((s - 0.8) / 0.4);
+      if (tk > 0 && s < 2) {
+        c.save();
+        c.globalAlpha = Math.min(tk, clamp((2 - s) / 0.3));
+        c.fillStyle = "rgba(255,255,255,.9)";
+        c.beginPath();
+        c.arc(W / 2 + 120 - 40 * tk, y + h + 60 - 50 * tk, 26, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+    });
+    st.draw();
+  }
+
+  function illustration(l: Line, s: number) {
+    const img = l.image!;
+    const a = rise(s, 0);
+    const w = W - 2 * M, h = Math.min(H * 0.48, (w * img.height) / img.width);
+    const st = new Stack().add(h, 0, (y) => {
+      c.save();
+      c.globalAlpha = a;
+      c.shadowColor = "rgba(0,0,0,.45)";
+      c.shadowBlur = 40;
+      c.shadowOffsetY = 20;
+      c.beginPath();
+      c.roundRect(M, y + (1 - a) * 40, w, h, 40);
+      c.fillStyle = surface;
+      c.fill();
+      c.shadowColor = "transparent";
+      c.clip();
+      const z = 1.04 + 0.05 * clamp(s / 4);
+      const sw = img.width / z, sh = (img.width / z) * (h / w);
+      c.drawImage(img, (img.width - sw) / 2, Math.max(0, (img.height - sh) / 2), sw, Math.min(img.height, sh), M, y + (1 - a) * 40, w, h);
+      c.restore();
+    });
+    st.tag(l.kicker, rise(s, 0.2), "left");
+    st.text(mainOf(l), 76, F.black, ink, "left", 3, rise(s, 0.3), 30);
+    st.draw();
+  }
+
+  function scene(l: Line, s: number) {
+    switch (l.template) {
+      case "statement": return statement(l, s);
+      case "big_number": return bigNumber(l, s);
+      case "gauge": return gauge(l, s);
+      case "steps": return rows(l, s, "steps");
+      case "checklist": return rows(l, s, "checklist");
+      case "numbered": return rows(l, s, "numbered");
+      case "rules": return rows(l, s, "rules");
+      case "journey": return timeline(l, s, true);
+      case "timeline": return timeline(l, s, false);
+      case "calendar": return grid(l, s, "calendar");
+      case "dots": return grid(l, s, "dots");
+      case "tiles": return grid(l, s, "tiles");
+      case "bucket": return grid(l, s, "bucket");
+      case "bars": return bars(l, s);
+      case "line_chart": return lineChart(l, s, false);
+      case "area_chart": return lineChart(l, s, true);
+      case "donut": return donut(l, s);
+      case "bento": return bento(l, s);
+      case "hub": return hub(l, s, "hub");
+      case "radial": return hub(l, s, "radial");
+      case "org": return hub(l, s, "org");
+      case "kinetic": return kinetic(l, s);
+      case "glow": return glowWord(l, s);
+      case "frame": return frameTitle(l, s);
+      case "poster": return poster(l, s);
+      case "stack": return stackWords(l, s);
+      case "editorial": return editorial(l, s);
+      case "cta": return cta(l, s);
+      case "illustration": return l.image ? illustration(l, s) : statement(l, s);
+      default: return quote(l, s);
+    }
+  }
+
+  /* ---------- background ---------- */
+
+  function background(t: number, li: number) {
+    c.fillStyle = bg;
+    c.fillRect(0, 0, W, H);
+    const side = li % 2 === 0 ? 1 : -1;
+    if (dark) {
+      glow(W * (0.5 + 0.28 * side) + 60 * Math.sin(t * 0.35), H * 0.3 + 50 * Math.cos(t * 0.3), 560, GREEN, 0.3);
+      glow(W * (0.5 - 0.3 * side) + 50 * Math.cos(t * 0.28), H * 0.74 + 40 * Math.sin(t * 0.4), 520, LIME, 0.2);
+    } else {
+      glow(W * 0.8 + 40 * Math.sin(t * 0.3), H * 0.2, 520, GREEN, 0.2);
+      glow(W * 0.15, H * 0.82 + 40 * Math.cos(t * 0.3), 480, LIME, 0.16);
+    }
+    ornament(t);
+    if (dark) {
+      const g = c.createRadialGradient(W / 2, H * 0.48, 0, W / 2, H * 0.48, H * 0.75);
+      g.addColorStop(0, "rgba(0,0,0,0)");
+      g.addColorStop(1, "rgba(0,0,0,.8)");
+      c.fillStyle = g;
+      c.fillRect(0, 0, W, H);
+    }
+  }
+
+  function ornament(t: number) {
+    const col = dark ? "rgba(255,255,255,.08)" : rgba(GREEN, 0.1);
+    c.save();
+    c.strokeStyle = col;
+    c.fillStyle = col;
+    switch (v.ornament ?? 0) {
+      case 1:
+        c.lineWidth = 2;
+        for (let i = 1; i <= 7; i++) {
+          c.beginPath();
+          c.arc(W * 1.05, H * 0.12, 120 * i + 20 * Math.sin(t * 0.4 + i), 0, Math.PI * 2);
+          c.stroke();
+        }
+        break;
+      case 2: {
+        c.lineWidth = 2;
+        const off = (t * 12) % 48;
+        for (let x = -H; x < W + H; x += 48) {
+          c.beginPath();
+          c.moveTo(x + off, 0);
+          c.lineTo(x + off + H * 0.6, H);
+          c.stroke();
+        }
+        break;
+      }
+      case 3:
+        c.lineWidth = 1;
+        for (let x = 0; x <= W; x += 40) c.fillRect(x, 0, 1, H);
+        for (let y = 0; y <= H; y += 40) c.fillRect(0, y, W, 1);
+        break;
+      case 4:
+        for (let i = 0; i < 16; i++) {
+          const x = ((i * 977) % 720), sp = 10 + ((i * 37) % 20), rr = 12 + ((i * 53) % 46);
+          let y = (((i * 613) % 1280) - t * sp) % H;
+          if (y < 0) y += H;
+          c.fillStyle = rgba(i % 3 === 0 ? LIME : GREEN, dark ? 0.1 : 0.08);
+          c.beginPath();
+          c.arc(x, y, rr, 0, Math.PI * 2);
+          c.fill();
+        }
+        break;
+      case 5:
+        c.translate(W * 0.75, H * 0.3);
+        c.rotate((t * 4 * Math.PI) / 180);
+        c.lineWidth = 3;
+        c.beginPath();
+        c.roundRect(-260, -260, 520, 520, 90);
+        c.stroke();
+        break;
+      default:
+        c.fillStyle = dark ? "rgba(255,255,255,.06)" : rgba(GREEN, 0.1);
+        for (let y = 24; y < H; y += 32) for (let x = 24; x < W; x += 32) c.fillRect(x - 1.3, y - 1.3, 2.6, 2.6);
+    }
+    c.restore();
+  }
+
+  const lineAt = (t: number) => {
+    for (let i = 0; i < lines.length; i++) if (t < lines[i].sceneEnd) return i;
+    return lines.length - 1;
+  };
+
+  return {
+    duration: total,
+    draw(ctx: C, t: number) {
+      c = ctx;
+      c.save();
+      c.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+      c.textBaseline = "alphabetic";
+      const li = lineAt(t);
+      const l = lines[li];
+      const local = Math.max(0, t - l.start);
+      const sceneLen = Math.min(l.sceneEnd, total) - l.start;
+      const exit = sceneLen - local;
+      background(t, li);
+      c.save();
+      // camera
+      if (v.camera === 1) c.translate(14 * Math.sin(t * 0.5), 10 * Math.cos(t * 0.4));
+      else if (v.camera !== 3) {
+        const z = 1 + 0.025 * clamp(local / Math.max(1, sceneLen));
+        c.translate(W / 2, H * 0.42);
+        c.scale(z, z);
+        c.translate(-W / 2, -H * 0.42);
+      }
+      // scene change
+      const inn = ease(clamp(local / 0.32)), out = clamp(exit / 0.22);
+      let fade = clamp(exit / 0.15) * clamp(local / 0.08 + 0.2);
+      switch (v.transition ?? 0) {
+        case 1: c.translate(0, (1 - inn) * H * 0.18 - (1 - out) * H * 0.14); break;
+        case 2: c.translate((1 - inn) * W * 0.55 - (1 - out) * W * 0.5, 0); break;
+        case 3: {
+          const sc = (1.18 - 0.18 * inn) * (1 - 0.08 * (1 - out));
+          c.translate(W / 2, H / 2);
+          c.scale(sc, sc);
+          c.translate(-W / 2, -H / 2);
+          break;
+        }
+        case 4:
+          if (inn < 1) {
+            c.beginPath();
+            c.arc(W / 2, H * 0.47, Math.max(1, inn * H * 0.9), 0, Math.PI * 2);
+            c.clip();
+          }
+          fade = clamp(exit / 0.15);
+          break;
+      }
+      c.globalAlpha = fade;
+      try {
+        scene(l, local);
+      } catch {
+        /* a bad scene shouldn't stop the video */
+      }
+      c.restore();
+      c.restore();
+    },
+  };
+}
