@@ -1,0 +1,40 @@
+{
+ "slug": "kalamkari",
+ "num": "07",
+ "en": "Kalamkari Pen Painting",
+ "hi": "कलमकारी",
+ "category": "folk",
+ "category_en": "Indian Folk & Craft",
+ "line": "A narrative textile scroll drawn with a bamboo pen and natural dyes.",
+ "uses": [
+  "Long-form stories",
+  "Telugu and South Indian culture",
+  "Brand origin stories"
+ ],
+ "palette": {
+  "cloth": "#EFE3CC",
+  "madder": "#9E2A2B",
+  "indigo": "#22325F",
+  "ochre": "#C7922F",
+  "black": "#1E1A17",
+  "green": "#4F6B3A"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Scroll pan",
+  "Dye seep",
+  "Creeper wipe"
+ ],
+ "app_look": {
+  "bg": "#EFE3CC",
+  "surface": "#FAF3E3",
+  "ink": "#1E1A17",
+  "soft": "#6E5D4C",
+  "a1": "#9E2A2B",
+  "a2": "#22325F",
+  "a3": "#C7922F",
+  "dark": false,
+  "type": "classic"
+ }
+}

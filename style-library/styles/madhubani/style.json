@@ -1,0 +1,40 @@
+{
+ "slug": "madhubani",
+ "num": "05",
+ "en": "Madhubani Line Art",
+ "hi": "मधुबनी चित्रकला",
+ "category": "folk",
+ "category_en": "Indian Folk & Craft",
+ "line": "The story is drawn as a Mithila painting: double outlines, filled patterns, no empty space.",
+ "uses": [
+  "Mythology",
+  "Culture & heritage",
+  "Wedding and festival content"
+ ],
+ "palette": {
+  "paper": "#F3E5C8",
+  "black": "#141414",
+  "vermilion": "#D7301F",
+  "turmeric": "#F2B705",
+  "leaf": "#2E8B57",
+  "indigo": "#2B3A8C"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Border build",
+  "Fish-and-sun ornaments",
+  "Hatching fill"
+ ],
+ "app_look": {
+  "bg": "#F3E5C8",
+  "surface": "#FFF6E2",
+  "ink": "#141414",
+  "soft": "#6B5B45",
+  "a1": "#D7301F",
+  "a2": "#2B3A8C",
+  "a3": "#F2B705",
+  "dark": false,
+  "type": "handwritten"
+ }
+}

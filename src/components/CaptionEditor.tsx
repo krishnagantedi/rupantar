@@ -9,7 +9,7 @@ import { AddLayers, LayerInspector, LayerLanes, PreviewLayers, VideoLook } from 
 import { zoomer } from "@/lib/web/compose";
 import { FACES, face } from "@/components/LookPicker";
 import { autoKey, joinsOf, keptOf, throughCuts, toFinal, type CapDoc, type CapEdit, type CapMotion, type CapPos, loadDoc, merge, retext, saveDoc, shift, split } from "@/lib/captionDoc";
-import { FONT_SETS, PALETTES, type Palette } from "@/lib/styles";
+import { BASE_PALETTES, FONT_SETS, PALETTES, type Palette } from "@/lib/styles";
 
 /* Places a caption can snap to; "Auto" leaves it to the phone, which moves captions around the face */
 const SPOTS: { id: string; label: string; pos?: CapPos }[] = [
@@ -591,7 +591,7 @@ function Inspector({ c, doc, t, onChange, onSplit, canMerge, onMerge, onApplyAll
       <div className={row}>
         <p className="label mb-2">COLOURS</p>
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-          {["", ...PALETTES.map((p) => p.name)].map((n) => {
+          {["", ...BASE_PALETTES.map((p) => p.name)].map((n) => {
             const on = (c.palette ?? "") === n;
             const p = PALETTES.find((x) => x.name === (n || doc.palette));
             return (
@@ -685,7 +685,7 @@ function ClipLook({ doc, onChange, onReset }: { doc: CapDoc; onChange: (d: CapDo
       </div>
       <p className="label mb-2 mt-4">COLOURS FOR EVERY CAPTION</p>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-        {PALETTES.map((p) => (
+        {BASE_PALETTES.map((p) => (
           <button key={p.name} type="button" aria-pressed={doc.palette === p.name} aria-label={p.name} onClick={() => onChange({ ...doc, palette: p.name })}
             className={`h-10 w-10 shrink-0 rounded-full border ${doc.palette === p.name ? "border-teal ring-2 ring-teal ring-offset-2 ring-offset-surface" : "border-edge"}`}
             style={{ background: accentOf(p) }} />

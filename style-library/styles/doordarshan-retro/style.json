@@ -1,0 +1,37 @@
+{
+ "slug": "doordarshan-retro",
+ "num": "03",
+ "en": "Doordarshan Retro TV",
+ "hi": "दूरदर्शन रेट्रो टीवी",
+ "category": "captions",
+ "category_en": "Captions & Talking Head",
+ "line": "Any clip, played back as an 80s Indian state-TV broadcast on a CRT.",
+ "uses": [
+  "Nostalgia",
+  "Comedy",
+  "Throwback brand content"
+ ],
+ "palette": {
+  "warm cast": "#E8C9A0",
+  "lower-third": "#1C3F94",
+  "text": "#F7F3E8"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Technical difficulty card",
+  "Channel switch",
+  "Antenna wobble"
+ ],
+ "app_look": {
+  "bg": "#1C3F94",
+  "surface": "#14306F",
+  "ink": "#F7F3E8",
+  "soft": "#C9C2B0",
+  "a1": "#E8C9A0",
+  "a2": "#F7F3E8",
+  "a3": "#7A93D1",
+  "dark": true,
+  "type": "classic"
+ }
+}

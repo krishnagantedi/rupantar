@@ -1,0 +1,40 @@
+{
+ "slug": "desi-comic",
+ "num": "14",
+ "en": "Desi Comic Panels",
+ "hi": "देसी कॉमिक पैनल",
+ "category": "cinema",
+ "category_en": "Cinema & Pop",
+ "line": "The conversation becomes a classic Indian comic book page, panel by panel.",
+ "uses": [
+  "Storytelling clips",
+  "Kids and education",
+  "Mythology retellings"
+ ],
+ "palette": {
+  "paper": "#F2E8CF",
+  "ink": "#1A1A1A",
+  "red": "#D62828",
+  "blue": "#003F88",
+  "yellow": "#FCBF49",
+  "skin": "#E0A96D"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Panel glide",
+  "Splash page",
+  "Onomatopoeia burst"
+ ],
+ "app_look": {
+  "bg": "#F2E8CF",
+  "surface": "#FFFFFF",
+  "ink": "#1A1A1A",
+  "soft": "#6A6152",
+  "a1": "#D62828",
+  "a2": "#003F88",
+  "a3": "#FCBF49",
+  "dark": false,
+  "type": "heavy"
+ }
+}

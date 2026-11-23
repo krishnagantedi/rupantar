@@ -1,0 +1,39 @@
+{
+ "slug": "cutout-stopmotion",
+ "num": "21",
+ "en": "Paper Cut-out Stop-motion",
+ "hi": "कागज़ कट-आउट स्टॉप-मोशन",
+ "category": "social",
+ "category_en": "Modern Social",
+ "line": "Everything is cut from coloured card and moved by hand, a few frames at a time.",
+ "uses": [
+  "Explainers for kids and parents",
+  "Brand stories",
+  "How-to content"
+ ],
+ "palette": {
+  "bg": "#F1E3C8",
+  "tomato": "#E4572E",
+  "mustard": "#F3A712",
+  "teal": "#29335C",
+  "mint": "#A8C686"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Hand-placed",
+  "Pop-up",
+  "Scissor cut transition"
+ ],
+ "app_look": {
+  "bg": "#F1E3C8",
+  "surface": "#FFF6E5",
+  "ink": "#29335C",
+  "soft": "#6D6A5C",
+  "a1": "#E4572E",
+  "a2": "#F3A712",
+  "a3": "#A8C686",
+  "dark": false,
+  "type": "soft"
+ }
+}

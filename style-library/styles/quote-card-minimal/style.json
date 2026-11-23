@@ -1,0 +1,37 @@
+{
+ "slug": "quote-card-minimal",
+ "num": "04",
+ "en": "Minimal Quote Card",
+ "hi": "मिनिमल कोट कार्ड",
+ "category": "captions",
+ "category_en": "Captions & Talking Head",
+ "line": "The speaker's best sentence, set like a page from a well-made book.",
+ "uses": [
+  "Wisdom clips",
+  "Founder talks",
+  "Spiritual and philosophy content"
+ ],
+ "palette": {
+  "paper": "#F4F0E8",
+  "ink": "#1B1B1B",
+  "accent": "#A0522D"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Freeze to paper",
+  "Underline",
+  "Page turn"
+ ],
+ "app_look": {
+  "bg": "#F4F0E8",
+  "surface": "#FFFFFF",
+  "ink": "#1B1B1B",
+  "soft": "#6E6A62",
+  "a1": "#A0522D",
+  "a2": "#1B1B1B",
+  "a3": "#E3D5C3",
+  "dark": false,
+  "type": "book"
+ }
+}

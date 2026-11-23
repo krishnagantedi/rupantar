@@ -1,0 +1,39 @@
+{
+ "slug": "neon-tapri",
+ "num": "20",
+ "en": "Neon Chai Tapri Night",
+ "hi": "नियॉन चाय टपरी",
+ "category": "social",
+ "category_en": "Modern Social",
+ "line": "Late-night street-stall glow: neon signs, rain reflections and a cutting chai.",
+ "uses": [
+  "Late-night talk clips",
+  "Music and poetry (shayari)",
+  "Youth and city culture"
+ ],
+ "palette": {
+  "night": "#0A0F1F",
+  "neon pink": "#FF2E88",
+  "neon cyan": "#00E5FF",
+  "sodium": "#FF9E3D",
+  "steam": "#D8E1E9"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Neon sign",
+  "Reflection",
+  "Chai steam wipe"
+ ],
+ "app_look": {
+  "bg": "#0A0F1F",
+  "surface": "#161D35",
+  "ink": "#F4F6FF",
+  "soft": "#8E98B8",
+  "a1": "#FF2E88",
+  "a2": "#00E5FF",
+  "a3": "#FF9E3D",
+  "dark": true,
+  "type": "wide"
+ }
+}

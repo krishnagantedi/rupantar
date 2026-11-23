@@ -1,0 +1,37 @@
+{
+ "slug": "warli",
+ "num": "06",
+ "en": "Warli Stick Figures",
+ "hi": "वारली चित्रकला",
+ "category": "folk",
+ "category_en": "Indian Folk & Craft",
+ "line": "Triangle-bodied figures in white rice paste dance across a red-earth wall.",
+ "uses": [
+  "Rural and farming stories",
+  "Community and teamwork",
+  "Explainers of simple processes"
+ ],
+ "palette": {
+  "earth": "#8B3A1E",
+  "dark mud": "#4A2C1D",
+  "white": "#F5F1E6"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Crowd count",
+  "Spiral dance transition",
+  "Seasons"
+ ],
+ "app_look": {
+  "bg": "#8B3A1E",
+  "surface": "#4A2C1D",
+  "ink": "#F5F1E6",
+  "soft": "#D9C2B0",
+  "a1": "#F5F1E6",
+  "a2": "#F2C14E",
+  "a3": "#D9C2B0",
+  "dark": true,
+  "type": "rounded"
+ }
+}

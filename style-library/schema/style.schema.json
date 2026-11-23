@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rupantar style metadata (styles/<slug>/style.json)",
+  "type": "object",
+  "required": [
+    "slug",
+    "num",
+    "en",
+    "hi",
+    "category",
+    "line",
+    "uses",
+    "palette",
+    "default_size",
+    "fps",
+    "signature_moves"
+  ],
+  "properties": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "description": "Folder name, used as the style ID in the app"
+    },
+    "num": {
+      "type": "string",
+      "description": "Two-digit display order"
+    },
+    "en": {
+      "type": "string",
+      "description": "English display name"
+    },
+    "hi": {
+      "type": "string",
+      "description": "Hindi display name (add te/ta/kn etc. as extra keys when ready)"
+    },
+    "category": {
+      "type": "string",
+      "description": "Key from schema/categories.json"
+    },
+    "category_en": {
+      "type": "string"
+    },
+    "line": {
+      "type": "string",
+      "description": "One-sentence pitch shown in the style picker"
+    },
+    "uses": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "palette": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^#[0-9A-Fa-f]{6}$"
+      }
+    },
+    "default_size": {
+      "type": "string",
+      "pattern": "^[0-9]+x[0-9]+$"
+    },
+    "fps": {
+      "type": "integer"
+    },
+    "signature_moves": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "preview": {
+      "type": "string",
+      "description": "Optional path to a preview clip or poster"
+    },
+    "app_look": {
+      "type": "object",
+      "description": "How the Rupantar app renders this style today: palette (bg, surface, ink, soft, a1\u2013a3, dark, hud) and a font pairing id from src/lib/styles.ts FONT_SETS",
+      "required": [
+        "bg",
+        "surface",
+        "ink",
+        "soft",
+        "a1",
+        "a2",
+        "a3",
+        "dark",
+        "type"
+      ]
+    }
+  }
+}

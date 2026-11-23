@@ -8,7 +8,7 @@ import { complete, extractJson } from "@/lib/server/llm";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { geminiAllowed } from "@/lib/server/spend";
 import { createAdmin, createClient } from "@/lib/supabase/server";
-import { PALETTES } from "@/lib/styles";
+import { BASE_PALETTES as PALETTES } from "@/lib/styles";
 
 export const maxDuration = 90;
 

@@ -1,0 +1,39 @@
+{
+ "slug": "bahi-khata",
+ "num": "15",
+ "en": "Bahi-Khata Ledger",
+ "hi": "बही-खाता",
+ "category": "data",
+ "category_en": "Data, Money & News",
+ "line": "Money explained in the red cloth-bound ledger of an Indian trader.",
+ "uses": [
+  "Personal finance",
+  "Business explainers",
+  "Budget and tax content"
+ ],
+ "palette": {
+  "cover red": "#9B1B1B",
+  "page": "#F5ECD7",
+  "ink": "#1D2B53",
+  "margin red": "#C0392B",
+  "gold": "#C9A227"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Entry and total",
+  "Profit / loss stamp",
+  "Lakh-crore converter"
+ ],
+ "app_look": {
+  "bg": "#F5ECD7",
+  "surface": "#FFFAEE",
+  "ink": "#1D2B53",
+  "soft": "#6D6A75",
+  "a1": "#9B1B1B",
+  "a2": "#C9A227",
+  "a3": "#E8C9C3",
+  "dark": false,
+  "type": "handwritten"
+ }
+}

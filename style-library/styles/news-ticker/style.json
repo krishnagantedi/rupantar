@@ -1,0 +1,38 @@
+{
+ "slug": "news-ticker",
+ "num": "18",
+ "en": "Breaking News Ticker",
+ "hi": "ब्रेकिंग न्यूज़ टिकर",
+ "category": "data",
+ "category_en": "Data, Money & News",
+ "line": "The clip is packaged like a loud Indian TV news bulletin: straps, tickers and 'BREAKING'.",
+ "uses": [
+  "News commentary",
+  "Satire",
+  "Announcements"
+ ],
+ "palette": {
+  "breaking red": "#D00000",
+  "strap white": "#FFFFFF",
+  "navy": "#03045E",
+  "gold": "#FFBA08"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Breaking slam",
+  "Split anchor",
+  "Bilingual strap"
+ ],
+ "app_look": {
+  "bg": "#03045E",
+  "surface": "#0A1580",
+  "ink": "#FFFFFF",
+  "soft": "#A9B3E6",
+  "a1": "#D00000",
+  "a2": "#FFBA08",
+  "a3": "#FFFFFF",
+  "dark": true,
+  "type": "condensed"
+ }
+}

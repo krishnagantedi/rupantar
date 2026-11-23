@@ -1,0 +1,39 @@
+{
+ "slug": "map-explainer",
+ "num": "24",
+ "en": "India Map Explainer",
+ "hi": "भारत नक्शा एक्सप्लेनर",
+ "category": "classroom",
+ "category_en": "Explainers & Classroom",
+ "line": "Flat, clean maps of Indian states and cities that light up as the speaker mentions them.",
+ "uses": [
+  "Geography and travel",
+  "Elections and policy (neutral)",
+  "Business expansion stories"
+ ],
+ "palette": {
+  "land": "#E9E4D8",
+  "water": "#BFD7EA",
+  "border": "#FFFFFF",
+  "highlight": "#E76F51",
+  "route": "#264653"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Zoom-to-place",
+  "Route draw",
+  "Data choropleth"
+ ],
+ "app_look": {
+  "bg": "#E9E4D8",
+  "surface": "#FFFFFF",
+  "ink": "#264653",
+  "soft": "#6F7C80",
+  "a1": "#E76F51",
+  "a2": "#264653",
+  "a3": "#BFD7EA",
+  "dark": false,
+  "type": "keynote"
+ }
+}

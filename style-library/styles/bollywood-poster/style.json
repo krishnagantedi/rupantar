@@ -1,0 +1,39 @@
+{
+ "slug": "bollywood-poster",
+ "num": "12",
+ "en": "Hand-painted Film Poster",
+ "hi": "हाथ से पेंट किया फ़िल्म पोस्टर",
+ "category": "cinema",
+ "category_en": "Cinema & Pop",
+ "line": "Any clip becomes a 1970s hand-painted movie hoarding, dramatic faces and all.",
+ "uses": [
+  "Trailers for episodes",
+  "Comedy",
+  "Event promos"
+ ],
+ "palette": {
+  "sky": "#FF6B35",
+  "magenta": "#D7263D",
+  "cyan": "#1B98E0",
+  "yellow": "#FFD23F",
+  "deep": "#2D0A31"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Freeze-to-poster",
+  "Star credits",
+  "Release banner"
+ ],
+ "app_look": {
+  "bg": "#2D0A31",
+  "surface": "#45104B",
+  "ink": "#FFFFFF",
+  "soft": "#D9B8DD",
+  "a1": "#FFD23F",
+  "a2": "#FF6B35",
+  "a3": "#1B98E0",
+  "dark": true,
+  "type": "poster"
+ }
+}

@@ -1,0 +1,1 @@
+Follow [AGENTS.md](AGENTS.md) for every clip and every new style. The style specs are in `styles/<slug>/STYLE.md` and the app catalog is `catalog/styles.json` (regenerate it with `python3 tools/build_catalog.py`, never edit it by hand).

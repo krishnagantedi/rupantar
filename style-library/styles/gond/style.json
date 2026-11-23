@@ -1,0 +1,40 @@
+{
+ "slug": "gond",
+ "num": "09",
+ "en": "Gond Dot & Dash",
+ "hi": "गोंड चित्रकला",
+ "category": "folk",
+ "category_en": "Indian Folk & Craft",
+ "line": "Animals and trees made entirely of dots, dashes and bright fills.",
+ "uses": [
+  "Nature and environment",
+  "Children's stories",
+  "Calm, meditative content"
+ ],
+ "palette": {
+  "ground": "#101418",
+  "white": "#F7F7F2",
+  "sunflower": "#F9C80E",
+  "coral": "#F86624",
+  "teal": "#2EC4B6",
+  "magenta": "#C2185B"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Pattern ripple",
+  "Tree of life",
+  "Zoom-through"
+ ],
+ "app_look": {
+  "bg": "#101418",
+  "surface": "#1C232A",
+  "ink": "#F7F7F2",
+  "soft": "#A9B0B6",
+  "a1": "#F9C80E",
+  "a2": "#2EC4B6",
+  "a3": "#F86624",
+  "dark": true,
+  "type": "rounded"
+ }
+}

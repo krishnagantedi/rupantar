@@ -1,0 +1,39 @@
+{
+ "slug": "pattachitra",
+ "num": "08",
+ "en": "Pattachitra Scroll",
+ "hi": "पट्टचित्र",
+ "category": "folk",
+ "category_en": "Indian Folk & Craft",
+ "line": "Ornate Odisha cloth-painting, with thick borders and jewelled figures in profile.",
+ "uses": [
+  "Mythology and epics",
+  "Temple and festival content",
+  "Odia culture"
+ ],
+ "palette": {
+  "red ground": "#A4161A",
+  "yellow": "#E9B949",
+  "white": "#F4EBD9",
+  "black": "#121212",
+  "indigo": "#1F3A93"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Border frame",
+  "Cartouche title",
+  "Profile turn"
+ ],
+ "app_look": {
+  "bg": "#A4161A",
+  "surface": "#7E1013",
+  "ink": "#F4EBD9",
+  "soft": "#E2C9A8",
+  "a1": "#E9B949",
+  "a2": "#F4EBD9",
+  "a3": "#1F3A93",
+  "dark": true,
+  "type": "editorial"
+ }
+}

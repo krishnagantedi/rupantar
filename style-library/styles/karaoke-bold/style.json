@@ -1,0 +1,38 @@
+{
+ "slug": "karaoke-bold",
+ "num": "01",
+ "en": "Karaoke Bold Captions",
+ "hi": "कराओके बोल्ड कैप्शन",
+ "category": "captions",
+ "category_en": "Captions & Talking Head",
+ "line": "The speaker stays full-frame; every word lights up the moment it is spoken.",
+ "uses": [
+  "Podcast clips",
+  "Interviews",
+  "Motivational talks"
+ ],
+ "palette": {
+  "text": "#FFFFFF",
+  "active word": "#FFD400",
+  "stroke": "#000000",
+  "alt accent": "#29E07A"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Keyword slam",
+  "Number count-up",
+  "Speaker label"
+ ],
+ "app_look": {
+  "bg": "#0B0B0B",
+  "surface": "#1A1A1A",
+  "ink": "#FFFFFF",
+  "soft": "#B5B5B5",
+  "a1": "#FFD400",
+  "a2": "#29E07A",
+  "a3": "#FFFFFF",
+  "dark": true,
+  "type": "heavy"
+ }
+}

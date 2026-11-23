@@ -1,9 +1,13 @@
 // The preset library: palettes and font pairings. One palette and one pairing per video, used throughout it.
 // Fonts are OFL files bundled in the Android app (android/app/src/main/assets/fonts).
 
-export type Palette = { name: string; bg: string; surface: string; ink: string; soft: string; a1: string; a2: string; a3: string; dark: boolean; hud?: boolean };
+import { LIBRARY_STYLES } from "@/lib/styleLibrary";
 
-export const PALETTES: Palette[] = [
+/** `style` is set on palettes that come from a named style in the style library (style-library/) */
+export type Palette = { name: string; bg: string; surface: string; ink: string; soft: string; a1: string; a2: string; a3: string; dark: boolean; hud?: boolean; style?: string };
+
+/** The everyday palettes: offered in the colour rows and used when the look is left to chance */
+export const BASE_PALETTES: Palette[] = [
   // From the creator's reference designs
   { name: "ember", bg: "#0A0A0A", surface: "#FBE7DC", ink: "#F6F2EE", soft: "#A9A29C", a1: "#F07A2B", a2: "#FFB48A", a3: "#FFE3D3", dark: true },
   { name: "olive", bg: "#E8ECEE", surface: "#FFFFFF", ink: "#1E2420", soft: "#69726D", a1: "#7A8B2E", a2: "#A9BA58", a3: "#D6DFA3", dark: false },
@@ -40,6 +44,15 @@ export const PALETTES: Palette[] = [
   { name: "plum", bg: "#1A0F1F", surface: "#2A1830", ink: "#F8EEF5", soft: "#B79DB0", a1: "#E879F9", a2: "#F9A8D4", a3: "#FDE047", dark: true },
   { name: "sky", bg: "#EAF6FF", surface: "#FFFFFF", ink: "#0C2233", soft: "#587082", a1: "#0284C7", a2: "#F59E0B", a3: "#BAE6FD", dark: false },
 ];
+
+/** One palette per library style, named by the style's slug, so a picked style resolves like any preset */
+export const STYLE_PALETTES: Palette[] = LIBRARY_STYLES.map(({ slug, en, app_look: { type: _type, ...p } }) => {
+  void _type;
+  return { name: slug, style: en, ...p };
+});
+
+/** Every palette a look can name */
+export const PALETTES: Palette[] = [...BASE_PALETTES, ...STYLE_PALETTES];
 
 /* ---------- font pairings ---------- */
 
@@ -255,6 +268,8 @@ const TYPES: Record<string, string[]> = {
   clay: ["editorial", "classic", "soft"],
   plum: ["art", "script", "wide"],
   sky: ["rounded", "keynote", "grotesk"],
+  // Library styles: the pairing named in each style's app_look
+  ...Object.fromEntries(LIBRARY_STYLES.map((s) => [s.slug, [s.app_look.type]])),
 };
 
 /**
@@ -263,7 +278,7 @@ const TYPES: Record<string, string[]> = {
  */
 export function pickStyle(preset?: string | null, type?: string | null, language = "te") {
   const chosen = PALETTES.find((p) => p.name === preset);
-  const palette = chosen ?? PALETTES[Math.floor(Math.random() * PALETTES.length)];
+  const palette = chosen ?? BASE_PALETTES[Math.floor(Math.random() * BASE_PALETTES.length)];
   const fits = TYPES[palette.name] ?? ["keynote"];
   const t = type && type in FONT_SETS ? type : fits[Math.floor(Math.random() * fits.length)];
   const set = FONT_SETS[t].set;

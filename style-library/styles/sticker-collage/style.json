@@ -1,0 +1,39 @@
+{
+ "slug": "sticker-collage",
+ "num": "19",
+ "en": "Sticker Scrapbook Collage",
+ "hi": "स्टिकर स्क्रैपबुक कोलाज",
+ "category": "social",
+ "category_en": "Modern Social",
+ "line": "Cut-out speaker, torn paper, stickers and doodles: a Gen-Z scrapbook in motion.",
+ "uses": [
+  "Lifestyle and creator clips",
+  "Product and brand reels",
+  "Fun explainers"
+ ],
+ "palette": {
+  "kraft": "#C8A27A",
+  "pink": "#FF8FAB",
+  "lime": "#B8F35A",
+  "blue": "#4CC9F0",
+  "ink": "#222222"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Sticker slap",
+  "Doodle circle",
+  "Tear transition"
+ ],
+ "app_look": {
+  "bg": "#C8A27A",
+  "surface": "#FFFFFF",
+  "ink": "#222222",
+  "soft": "#5E4B38",
+  "a1": "#FF8FAB",
+  "a2": "#4CC9F0",
+  "a3": "#B8F35A",
+  "dark": false,
+  "type": "rounded"
+ }
+}

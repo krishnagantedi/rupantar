@@ -1,0 +1,40 @@
+{
+ "slug": "truck-art",
+ "num": "10",
+ "en": "Indian Truck Art",
+ "hi": "ट्रक आर्ट",
+ "category": "folk",
+ "category_en": "Indian Folk & Craft",
+ "line": "Hand-painted lorry lettering, mirrored peacocks and 'Horn OK Please' energy.",
+ "uses": [
+  "Comedy and street culture",
+  "Travel and roads",
+  "Bold brand promos"
+ ],
+ "palette": {
+  "truck yellow": "#FFC300",
+  "red": "#E01E37",
+  "green": "#0B8A3E",
+  "blue": "#1E40AF",
+  "pink": "#FF4FA3",
+  "white": "#FFFFFF"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Tailgate punchline",
+  "Mirror bloom",
+  "Horn stab"
+ ],
+ "app_look": {
+  "bg": "#FFC300",
+  "surface": "#FFFFFF",
+  "ink": "#1E40AF",
+  "soft": "#7A5A00",
+  "a1": "#E01E37",
+  "a2": "#0B8A3E",
+  "a3": "#FF4FA3",
+  "dark": false,
+  "type": "poster"
+ }
+}

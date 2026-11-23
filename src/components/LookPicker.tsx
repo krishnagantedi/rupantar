@@ -1,6 +1,7 @@
 "use client";
 
-import { FONT_SETS, PALETTES, type FontSpec, type Palette } from "@/lib/styles";
+import { BASE_PALETTES, FONT_SETS, PALETTES, type FontSpec, type Palette } from "@/lib/styles";
+import { LIBRARY_STYLES, STYLE_CATEGORIES } from "@/lib/styleLibrary";
 import type { Look } from "@/lib/make";
 
 /* The same fonts the phone renders AI videos with, as small Latin-only web copies */
@@ -80,7 +81,9 @@ export function LookPicker({ look, onChange, captions }: { look: Look; onChange:
           <p className="text-[15px] font-semibold tracking-[-0.01em]">
             {look.type ? FONT_SETS[look.type].label : "Fonts matched for you"}
           </p>
-          <p className="text-[13px] text-ink-soft">{palette ? <><span className="capitalize">{palette.name}</span> colours</> : "Any colours"}</p>
+          <p className="text-[13px] text-ink-soft">
+            {palette?.style ? <>{palette.style} style</> : palette ? <><span className="capitalize">{palette.name}</span> colours</> : "Any colours"}
+          </p>
           <p className="mt-1 text-[12.5px] leading-relaxed text-ink-soft">
             {look.type || look.preset
               ? captions
@@ -96,6 +99,45 @@ export function LookPicker({ look, onChange, captions }: { look: Look; onChange:
             </button>
           )}
         </div>
+      </div>
+
+      {/* Styles from the style library: each sets its own colours and font pairing in one tap */}
+      <p className="label mt-6">STYLES</p>
+      <div
+        className="-mx-5 mt-2.5 grid snap-x auto-cols-[42%] grid-flow-col grid-rows-2 gap-2.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"
+        role="radiogroup"
+        aria-label="Styles"
+      >
+        {LIBRARY_STYLES.map((s) => {
+          const on = look.preset === s.slug;
+          const p = PALETTES.find((x) => x.name === s.slug) ?? AUTO_PALETTE;
+          return (
+            <button
+              key={s.slug}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={s.en}
+              title={s.line}
+              onClick={() => onChange({ preset: s.slug, type: s.app_look.type })}
+              className={`relative flex h-[96px] snap-start flex-col justify-between rounded-[16px] border p-3 text-left transition-[transform,border-color] active:scale-[0.97] ${
+                on ? "border-teal ring-1 ring-teal" : "border-edge"
+              }`}
+              style={{ background: p.bg }}
+            >
+              <span className="flex flex-col gap-0.5">
+                <span style={{ ...face(FONT_SETS[s.app_look.type]?.set.display ?? FONT_SETS[AUTO_TYPE].set.display), color: p.ink }} className="text-[14px] leading-tight">
+                  {s.en}
+                </span>
+                <span className="text-[11px] leading-snug" style={{ color: p.a1 }}>{s.hi}</span>
+              </span>
+              <span className="font-mono text-[10px] uppercase tracking-[0.06em]" style={{ color: p.soft }}>
+                {STYLE_CATEGORIES[s.category]}
+              </span>
+              {on && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-teal" aria-hidden="true" />}
+            </button>
+          );
+        })}
       </div>
 
       {/* Fonts: two rows that scroll sideways */}
@@ -156,7 +198,7 @@ export function LookPicker({ look, onChange, captions }: { look: Look; onChange:
         >
           <span className="rounded-full bg-bg/80 px-1.5 py-0.5 text-ink">Any</span>
         </button>
-        {PALETTES.map((p) => {
+        {BASE_PALETTES.map((p) => {
           const on = look.preset === p.name;
           return (
             <button

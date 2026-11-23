@@ -1,0 +1,39 @@
+{
+ "slug": "chart-pop",
+ "num": "16",
+ "en": "Chart Pop",
+ "hi": "चार्ट पॉप",
+ "category": "data",
+ "category_en": "Data, Money & News",
+ "line": "The speaker says a number; a clean, bold chart builds itself beside them.",
+ "uses": [
+  "Business podcasts",
+  "Market commentary",
+  "Startup and economy explainers"
+ ],
+ "palette": {
+  "canvas": "#0B1D3A",
+  "bars": "#3A86FF",
+  "highlight": "#FFBE0B",
+  "down": "#FF006E",
+  "text": "#FFFFFF"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Speaker shrink",
+  "Then vs now",
+  "Source line"
+ ],
+ "app_look": {
+  "bg": "#0B1D3A",
+  "surface": "#132C55",
+  "ink": "#FFFFFF",
+  "soft": "#9AB0D0",
+  "a1": "#FFBE0B",
+  "a2": "#3A86FF",
+  "a3": "#FF006E",
+  "dark": true,
+  "type": "tech"
+ }
+}

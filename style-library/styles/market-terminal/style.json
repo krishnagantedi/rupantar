@@ -1,0 +1,40 @@
+{
+ "slug": "market-terminal",
+ "num": "17",
+ "en": "Market Terminal",
+ "hi": "मार्केट टर्मिनल",
+ "category": "data",
+ "category_en": "Data, Money & News",
+ "line": "A dark trading-desk screen with tickers, green-red numbers and blinking cursors.",
+ "uses": [
+  "Stock market clips",
+  "Crypto and investing",
+  "Earnings reactions"
+ ],
+ "palette": {
+  "bg": "#000000",
+  "amber": "#FFB000",
+  "up": "#00D26A",
+  "down": "#FF3B30",
+  "dim": "#5C5C5C"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Command prompt",
+  "Ticker flash",
+  "Alert box"
+ ],
+ "app_look": {
+  "bg": "#000000",
+  "surface": "#121212",
+  "ink": "#FFB000",
+  "soft": "#5C5C5C",
+  "a1": "#00D26A",
+  "a2": "#FF3B30",
+  "a3": "#FFB000",
+  "dark": true,
+  "type": "hud",
+  "hud": true
+ }
+}

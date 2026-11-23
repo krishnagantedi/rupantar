@@ -1,0 +1,39 @@
+{
+ "slug": "whiteboard-marker",
+ "num": "23",
+ "en": "Whiteboard Marker Explainer",
+ "hi": "व्हाइटबोर्ड मार्कर एक्सप्लेनर",
+ "category": "classroom",
+ "category_en": "Explainers & Classroom",
+ "line": "A hand with a marker sketches the idea while the speaker talks.",
+ "uses": [
+  "Business and strategy",
+  "Startup advice",
+  "Product explainers"
+ ],
+ "palette": {
+  "board": "#FDFDFB",
+  "black marker": "#1C1C1C",
+  "red": "#E63946",
+  "blue": "#1D70B8",
+  "green": "#2A9D8F"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Arrow connect",
+  "Circle and tick",
+  "Board zoom-out"
+ ],
+ "app_look": {
+  "bg": "#FDFDFB",
+  "surface": "#FFFFFF",
+  "ink": "#1C1C1C",
+  "soft": "#6A6A6A",
+  "a1": "#E63946",
+  "a2": "#1D70B8",
+  "a3": "#2A9D8F",
+  "dark": false,
+  "type": "handwritten"
+ }
+}

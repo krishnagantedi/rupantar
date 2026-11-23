@@ -1,0 +1,37 @@
+{
+ "slug": "silent-titles",
+ "num": "13",
+ "en": "Old Cinema Title Cards",
+ "hi": "पुराने सिनेमा टाइटल कार्ड",
+ "category": "cinema",
+ "category_en": "Cinema & Pop",
+ "line": "Black-and-white footage with ornate intertitle cards between the lines.",
+ "uses": [
+  "History stories",
+  "Comedy re-tellings",
+  "Throwback episodes"
+ ],
+ "palette": {
+  "black": "#0D0D0D",
+  "silver": "#D9D9D9",
+  "sepia option": "#704214"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Iris reveal",
+  "Intertitle dialogue",
+  "'The End' card"
+ ],
+ "app_look": {
+  "bg": "#0D0D0D",
+  "surface": "#1C1C1C",
+  "ink": "#D9D9D9",
+  "soft": "#8C8C8C",
+  "a1": "#F2F2F2",
+  "a2": "#B0B0B0",
+  "a3": "#5A5A5A",
+  "dark": true,
+  "type": "classic"
+ }
+}

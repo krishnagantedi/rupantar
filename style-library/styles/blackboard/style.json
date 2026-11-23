@@ -1,0 +1,39 @@
+{
+ "slug": "blackboard",
+ "num": "22",
+ "en": "School Blackboard",
+ "hi": "स्कूल ब्लैकबोर्ड",
+ "category": "classroom",
+ "category_en": "Explainers & Classroom",
+ "line": "An Indian classroom blackboard where the speaker's idea is chalked up, line by line.",
+ "uses": [
+  "Education",
+  "Exam prep",
+  "Concept explainers (finance, science, tech)"
+ ],
+ "palette": {
+  "board": "#22312B",
+  "chalk": "#F2F2EB",
+  "yellow": "#F6E27F",
+  "pink": "#F7A1C4",
+  "blue": "#9ED8F0"
+ },
+ "default_size": "1080x1920",
+ "fps": 30,
+ "signature_moves": [
+  "Underline twice",
+  "Box the answer",
+  "Duster wipe transition"
+ ],
+ "app_look": {
+  "bg": "#22312B",
+  "surface": "#2D3F37",
+  "ink": "#F2F2EB",
+  "soft": "#A9B8B0",
+  "a1": "#F6E27F",
+  "a2": "#F7A1C4",
+  "a3": "#9ED8F0",
+  "dark": true,
+  "type": "handwritten"
+ }
+}
