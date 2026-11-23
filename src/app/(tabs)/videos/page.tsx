@@ -6,6 +6,7 @@ import { IconPlay, IconScript, IconUpload } from "@/components/icons";
 import { isApp } from "@/lib/native";
 import type { VideoJob } from "@/lib/native/clips";
 import { WebVideos } from "./WebVideos";
+import { CloudList } from "./CloudList";
 
 const noop = () => () => {};
 
@@ -52,7 +53,11 @@ export default function VideosPage() {
     try {
       if (what === "play" && job.path) await Clips.play({ path: job.path });
       if (what === "share" && job.path) await Clips.share({ path: job.path, text: job.title });
-      if (what === "delete") await Clips.deleteJob({ id: job.id });
+      if (what === "delete") {
+        await Clips.deleteJob({ id: job.id });
+        const { deleteCloud } = await import("@/lib/sync");
+        await deleteCloud(`app-${job.id}`);
+      }
     } catch (e) {
       setNote((e as Error).message);
     }
@@ -144,6 +149,8 @@ export default function VideosPage() {
           );
         })}
       </ul>
+
+      <CloudList hereIds={(jobs ?? []).map((j) => j.id)} />
 
       {open && (
         <Viewer

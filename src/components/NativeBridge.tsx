@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import { isApp } from "@/lib/native";
 
+const syncing = new Set<string>();
+
 /* Inside the Android app: brings sign-in back from Chrome and makes the back button go back a screen */
 export function NativeBridge() {
   useEffect(() => {
@@ -45,11 +47,34 @@ export function NativeBridge() {
           ? `/auth/callback/?code=${encodeURIComponent(code)}${next ? `&next=${encodeURIComponent(next)}` : ""}`
           : "/sign-in/?error=1";
       });
+      // Finished videos go to the account's cloud storage too, so the website shows them
+      const syncJobs = async (jobs: import("@/lib/native/clips").VideoJob[]) => {
+        const { uploadVideo, isSynced } = await import("@/lib/sync");
+        const { Capacitor } = await import("@capacitor/core");
+        for (const j of jobs) {
+          const localId = `app-${j.id}`;
+          if (j.stage !== "ready" || !j.path || isSynced(localId) || syncing.has(localId)) continue;
+          syncing.add(localId);
+          try {
+            const blob = await (await fetch(Capacitor.convertFileSrc(j.path))).blob();
+            await uploadVideo(new Blob([blob], { type: "video/mp4" }), { localId, kind: j.kind, title: j.title, projectId: j.projectId || null, projectTitle: j.projectTitle, shortIndex: j.shortIndex, durationMs: j.durationMs ?? 0, thumb: j.thumb ?? "", madeOn: "app" });
+          } catch {
+            /* tried again next time the app opens */
+          } finally {
+            syncing.delete(localId);
+          }
+        }
+      };
+      Clips.listJobs().then(({ jobs }) => syncJobs(jobs)).catch(() => {});
+      const jobsHandle = await Clips.addListener("jobs", ({ jobs }) => {
+        void syncJobs(jobs);
+      });
       const back = await App.addListener("backButton", ({ canGoBack }) => {
         if (canGoBack) window.history.back();
         else App.exitApp();
       });
       cleanup = () => {
+        jobsHandle.remove();
         open.remove();
         back.remove();
       };

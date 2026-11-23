@@ -5,6 +5,7 @@ import { editedLength } from "@/lib/captionDoc";
 import type { ShortScript } from "@/lib/mock";
 import { FONT_SETS, PALETTES } from "@/lib/styles";
 import { posterOf, saveVideo } from "@/lib/web/library";
+import { uploadVideo } from "@/lib/sync";
 
 /* The website's side of Make clip and AI video: the same choices as the app, made in this browser */
 
@@ -51,8 +52,13 @@ function deliver(blob: Blob, name: string, keep: { projectId: string; projectTit
   document.body.appendChild(a);
   a.click();
   a.remove();
+  const id = `${keep.projectId}-${keep.kind}${keep.index}-${Date.now().toString(36)}`;
   posterOf(blob)
-    .then((thumb) => saveVideo({ id: `${keep.projectId}-${keep.kind}${keep.index}-${Date.now().toString(36)}`, kind: keep.kind, title: keep.title, projectId: keep.projectId, projectTitle: keep.projectTitle, shortIndex: keep.index, createdAt: Date.now(), durationMs: keep.durationMs, thumb, blob }))
+    .then(async (thumb) => {
+      await saveVideo({ id, kind: keep.kind, title: keep.title, projectId: keep.projectId, projectTitle: keep.projectTitle, shortIndex: keep.index, createdAt: Date.now(), durationMs: keep.durationMs, thumb, blob });
+      // Also to the account's cloud storage, so the app shows it too
+      await uploadVideo(blob, { localId: id, kind: keep.kind, title: keep.title, projectId: keep.projectId, projectTitle: keep.projectTitle, shortIndex: keep.index, durationMs: keep.durationMs, thumb, madeOn: "web" });
+    })
     .catch(() => undefined);
   return { url, name };
 }
