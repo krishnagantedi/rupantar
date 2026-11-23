@@ -82,6 +82,38 @@ function VoiceSetup() {
   const [saved, setSaved] = useState(false);
   const startedAt = useRef(0);
   const live = useRef(false);
+  // Or: a recording the creator already has (audio or video)
+  const picker = useRef<HTMLInputElement>(null);
+  const [upload, setUpload] = useState<{ file: File; duration: number; start: number } | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
+
+  async function chooseFile(f: File | undefined) {
+    if (!f) return;
+    setError(null);
+    setSample(null);
+    setReading("Reading the file…");
+    try {
+      const { lengthOf, bestStart } = await import("@/lib/web/voiceSample");
+      const duration = await lengthOf(f);
+      if (duration < MIN_SEC) throw new Error(`That recording is only ${Math.round(duration)} seconds. Use one with at least ${MIN_SEC} seconds of you speaking.`);
+      setReading("Finding the clearest part of your voice…");
+      const start = await bestStart(f);
+      setUpload({ file: f, duration, start });
+      await takeSample(f, start);
+    } catch (e) {
+      setError((e as Error).message || "That file couldn't be read. Try an MP3, M4A, WAV or MP4.");
+      setUpload(null);
+    } finally {
+      setReading(null);
+    }
+  }
+
+  async function takeSample(f: File, start: number) {
+    const { sampleFrom } = await import("@/lib/web/voiceSample");
+    const s = await sampleFrom(f, start);
+    if (s.seconds < MIN_SEC) throw new Error(`Only ${Math.round(s.seconds)} seconds from there. Pick an earlier start.`);
+    setSample({ blob: s.blob, url: URL.createObjectURL(s.blob), seconds: s.seconds });
+  }
 
   useEffect(() => {
     createClient().from("profiles").select("voice_id").single().then(({ data }) => setHas(!!data?.voice_id));
@@ -102,6 +134,7 @@ function VoiceSetup() {
   async function begin() {
     setError(null);
     setSample(null);
+    setUpload(null);
     try {
       await rec.start();
       startedAt.current = Date.now();
@@ -157,7 +190,7 @@ function VoiceSetup() {
     <main className="pb-10 pt-4">
       <ScreenHeader title="Your voice" />
       <p className="px-1 text-[13px] text-ink-soft">
-        AI videos can speak in your own voice. Record yourself reading the passage below, about 15 seconds, somewhere quiet.
+        AI videos can speak in your own voice. Record yourself reading the passage below, about 15 seconds, somewhere quiet, or use a recording you already have.
       </p>
 
       {has && !sample && (
@@ -184,9 +217,40 @@ function VoiceSetup() {
           {recording ? <span className="h-6 w-6 rounded-[6px] bg-raised" /> : <IconWave size={30} />}
         </button>
         <p className="mt-3 text-[13px] font-semibold text-ink-soft" role="status">
-          {recording ? `Recording… ${Math.floor(seconds)}s (tap to stop)` : sample ? `Recorded ${Math.round(sample.seconds)} seconds` : has ? "Record again to replace it" : "Tap to record"}
+          {recording ? `Recording… ${Math.floor(seconds)}s (tap to stop)` : sample && !upload ? `Recorded ${Math.round(sample.seconds)} seconds` : has ? "Record again to replace it" : "Tap to record"}
         </p>
       </div>
+
+      {/* A recording you already have */}
+      <section className="glass mt-6 p-5">
+        <p className="text-[14px] font-semibold">Or use a recording you already have</p>
+        <p className="mt-1 text-[12.5px] text-ink-soft">An audio or video file with you speaking: a podcast, a voice note, one of your videos. Rupantar picks the clearest 20 seconds of your voice; you can move it.</p>
+        <input ref={picker} type="file" accept="audio/*,video/*" className="hidden" onChange={(e) => { void chooseFile(e.target.files?.[0]); e.target.value = ""; }} />
+        <button type="button" onClick={() => picker.current?.click()} disabled={busy || recording || !!reading} className="btn btn-ghost btn-sm mt-3 w-full disabled:opacity-40">
+          {upload ? `${upload.file.name.slice(0, 40)} · change` : "Choose audio or video file"}
+        </button>
+        {reading && <p className="mt-2 text-[12.5px] text-ink-soft" role="status">{reading}</p>}
+        {upload && !reading && (
+          <label className="mt-4 block">
+            <span className="flex justify-between text-[12px] text-ink-soft">
+              <span>Use 20 seconds from</span>
+              <span className="font-mono">{Math.floor(upload.start / 60)}:{String(Math.floor(upload.start % 60)).padStart(2, "0")}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, upload.duration - MIN_SEC)}
+              step={1}
+              value={upload.start}
+              onChange={(e) => setUpload({ ...upload, start: Number(e.target.value) })}
+              onPointerUp={() => void takeSample(upload.file, upload.start).catch((e) => setError((e as Error).message))}
+              onKeyUp={() => void takeSample(upload.file, upload.start).catch((e) => setError((e as Error).message))}
+              className="mt-2 w-full accent-[var(--teal)]"
+            />
+            <span className="mt-1 block text-[11.5px] text-ink-faint">Only your voice, no music or other people, works best.</span>
+          </label>
+        )}
+      </section>
 
       {sample && (
         <section className="glass mt-5 p-4">

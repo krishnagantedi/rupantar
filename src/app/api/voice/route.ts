@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   const form = await request.formData().catch(() => null);
   const sample = form?.get("sample");
   if (form?.get("consent") !== "yes") return NextResponse.json({ error: "Confirm this is your own voice first." }, { status: 400 });
-  if (!(sample instanceof Blob) || sample.size < 50_000) return NextResponse.json({ error: "The recording is too short. Read the full passage." }, { status: 400 });
+  if (!(sample instanceof Blob) || sample.size < 50_000) return NextResponse.json({ error: "The recording is too short. Use at least 8 seconds of you speaking." }, { status: 400 });
   if (sample.size > 8_000_000) return NextResponse.json({ error: "The recording is too long. Keep it under 20 seconds." }, { status: 400 });
 
   const { data: profile } = await supabase.from("profiles").select("content_language, voice_id, display_name").single();
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   } catch (e) {
     console.error("voice create failed", e);
     if (e instanceof VoiceError && e.status === 422) {
-      return NextResponse.json({ error: "That recording wasn't clear enough. Record again somewhere quiet, close to the phone." }, { status: 422 });
+      return NextResponse.json({ error: "That recording wasn't clear enough. Record again somewhere quiet, or pick a part of your file with only your voice." }, { status: 422 });
     }
     if (e instanceof VoiceError && (e.status === 403 || e.status === 401)) {
       return NextResponse.json({ error: "Voice cloning isn't switched on for Rupantar's account yet." }, { status: 503 });
