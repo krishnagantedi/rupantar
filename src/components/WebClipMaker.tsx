@@ -158,6 +158,7 @@ export function WebClipMaker({ projectId, projectTitle, index, short, segments, 
           initialFont=""
           initialPalette=""
           makeLabel="Download"
+          timeline
           timer={timer}
           onClose={() => setStep({ kind: "setup" })}
           onMake={(doc) => make(doc, step.startMs, step.endMs)}

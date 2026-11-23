@@ -1,6 +1,7 @@
 "use client";
 
-import type { CapDoc, CapEdit } from "@/lib/captionDoc";
+import type { VideoSample } from "mediabunny";
+import { keptOf, throughCuts, type CapDoc, type CapEdit } from "@/lib/captionDoc";
 import { captionPainter, H, loadFonts, W } from "@/lib/web/paint";
 
 /*
@@ -194,9 +195,14 @@ export async function timeCaptions(o: { file: File; projectId: string; startMs: 
 
 /* ---------- the finished clip ---------- */
 
+const FPS = 30;
+
 export type Framing = { mode: "crop" | "fit"; x: number }; // x: centre of the 9:16 window, 0..1 across the frame
 
-/** Cuts startMs..endMs, frames it 9:16, draws the captions, encodes an MP4. Returns the file. */
+/**
+ * Makes the finished clip: the kept parts of startMs..endMs back to back, framed 9:16, captions drawn,
+ * encoded as an MP4. Frames are read and drawn one by one, so cuts land exactly where they were made.
+ */
 export async function makeClip(o: {
   file: File;
   startMs: number;
@@ -207,66 +213,116 @@ export async function makeClip(o: {
   onProgress?: (p: number) => void;
   signal?: AbortSignal;
 }): Promise<Blob> {
-  const { Input, Output, BlobSource, BufferTarget, Mp4OutputFormat, ALL_FORMATS, Conversion, QUALITY_HIGH, canEncodeAudio } = await mb();
-  await loadFonts(o.doc, o.language);
-  const painter = captionPainter(o.doc, o.language);
+  const { Input, Output, BlobSource, BufferTarget, Mp4OutputFormat, ALL_FORMATS, VideoSampleSink, AudioSampleSink, CanvasSource, AudioSampleSource, QUALITY_HIGH, canEncodeAudio } = await mb();
+  const edited = throughCuts(o.doc);
+  await loadFonts(edited, o.language);
+  const painter = captionPainter(edited, o.language);
+  const keep = keptOf(o.doc).map(([a, b]) => [(o.startMs + a) / 1000, (o.startMs + b) / 1000] as [number, number]);
+  const total = keep.reduce((n, [a, b]) => n + b - a, 0);
+
+  const input = new Input({ source: new BlobSource(o.file), formats: ALL_FORMATS });
+  const vTrack = await input.getPrimaryVideoTrack();
+  if (!vTrack || !(await vTrack.canDecode())) throw new Error("This browser can't read that video. Try Chrome or Edge, or export the video as MP4 (H.264) first.");
+  const aTrack = await input.getPrimaryAudioTrack();
+  const hasAudio = !!aTrack && (await aTrack.canDecode());
+  const aac = await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: 48000, bitrate: 160000 }).catch(() => false);
+
   const canvas = new OffscreenCanvas(W, H);
   const ctx = canvas.getContext("2d")!;
   const bg = new OffscreenCanvas(90, 160);
   const bgx = bg.getContext("2d")!;
-  const startSec = o.startMs / 1000;
-  const aac = await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: 48000, bitrate: 160000 }).catch(() => false);
 
-  const input = new Input({ source: new BlobSource(o.file), formats: ALL_FORMATS });
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
-  const conv = await Conversion.init({
-    input,
-    output,
-    tracks: "primary",
-    trim: { start: startSec, end: o.endMs / 1000 },
-    video: {
-      codec: "avc",
-      quality: QUALITY_HIGH,
-      frameRate: 30,
-      forceTranscode: true,
-      processedWidth: W,
-      processedHeight: H,
-      process: (sample) => {
-        const vw = sample.displayWidth, vh = sample.displayHeight;
-        // Mediabunny gives sample times from the trim start, i.e. from the clip start
-        const ts = sample.timestamp;
-        ctx.fillStyle = "#000";
-        ctx.fillRect(0, 0, W, H);
-        if (o.framing.mode === "fit") {
-          // The whole frame, centred, over a blurred, zoomed copy of itself
-          // (drawn small and blurred there, then stretched: much faster than blurring at full size)
-          const s = Math.max(bg.width / vw, bg.height / vh);
-          sample.draw(bgx, (bg.width - vw * s) / 2, (bg.height - vh * s) / 2, vw * s, vh * s);
-          ctx.imageSmoothingQuality = "high";
-          ctx.drawImage(bg, -40, -70, W + 80, H + 140);
-          ctx.fillStyle = "rgba(0,0,0,.45)";
-          ctx.fillRect(0, 0, W, H);
-          const f = W / vw;
-          sample.draw(ctx, 0, (H - vh * f) / 2, W, vh * f);
-        } else {
-          // A 9:16 window of the frame, as wide as the height allows
-          const cw = Math.min(vw, (vh * 9) / 16), ch = (cw * 16) / 9;
-          const sx = Math.max(0, Math.min(vw - cw, o.framing.x * vw - cw / 2));
-          sample.draw(ctx, sx, (vh - ch) / 2, cw, ch, 0, 0, W, H);
+  const video = new CanvasSource(canvas, { codec: "avc", quality: QUALITY_HIGH, keyFrameInterval: 2 });
+  output.addVideoTrack(video, { frameRate: FPS });
+  // AAC where the browser has it (Windows, Mac); Opus otherwise, which YouTube and most players accept
+  const audio = hasAudio ? new AudioSampleSource({ codec: aac ? "aac" : "opus", bitrate: 160000 }) : null;
+  if (audio) output.addAudioTrack(audio);
+  await output.start();
+
+  const frame = (s0: VideoSample, outSec: number) => {
+    const vw = s0.displayWidth, vh = s0.displayHeight;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, W, H);
+    if (o.framing.mode === "fit") {
+      // The whole frame, centred, over a blurred copy of itself (drawn small, then stretched)
+      const s = Math.max(bg.width / vw, bg.height / vh);
+      s0.draw(bgx, (bg.width - vw * s) / 2, (bg.height - vh * s) / 2, vw * s, vh * s);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(bg, -40, -70, W + 80, H + 140);
+      ctx.fillStyle = "rgba(0,0,0,.45)";
+      ctx.fillRect(0, 0, W, H);
+      const f = W / vw;
+      s0.draw(ctx, 0, (H - vh * f) / 2, W, vh * f);
+    } else {
+      // A 9:16 window of the frame, as wide as the height allows
+      const cw = Math.min(vw, (vh * 9) / 16), ch = (cw * 16) / 9;
+      const sx = Math.max(0, Math.min(vw - cw, o.framing.x * vw - cw / 2));
+      s0.draw(ctx, sx, (vh - ch) / 2, cw, ch, 0, 0, W, H);
+    }
+    painter.draw(ctx, outSec * 1000);
+  };
+
+  try {
+    // Video: for each kept part, one frame every 1/30 s from the source frame showing at that moment
+    const vSink = new VideoSampleSink(vTrack);
+    let n = 0; // frames written
+    for (const [a, b] of keep) {
+      const first = n;
+      const frames = Math.round((b - a) * FPS);
+      const it = vSink.samples(a, b + 0.1)[Symbol.asyncIterator]();
+      let cur = await it.next();
+      let next = await it.next();
+      while (n - first < frames && !cur.done) {
+        if (o.signal?.aborted) throw new DOMException("Stopped", "AbortError");
+        const src = a + (n - first) / FPS;
+        while (!next.done && next.value.timestamp <= src + 1e-4) {
+          cur.value.close();
+          cur = next;
+          next = await it.next();
         }
-        painter.draw(ctx, ts * 1000);
-        return canvas;
-      },
-    },
-    // AAC where the browser has it (Windows, Mac); Opus otherwise, which YouTube and most players accept
-    audio: { codec: aac ? "aac" : "opus", bitrate: 160000 },
-    showWarnings: false,
-  });
-  if (!conv.isValid) throw new Error("This browser can't read that video. Try Chrome or Edge, or export the video as MP4 (H.264) first.");
-  if (o.onProgress) conv.onProgress = (p) => o.onProgress!(p);
-  o.signal?.addEventListener("abort", () => void conv.cancel());
-  await conv.execute();
+        frame(cur.value, n / FPS);
+        await video.add(n / FPS, 1 / FPS);
+        n++;
+        o.onProgress?.((n / FPS / total) * (audio ? 0.9 : 1));
+      }
+      if (!cur.done) cur.value.close();
+      if (!next.done) next.value.close();
+      await it.return?.(undefined);
+      // A part that ran out of frames early still takes its full length
+      n = first + frames;
+    }
+    video.close();
+
+    // Sound: the same parts, moved up to sit under their pictures
+    if (audio && aTrack) {
+      const aSink = new AudioSampleSink(aTrack);
+      let acc = 0, lastEnd = 0;
+      for (const [a, b] of keep) {
+        for await (const sample of aSink.samples(a, b)) {
+          if (o.signal?.aborted) throw new DOMException("Stopped", "AbortError");
+          const ts = acc + Math.max(0, sample.timestamp - a);
+          if (sample.timestamp + sample.duration <= a || ts + sample.duration <= lastEnd + 1e-3) {
+            sample.close();
+            continue;
+          }
+          sample.setTimestamp(Math.max(ts, lastEnd));
+          lastEnd = sample.timestamp + sample.duration;
+          await audio.add(sample);
+          sample.close();
+        }
+        acc += b - a;
+        lastEnd = Math.max(lastEnd, acc - 0.03);
+      }
+      audio.close();
+    }
+    await output.finalize();
+  } catch (e) {
+    await output.cancel().catch(() => undefined);
+    throw e;
+  }
+  o.onProgress?.(1);
   return new Blob([target.buffer!], { type: "video/mp4" });
 }
 

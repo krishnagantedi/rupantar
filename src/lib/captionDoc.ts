@@ -21,7 +21,88 @@ export type CapEdit = {
   motion?: CapMotion; // unset: varies by sentence
   hidden?: boolean;
 };
-export type CapDoc = { v: 1; startMs: number; endMs: number; font: string; palette: string; caps: CapEdit[]; savedAt: number };
+export type CapDoc = {
+  v: 1;
+  startMs: number;
+  endMs: number;
+  font: string;
+  palette: string;
+  caps: CapEdit[];
+  savedAt: number;
+  /** Timeline edits (website): the parts of the clip kept, in order, ms from the clip start. Unset: all of it */
+  keep?: [number, number][];
+};
+
+/** The parts of the clip that stay in the finished video */
+export function keptOf(doc: CapDoc): [number, number][] {
+  const len = doc.endMs - doc.startMs;
+  const k = (doc.keep ?? [[0, len]]).map(([a, b]) => [Math.max(0, a), Math.min(len, b)] as [number, number]).filter(([a, b]) => b - a >= 100);
+  return k.length ? k : [[0, len]];
+}
+
+/** Length of the finished clip after cuts, ms */
+export function editedLength(doc: CapDoc) {
+  return keptOf(doc).reduce((n, [a, b]) => n + b - a, 0);
+}
+
+/** Splits the kept part under t into two at t */
+export function splitAt(doc: CapDoc, t: number): CapDoc {
+  const keep = keptOf(doc);
+  const i = keep.findIndex(([a, b]) => t > a + 150 && t < b - 150);
+  if (i < 0) return doc;
+  const [a, b] = keep[i];
+  const at = Math.round(t);
+  return { ...doc, keep: [...keep.slice(0, i), [a, at], [at, b], ...keep.slice(i + 1)] };
+}
+
+/** Removes the kept part under t (the last part can't be removed) */
+export function removeAt(doc: CapDoc, t: number): CapDoc {
+  const keep = keptOf(doc);
+  if (keep.length < 2) return doc;
+  const i = keep.findIndex(([a, b]) => t >= a && t < b);
+  return i < 0 ? doc : { ...doc, keep: keep.filter((_, j) => j !== i) };
+}
+
+/**
+ * The captions on the finished clip's clock: words in removed parts are dropped, the rest moved up.
+ * Returns a doc whose times run 0..editedLength.
+ */
+export function throughCuts(doc: CapDoc): CapDoc {
+  const keep = keptOf(doc);
+  const at = (t: number) => {
+    let acc = 0;
+    for (const [a, b] of keep) {
+      if (t >= a && t <= b) return acc + t - a;
+      acc += b - a;
+    }
+    return null;
+  };
+  const len = editedLength(doc);
+  const caps: CapEdit[] = [];
+  for (const c of doc.caps) {
+    const words: string[] = [];
+    const wordMs: number[] = [];
+    let lastSrc = c.startMs;
+    c.words.forEach((w, i) => {
+      const src = c.wordMs[i] ?? c.startMs;
+      const m = at(src);
+      if (m !== null) {
+        words.push(w);
+        wordMs.push(m);
+        lastSrc = src;
+      }
+    });
+    if (!words.length) continue;
+    // Ends where it ended, or where the part holding its last word ends
+    const part = keep.find(([a, b]) => lastSrc >= a && lastSrc <= b)!;
+    const end = at(Math.min(c.endMs, part[1])) ?? wordMs[wordMs.length - 1] + 400;
+    const kept = c.key !== undefined && c.key >= 0 ? words.indexOf(c.words[c.key]) : undefined;
+    caps.push({ ...c, words, wordMs, text: words.join(" "), startMs: wordMs[0], endMs: Math.min(len, Math.max(end, wordMs[0] + 300)), key: kept === undefined ? c.key : kept });
+  }
+  // No overlaps after moving things up
+  for (let i = 0; i + 1 < caps.length; i++) if (caps[i].endMs > caps[i + 1].startMs) caps[i] = { ...caps[i], endMs: Math.max(caps[i].startMs + 200, caps[i + 1].startMs) };
+  return { ...doc, caps, keep: undefined };
+}
 
 const key = (projectId: string, index: number) => `rupantar.capdoc.${projectId}.${index}`;
 

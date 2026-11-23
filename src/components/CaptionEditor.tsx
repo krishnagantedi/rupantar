@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconPlay } from "@/components/icons";
+import { Timeline } from "@/components/Timeline";
 import { FACES, face } from "@/components/LookPicker";
-import { autoKey, type CapDoc, type CapEdit, type CapMotion, type CapPos, loadDoc, merge, retext, saveDoc, shift, split } from "@/lib/captionDoc";
+import { autoKey, keptOf, type CapDoc, type CapEdit, type CapMotion, type CapPos, loadDoc, merge, retext, saveDoc, shift, split } from "@/lib/captionDoc";
 import { FONT_SETS, PALETTES, type Palette } from "@/lib/styles";
 
 /* Places a caption can snap to; "Auto" leaves it to the phone, which moves captions around the face */
@@ -53,7 +54,7 @@ const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms
  * key word, place (drag it on the video), font, colours, size, entrance and timing; split, merge or hide it.
  * Edits are saved for this Short on this phone, and "Make clip" renders them exactly.
  */
-export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, framing, initialFont, initialPalette, onClose, onMake, timer, frameX, makeLabel }: {
+export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, framing, initialFont, initialPalette, onClose, onMake, timer, frameX, makeLabel, timeline }: {
   projectId: string;
   index: number;
   uri: string;
@@ -70,6 +71,8 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
   /** Where the 9:16 window sits across a wide frame, 0..1 (website) */
   frameX?: number;
   makeLabel?: string;
+  /** Trim, split and delete parts of the clip (website) */
+  timeline?: boolean;
 }) {
   const [doc, setDoc] = useState<CapDoc | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,6 +128,22 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
     import("@capacitor/core").then(({ Capacitor }) => setSrc(Capacitor.convertFileSrc(uri))).catch(() => setSrc(uri));
   }, [prepare, uri]);
 
+  // The latest doc for the playback loop, and timeline undo
+  const docRef = useRef<CapDoc | null>(null);
+  useEffect(() => {
+    docRef.current = doc;
+  }, [doc]);
+  const [cutHistory, setCutHistory] = useState<CapDoc["keep"][]>([]);
+  const editCuts = (d: CapDoc) => {
+    setCutHistory((h) => [...h.slice(-30), doc?.keep]);
+    setDoc(d);
+  };
+  const undoCuts = () => {
+    const prev = cutHistory[cutHistory.length - 1];
+    setCutHistory((h) => h.slice(0, -1));
+    setDoc((d) => (d ? { ...d, keep: prev } : d));
+  };
+
   // Keep edits saved as they happen
   useEffect(() => {
     if (doc) saveDoc(projectId, index, doc);
@@ -147,16 +166,23 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
       const v = video.current;
       if (v) {
         const now = v.currentTime * 1000 - startMs;
-        if (now >= lenMs) {
-          v.currentTime = startMs / 1000;
-          setT(0);
+        // With timeline cuts, playback jumps over removed parts and loops from the first kept one
+        const keep = timeline && docRef.current ? keptOf(docRef.current) : [[0, lenMs] as [number, number]];
+        const inside = keep.some(([a, b]) => now >= a - 30 && now < b);
+        if (now >= keep[keep.length - 1][1] || now >= lenMs) {
+          v.currentTime = (startMs + keep[0][0]) / 1000;
+          setT(keep[0][0]);
+        } else if (!inside) {
+          const next = keep.find(([a]) => a > now) ?? keep[0];
+          v.currentTime = (startMs + next[0]) / 1000;
+          setT(next[0]);
         } else setT(Math.max(0, now));
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, startMs, lenMs]);
+  }, [playing, startMs, lenMs, timeline]);
 
   const seek = (ms: number) => {
     const v = video.current;
@@ -235,7 +261,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
         <div className="flex justify-center">
           <div
             ref={box}
-            className="relative aspect-[9/16] h-[38vh] max-w-full touch-none lg:h-[64vh] overflow-hidden rounded-[18px] border border-edge bg-black"
+            className={`relative aspect-[9/16] ${timeline ? "h-[32vh]" : "h-[38vh]"} max-w-full touch-none lg:h-[60vh] overflow-hidden rounded-[18px] border border-edge bg-black`}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
@@ -276,9 +302,15 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
           <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-ink">
             {playing ? <span className="flex gap-1"><span className="h-3.5 w-1 rounded bg-ink" /><span className="h-3.5 w-1 rounded bg-ink" /></span> : <IconPlay size={16} />}
           </button>
-          <input type="range" min={0} max={lenMs} step={50} value={t} onChange={(e) => seek(Number(e.target.value))} aria-label="Position" className="h-1 flex-1 accent-[var(--teal)]" />
+          {timeline ? (
+            <span className="flex-1 text-[12px] text-ink-faint">Tap the track to move. Drag a part&rsquo;s edges to trim.</span>
+          ) : (
+            <input type="range" min={0} max={lenMs} step={50} value={t} onChange={(e) => seek(Number(e.target.value))} aria-label="Position" className="h-1 flex-1 accent-[var(--teal)]" />
+          )}
           <span className="w-[78px] text-right font-mono text-[11.5px] text-ink-faint">{clock(t)} / {clock(lenMs)}</span>
         </div>
+
+        {timeline && doc && <Timeline doc={doc} t={t} onSeek={seek} onChange={editCuts} onUndo={undoCuts} canUndo={cutHistory.length > 0} />}
 
         {/* Caption strip */}
         <div ref={strip} className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">

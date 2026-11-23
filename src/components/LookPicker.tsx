@@ -11,7 +11,8 @@ export const FACES = [...new Set(Object.values(FONT_SETS).flatMap(({ set }) => [
 
 export function face(f: FontSpec): React.CSSProperties {
   return {
-    fontFamily: fam(f),
+    // Telugu, Hindi and Tamil letters fall back to Anek (loaded by the app), like the finished video
+    fontFamily: `${fam(f)}, "Anek Telugu Variable", "Anek Devanagari Variable", "Anek Tamil Variable", sans-serif`,
     fontWeight: f.wght ?? 400,
     fontVariationSettings: f.axes,
   };
