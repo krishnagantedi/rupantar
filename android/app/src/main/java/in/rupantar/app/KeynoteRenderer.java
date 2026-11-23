@@ -141,7 +141,10 @@ final class KeynoteRenderer extends BitmapOverlay {
     private float headSpacing;
 
     private Typeface bold, black, medium, serif;
-    private final Typeface mono, script;
+    private final Typeface mono, script, devanagari, chalkHand;
+    // A named style from the style library (its slug), drawn with its own surface and scene change
+    private final String skin;
+    private Paint grainPaint;
     private final int accent, accent2;
     private final List<Line> lines;
     private final long totalUs;
@@ -182,6 +185,9 @@ final class KeynoteRenderer extends BitmapOverlay {
         accent = dark ? LIME : GREEN;
         accent2 = CORAL;
 
+        skin = pal.optString("name", "");
+        devanagari = asset(assets, "AnekDevanagari.ttf", Typeface.SERIF);
+        chalkHand = asset(assets, "Caveat.ttf", Typeface.SERIF);
         typeStyle = style == null ? "keynote" : style.optString("type", "keynote");
         Typeface inter800 = font(assets, 800), inter700 = font(assets, 700), inter500 = font(assets, 500);
         Typeface instrument = asset(assets, "InstrumentSerif-Italic.ttf", Typeface.create(Typeface.SERIF, Typeface.ITALIC));
@@ -411,6 +417,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         }
         if (layer >= 0) c.restoreToCount(layer);
         c.restoreToCount(save);
+        skinAfter(c, local);
         if (hud) drawHud(c, t, li);
         if (presenter) presenterWindow(c, t);
 
@@ -1894,9 +1901,138 @@ final class KeynoteRenderer extends BitmapOverlay {
         if (!l.kicker.isEmpty()) text(c, plainOf(l.kicker), W / 2f, H * 0.14f, 30, medium, soft, rise(s, 0), Paint.Align.CENTER, W - 2 * M);
     }
 
+    /* ---------- style-library skins (same as motionPaint.ts): a style's own surface, texture and scene change ---------- */
+
+    private boolean skinBackground(Canvas c) {
+        switch (skin) {
+            case "bahi-khata": {
+                // a cream ledger page: blue rules, a red double margin, शुभ लाभ at the top, gold marks
+                c.drawColor(bg);
+                p.setShader(new RadialGradient(W / 2f, H / 2f, H * 0.75f, new int[]{0x00785020, 0x00785020, 0x2E785020}, new float[]{0, 0.4f, 1}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, W, H, p);
+                p.setShader(null);
+                p.setColor(0xFF9B1B1B);
+                c.drawRect(0, 0, W, 26, p);
+                c.drawRect(0, H - 26, W, H, p);
+                p.setColor(0x241D2B53);
+                for (float y = 236; y < H - 60; y += 62) c.drawRect(0, y, W, y + 2, p);
+                p.setColor(0x8CC0392B);
+                c.drawRect(M - 30, 26, M - 27.5f, H - 26, p);
+                c.drawRect(M - 22, 26, M - 19.5f, H - 26, p);
+                c.drawRect(W - 34, 26, W - 31.5f, H - 26, p);
+                tp.setTypeface(devanagari);
+                tp.setTextSize(40);
+                tp.setLetterSpacing(0);
+                tp.setColor(0xFF9B1B1B);
+                tp.setTextAlign(Paint.Align.CENTER);
+                c.drawText("॥ शुभ लाभ ॥", W / 2f, 84, tp);
+                tp.setTextAlign(Paint.Align.LEFT);
+                p.setColor(0xFFC9A227);
+                stroke.setColor(0xFFC9A227);
+                stroke.setStrokeWidth(2.5f);
+                for (int sx = -1; sx <= 1; sx += 2) {
+                    c.drawCircle(W / 2f + sx * 170, 70, 6, p);
+                    c.drawCircle(W / 2f + sx * 170, 70, 13, stroke);
+                }
+                return true;
+            }
+            case "blackboard": {
+                // a green-black board in a wooden frame, ghosted with old eraser marks, the date in the corner
+                c.drawColor(bg);
+                for (int i = 0; i < 5; i++) {
+                    int sv = c.save();
+                    c.translate(W * (0.15f + 0.7f * rnd(i, 31)), H * (0.15f + 0.7f * rnd(i, 32)));
+                    c.rotate((float) Math.toDegrees(rnd(i, 33) * 0.6f - 0.3f));
+                    c.scale(1.8f, 0.55f);
+                    p.setShader(new RadialGradient(0, 0, 260, 0x0DFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                    c.drawCircle(0, 0, 260, p);
+                    p.setShader(null);
+                    c.restoreToCount(sv);
+                }
+                java.util.Calendar d = java.util.Calendar.getInstance();
+                tp.setTypeface(chalkHand);
+                tp.setTextSize(34);
+                tp.setLetterSpacing(0);
+                tp.setColor(0x8CF2F2EB);
+                tp.setTextAlign(Paint.Align.RIGHT);
+                c.drawText("Date: " + d.get(java.util.Calendar.DAY_OF_MONTH) + "/" + (d.get(java.util.Calendar.MONTH) + 1) + "/" + d.get(java.util.Calendar.YEAR), W - 50, 88, tp);
+                tp.setTextAlign(Paint.Align.LEFT);
+                p.setColor(0xFF6B4A2B);
+                c.drawRect(0, 0, W, 18, p);
+                c.drawRect(0, H - 18, W, H, p);
+                c.drawRect(0, 0, 18, H, p);
+                c.drawRect(W - 18, 0, W, H, p);
+                p.setColor(0x14FFFFFF);
+                c.drawRect(18, 18, W - 18, 21, p);
+                return true;
+            }
+            case "chart-pop": {
+                // a deep-navy canvas with a faint data grid
+                c.drawColor(bg);
+                p.setColor(0x123A86FF);
+                for (float x = 0; x <= W; x += 60) c.drawRect(x, 0, x + 1, H, p);
+                for (float y = 0; y <= H; y += 60) c.drawRect(0, y, W, y + 1, p);
+                glow(c, W * 0.8f, H * 0.15f, 500, 0x2E3A86FF);
+                p.setColor(0xCCFFBE0B);
+                c.drawRect(M, H - 90, M + 60, H - 86, p);
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+    /** Fine specks in the board colour, laid over everything so chalk looks like chalk */
+    private Paint chalkGrain() {
+        if (grainPaint != null) return grainPaint;
+        Bitmap g = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
+        Canvas gc = new Canvas(g);
+        Paint sp = new Paint();
+        for (int i = 0; i < 2600; i++) {
+            sp.setColor(withAlpha(bg, 0.35f + 0.5f * rnd(i, 21)));
+            float x = rnd(i, 22) * 256, y = rnd(i, 23) * 256;
+            gc.drawRect(x, y, x + 1 + rnd(i, 24) * 1.6f, y + 1 + rnd(i, 25) * 1.6f, sp);
+        }
+        grainPaint = new Paint();
+        grainPaint.setShader(new android.graphics.BitmapShader(g, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+        grainPaint.setAlpha(140);
+        return grainPaint;
+    }
+
+    /** The style's own touch over the scene: chalk grain, and its own way into a new scene */
+    private void skinAfter(Canvas c, float local) {
+        if ("blackboard".equals(skin)) {
+            c.drawRect(18, 18, W - 18, H - 18, chalkGrain());
+            float k = clamp(local / 0.5f);
+            if (k < 1) {
+                // the duster wipes the board clean, revealing the new scene behind it
+                float x = -160 + ease(k) * (W + 320);
+                p.setColor(bg);
+                c.drawRect(x + 120, 18, W, H - 18, p);
+                p.setShader(new LinearGradient(x - 120, 0, x + 120, 0, new int[]{bg & 0x00FFFFFF, 0x1FF2F2EB, bg}, new float[]{0, 0.5f, 1}, Shader.TileMode.CLAMP));
+                c.drawRect(x - 120, 18, x + 120, H - 18, p);
+                p.setShader(null);
+            }
+        } else if ("bahi-khata".equals(skin)) {
+            float k = clamp(local / 0.45f);
+            if (k < 1) {
+                // the next page turns in from the right
+                float x = W * (1 - ease(k));
+                int sv = c.save();
+                c.clipRect(x, 0, W, H);
+                skinBackground(c);
+                c.restoreToCount(sv);
+                p.setShader(new LinearGradient(x - 60, 0, x, 0, 0x005A3C14, 0x475A3C14, Shader.TileMode.CLAMP));
+                c.drawRect(x - 60, 26, x, H - 26, p);
+                p.setShader(null);
+            }
+        }
+    }
+
     /* ---------- background ---------- */
 
     private void drawBackground(Canvas c, float t, int li) {
+        if (skinBackground(c)) return;
         c.drawColor(bg);
         if (dark) {
             // Two slow aurora glows that drift and swap sides between scenes
