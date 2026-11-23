@@ -114,11 +114,11 @@ const CLIP_BASE: ClipSteps = {
   pictures: false,
   dub: false,
   dubLanguage: "hi",
-  dubVoice: "xfemale",
+  dubVoice: "female",
   length: 0,
 };
 
-const AI_BASE: AiSteps = { voice: "xfemale", preset: "", type: "", pictures: true, cameraMotion: true, transitions: "lively" };
+const AI_BASE: AiSteps = { voice: "female", preset: "", type: "", pictures: true, cameraMotion: true, transitions: "lively" };
 
 export const BUILT_IN: Formula[] = [
   {
@@ -237,7 +237,7 @@ export function cleanFormula(v: unknown): Formula | null {
   if (s.captionPlace !== "bottom") s.captionPlace = "smart";
   if (s.ifCaptioned !== "top") s.ifCaptioned = "skip";
   if (!(s.dubLanguage in DUB_LANGUAGES)) s.dubLanguage = "hi";
-  if (!(s.dubVoice in VOICE_LABEL)) s.dubVoice = "xfemale";
+  if (!(s.dubVoice in VOICE_LABEL)) s.dubVoice = "female";
   if (![15, 30, 45, 60, 0].includes(s.length)) s.length = 0;
   return { id, name, blurb, kind: "clip", steps: s, art };
 }

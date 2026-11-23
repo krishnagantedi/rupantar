@@ -165,7 +165,7 @@ export function FormulaEditor({
 }
 
 const CLIP_DEFAULT: ClipSteps = { ...(BUILT_IN[0].steps as ClipSteps) };
-const AI_DEFAULT: AiSteps = { voice: "xfemale", preset: "", type: "", pictures: true, cameraMotion: true, transitions: "lively" };
+const AI_DEFAULT: AiSteps = { voice: "female", preset: "", type: "", pictures: true, cameraMotion: true, transitions: "lively" };
 
 /* ---------- rows ---------- */
 

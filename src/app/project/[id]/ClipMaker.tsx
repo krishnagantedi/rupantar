@@ -38,13 +38,13 @@ type Stage =
   | { kind: "error"; message: string };
 
 type Voice = "male" | "female" | "xmale" | "xfemale" | "mine";
-const VOICE_KEY = "rupantar.voice";
+const VOICE_KEY = "rupantar.voice.v2";
 const VOICES: { id: Voice; label: string; hint: string; tag?: string; wave: number[] }[] = [
+  { id: "female", label: "Standard female", hint: "Clear, natural Indian-language narration", wave: [50, 60, 55, 65, 50, 60] },
+  { id: "male", label: "Standard male", hint: "Clear, natural Indian-language narration", wave: [55, 65, 50, 60, 55, 62] },
   { id: "mine", label: "My voice", hint: "Your recorded voice sample reads the script", wave: [40, 75, 55, 95, 60, 80, 35] },
   { id: "xfemale", label: "Expressive female", hint: "More emotion and pitch", tag: "New", wave: [30, 90, 50, 100, 40, 70] },
   { id: "xmale", label: "Expressive male", hint: "More emotion and pitch", tag: "New", wave: [45, 100, 35, 85, 60, 90] },
-  { id: "female", label: "Standard female", hint: "Clear, steady narration", wave: [50, 60, 55, 65, 50, 60] },
-  { id: "male", label: "Standard male", hint: "Clear, steady narration", wave: [55, 65, 50, 60, 55, 62] },
 ];
 
 
@@ -92,9 +92,9 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     } catch {}
   };
   const [voice, setVoiceState] = useState<Voice>(() => {
-    if (typeof window === "undefined") return "xfemale";
+    if (typeof window === "undefined") return "female";
     const v = localStorage.getItem(VOICE_KEY) as Voice | null;
-    return v && VOICES.some((x) => x.id === v) ? v : "xfemale";
+    return v && VOICES.some((x) => x.id === v) ? v : "female";
   });
   const setVoice = (v: Voice) => {
     setVoiceState(v);
