@@ -89,7 +89,7 @@ export function PlanView({ summary }: { summary: Summary }) {
       </p>
 
       {/* Price and action, always in reach */}
-      <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))]">
+      <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[460px] px-4 lg:left-[240px] lg:max-w-[720px] pb-[max(14px,env(safe-area-inset-bottom))]">
         <div className="frost rounded-[26px] p-3">
           <div className="flex items-baseline justify-between px-2 pb-3 pt-1">
             <span>

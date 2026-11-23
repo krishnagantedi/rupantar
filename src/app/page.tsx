@@ -12,19 +12,19 @@ export default function Welcome() {
   const dest = !signedIn ? "/sign-in/" : onboarded ? "/home/" : "/language/";
 
   return (
-    <main className="flex min-h-dvh flex-col pb-8 pt-6">
-      <div className="flex items-center gap-2.5">
+    <main className="flex min-h-dvh flex-col pb-8 pt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:content-center lg:gap-x-20 lg:py-10">
+      <div className="flex items-center gap-2.5 lg:fixed lg:left-1/2 lg:top-6 lg:w-full lg:max-w-[1100px] lg:-translate-x-1/2">
         <Mark size={30} />
         <span className="text-[19px] font-semibold tracking-[-0.03em]">rupantar</span>
       </div>
 
-      <HeroArt />
+      <div className="lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-center"><HeroArt /></div>
 
-      <h1 className="rise mt-2 text-[38px] font-semibold leading-[1.04] tracking-[-0.045em] [animation-delay:200ms]">
+      <h1 className="rise mt-2 text-[38px] lg:mt-0 lg:text-[60px] font-semibold leading-[1.04] tracking-[-0.045em] [animation-delay:200ms]">
         One long video.
         <span className="block text-teal">A week of Shorts.</span>
       </h1>
-      <p className="rise mt-4 text-[15px] leading-relaxed text-ink-soft [animation-delay:280ms]">
+      <p className="rise mt-4 text-[15px] leading-relaxed text-ink-soft lg:max-w-[520px] lg:text-[17px] [animation-delay:280ms]">
         Rupantar writes Shorts, posts and captions from your video, then turns them into finished vertical videos, in the language you speak.
       </p>
 
@@ -43,11 +43,11 @@ export default function Welcome() {
         <span className="font-mono text-[11px] text-ink-faint">+4 soon</span>
       </div>
 
-      <div className="mt-auto flex flex-col gap-3 pt-10">
-        <button type="button" onClick={() => router.push(dest)} className="btn btn-teal w-full">
+      <div className="mt-auto flex flex-col gap-3 pt-10 lg:mt-0 lg:flex-row lg:pt-8">
+        <button type="button" onClick={() => router.push(dest)} className="btn btn-teal w-full lg:w-auto lg:px-7">
           {ready && signedIn ? "Continue" : "Get started"} <IconArrow size={18} />
         </button>
-        <Link href="/project/sample/" className="btn btn-ghost w-full">
+        <Link href="/project/sample/" className="btn btn-ghost w-full lg:w-auto lg:px-7">
           See a sample week
         </Link>
       </div>
@@ -63,7 +63,7 @@ function HeroArt() {
     { tilt: "rotate-[7deg]", top: "top-6", left: "right-0", ring: "border-coral", tint: "bg-coral", hook: <>यह <span className="text-coral">गलती</span> मत करो</>, script: "script-hi", score: "88" },
   ];
   return (
-    <div className="relative mt-8 h-[330px]" aria-hidden="true">
+    <div className="relative mt-8 h-[330px] lg:mt-0 lg:scale-[1.15]" aria-hidden="true">
       <p className="rise font-mono text-[11px] tracking-[0.06em] text-ink-faint">YOUR 1 HR 12 MIN PODCAST</p>
       {/* The long video as a timeline with three highlighted moments */}
       <div className="rise mt-2 flex h-12 items-center gap-[3px] rounded-[14px] border border-edge bg-surface px-3 [animation-delay:60ms]">

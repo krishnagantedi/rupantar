@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { IconPlay, IconScript, IconUpload } from "@/components/icons";
 import { isApp } from "@/lib/native";
 import type { VideoJob } from "@/lib/native/clips";
+import { WebVideos } from "./WebVideos";
 
 const noop = () => () => {};
 
@@ -57,16 +58,7 @@ export default function VideosPage() {
     }
   }
 
-  if (!app) {
-    return (
-      <main>
-        <h1 className="h-large pt-2">Videos</h1>
-        <section className="glass mt-4 p-5 text-[13px] text-ink-soft">
-          Clips and AI videos are made on your phone in the Rupantar Android app. They&rsquo;ll be listed here, with their progress.
-        </section>
-      </main>
-    );
-  }
+  if (!app) return <WebVideos />;
 
   const shown = (jobs ?? []).filter((j) => filter === "all" || j.kind === filter);
   const active = (jobs ?? []).filter((j) => j.stage !== "ready" && j.stage !== "failed").length;
@@ -113,7 +105,7 @@ export default function VideosPage() {
         </section>
       )}
 
-      <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-5">
+      <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-5">
         {shown.map((j, i) => {
           const working = j.stage === "preparing" || j.stage === "queued" || j.stage === "framing" || j.stage === "rendering";
           return (

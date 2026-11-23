@@ -35,11 +35,12 @@ export function HomeView({ summary, latest }: { summary: Summary; latest: Projec
 
       <UsageBanner summary={summary} />
 
+      <div className="lg:mt-6 lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
       {/* The one thing people come here to do */}
-      <section className="rise glass mt-6 overflow-hidden p-5 [animation-delay:60ms]" aria-labelledby="bring">
+      <section className="rise glass mt-6 lg:mt-0 overflow-hidden p-5 [animation-delay:60ms]" aria-labelledby="bring">
         <h2 id="bring" className="text-[17px] font-semibold tracking-[-0.02em]">Bring a long video</h2>
         <p className="mt-1 text-[13px] text-ink-soft">A podcast, a vlog or a talk. Rupantar writes your week from it.</p>
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
+        <div className="mt-4 grid grid-cols-2 gap-2.5 lg:gap-4">
           <Link href="/new/#link" className="flex flex-col gap-3 rounded-[16px] border border-edge bg-raised p-3.5 transition-colors hover:border-edge-strong active:scale-[0.98]">
             <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#ff0033] text-white"><IconPlay size={16} /></span>
             <span className="text-[13.5px] font-semibold leading-tight">From my YouTube</span>
@@ -56,7 +57,7 @@ export function HomeView({ summary, latest }: { summary: Summary; latest: Projec
       </section>
 
       {/* This month, as one compact strip */}
-      <section className="rise glass mt-3 p-4 [animation-delay:120ms]" aria-label="This month">
+      <section className="rise glass mt-3 p-4 lg:mt-0 lg:p-5 [animation-delay:120ms]" aria-label="This month">
         <div className="flex items-baseline justify-between">
           <span className="label">THIS MONTH</span>
           <span className="font-mono text-[11.5px] text-ink-faint">{Math.round(pct * 100)}% used</span>
@@ -78,7 +79,9 @@ export function HomeView({ summary, latest }: { summary: Summary; latest: Projec
         </dl>
       </section>
 
-      <section className="rise mt-7 [animation-delay:180ms]" aria-labelledby="latest">
+      </div>
+
+      <section className="rise mt-7 lg:mt-10 lg:max-w-[720px] [animation-delay:180ms]" aria-labelledby="latest">
         <div className="flex items-baseline justify-between">
           <h2 id="latest" className="h-card">Latest</h2>
           {latest && <Link href="/projects/" className="text-[13px] font-medium text-teal">See all</Link>}

@@ -5,7 +5,8 @@ import { IconPlay } from "@/components/icons";
 import { CaptionEditor } from "@/components/CaptionEditor";
 import type { Segment } from "@/lib/data";
 import type { ShortScript } from "@/lib/mock";
-import type { CapDoc } from "@/lib/captionDoc";
+import { editedLength, type CapDoc } from "@/lib/captionDoc";
+import { posterOf, saveVideo } from "@/lib/web/library";
 import { clipRange, phrasesFor } from "@/lib/runFormula";
 import { browserCanMake, durationOf, makeClip, saveFile, timeCaptions } from "@/lib/web/media";
 
@@ -89,6 +90,10 @@ export function WebClipMaker({ projectId, projectTitle, index, short, segments, 
       const name = `${projectTitle.replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 40) || "rupantar"} - short ${index + 1}.mp4`;
       saveFile(blob, name);
       setStep({ kind: "done", url: URL.createObjectURL(blob), name });
+      // Also kept in this browser, for the Videos page
+      posterOf(blob)
+        .then((thumb) => saveVideo({ id: `${projectId}-${index}-${Date.now().toString(36)}`, kind: "clip", title: short.hook || `Short ${index + 1}`, projectId, projectTitle, shortIndex: index, createdAt: Date.now(), durationMs: editedLength(doc), thumb, blob }))
+        .catch(() => undefined);
     } catch (e) {
       if (abort.current.signal.aborted) setStep({ kind: "setup" });
       else setStep({ kind: "error", message: (e as Error).message || "The clip couldn't be made in this browser." });
@@ -179,7 +184,7 @@ export function WebClipMaker({ projectId, projectTitle, index, short, segments, 
       {step.kind === "done" && (
         <div className="rounded-[18px] border border-edge bg-surface p-4">
           <video src={step.url} controls playsInline className="mx-auto aspect-[9/16] max-h-[60vh] rounded-[14px] bg-black" />
-          <p className="mt-3 text-[13px]">Saved to your downloads as “{step.name}”.</p>
+          <p className="mt-3 text-[13px]">Saved to your downloads as “{step.name}”. It&rsquo;s also on the Videos page.</p>
           <div className="mt-3 flex gap-2">
             <a href={step.url} download={step.name} className="btn btn-ghost btn-sm">Download again</a>
             <button type="button" className="btn btn-teal btn-sm flex-1" onClick={() => setStep({ kind: "setup" })}>Make another version</button>

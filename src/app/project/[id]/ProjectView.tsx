@@ -144,9 +144,12 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
   }
 
   return (
-    <main className="pb-36 pt-4">
+    <main className="pb-36 pt-4 lg:pb-12">
       <ScreenHeader title={project.title} action={sample ? undefined : <ProjectMenu projectId={project.id} title={project.title} shareAll={allText} />} />
 
+      {/* On a computer: the video and its details on the left, the week's content on the right */}
+      <div className="lg:grid lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-10">
+      <aside className="lg:sticky lg:top-6">
       <div className="relative">
         <Thumb project={project} size="lg" />
         <span className="absolute bottom-4 right-4 flex h-12 w-12 items-center justify-center rounded-full bg-raised text-teal shadow-lg" aria-hidden="true">
@@ -180,7 +183,17 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
         </div>
       )}
 
-      <div role="tablist" aria-label="Content" className="-mx-5 mt-5 flex gap-2 overflow-x-auto px-5 pb-1">
+      <div className="mt-5 hidden flex-col gap-2 lg:flex">
+        <button type="button" onClick={() => { copy(allText); notify("Everything copied"); }} className="btn btn-teal w-full">Copy all</button>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => download(`${project.id}-week.txt`, allText)} className="btn btn-sm flex-1 border border-edge bg-raised text-ink"><IconDownload size={17} /> .txt</button>
+          <button type="button" onClick={exportSrt} className="btn btn-sm flex-1 border border-edge bg-raised text-ink"><IconDownload size={17} /> .srt captions</button>
+        </div>
+      </div>
+      </aside>
+
+      <section className="min-w-0">
+      <div role="tablist" aria-label="Content" className="-mx-5 mt-5 flex lg:mx-0 lg:mt-0 lg:px-0 gap-2 overflow-x-auto px-5 pb-1">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className="chip">
             {t.label}
@@ -201,7 +214,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
         )}
 
         {tab === "posts" && (
-          <ul className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-3 lg:grid lg:grid-cols-2">
             {pack.posts.map((p, i) => (
               <li key={i} className="glass p-4">
                 <div className="flex items-center gap-2">
@@ -283,9 +296,12 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
         )}
       </div>
 
-      {/* Sticky action bar, like "Start Workout" */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-bg via-bg/90 to-transparent" aria-hidden="true" />
-      <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[calc(100%-2.5rem)] max-w-[420px] gap-2">
+      </section>
+      </div>
+
+      {/* Sticky action bar (phones; on a computer these sit under the video) */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 lg:hidden bg-gradient-to-t from-bg via-bg/90 to-transparent" aria-hidden="true" />
+      <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[calc(100%-2.5rem)] max-w-[420px] gap-2 lg:hidden">
         <button type="button" onClick={() => download(`${project.id}-week.txt`, allText)} aria-label="Export as .txt" className="btn !px-4 border border-edge bg-raised text-ink">
           <IconDownload size={19} /> .txt
         </button>

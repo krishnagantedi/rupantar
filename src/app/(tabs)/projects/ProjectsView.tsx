@@ -100,7 +100,7 @@ export function ProjectsView({ projects, summary }: { projects: Project[]; summa
 
       {projects.length === 0 ? (
         <section className="mt-6">
-          <Link href="/new/" className="flex aspect-[16/10] flex-col items-center justify-center gap-3 rounded-[22px] border border-dashed border-edge-strong bg-surface/60">
+          <Link href="/new/" className="flex aspect-[16/10] flex-col lg:mx-auto lg:aspect-[16/7] lg:max-w-[720px] items-center justify-center gap-3 rounded-[22px] border border-dashed border-edge-strong bg-surface/60">
             <span className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-teal text-on-accent"><IconPlus size={22} /></span>
             <span className="text-[15px] font-semibold">Bring your first video</span>
           </Link>
@@ -109,14 +109,14 @@ export function ProjectsView({ projects, summary }: { projects: Project[]; summa
           </p>
         </section>
       ) : (
-        <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-5">
+        <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:mt-6 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-8">
           {list.map((p, i) => (
             <li key={p.id} className="rise" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
               <Card p={p} />
             </li>
           ))}
           {list.length === 0 && (
-            <li className="col-span-2 rounded-[20px] border border-edge bg-surface p-5 text-center text-[13px] text-ink-soft">
+            <li className="col-span-full rounded-[20px] border border-edge bg-surface p-5 text-center text-[13px] text-ink-soft">
               Nothing here. Try another filter.
             </li>
           )}

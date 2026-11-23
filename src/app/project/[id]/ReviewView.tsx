@@ -108,8 +108,8 @@ export function ReviewView({
         </ul>
       )}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-bg via-bg/90 to-transparent" aria-hidden="true" />
-      <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[calc(100%-2.5rem)] max-w-[420px] gap-2">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-28 lg:left-[240px] bg-gradient-to-t from-bg via-bg/90 to-transparent" aria-hidden="true" />
+      <div className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[calc(100%-2.5rem)] max-w-[420px] gap-2 lg:left-[240px] lg:w-[420px]">
         <button type="button" onClick={save} disabled={!dirty || saving} className="btn !px-5 border border-edge bg-raised text-ink shadow-[0_10px_30px_-12px_rgba(0,0,0,0.8)] disabled:!opacity-100 disabled:text-ink-faint">
           {saved && !dirty ? <IconCheck size={18} /> : null}
           {saving ? "Saving…" : saved && !dirty ? "Saved" : "Save changes"}

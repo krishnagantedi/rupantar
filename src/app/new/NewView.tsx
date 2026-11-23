@@ -332,7 +332,7 @@ export function NewView({ summary }: { summary: Summary }) {
 
       {/* Bottom bar: what it costs, then go */}
       {source === "upload" && (
-        <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))]">
+        <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[460px] px-4 lg:left-[240px] lg:max-w-[720px] pb-[max(14px,env(safe-area-inset-bottom))]">
           <div className="frost rounded-[24px] p-3">
             {error && (
               <div role="alert" className="mb-2.5 rounded-[14px] bg-coral-tint px-3.5 py-2.5 text-[12.5px] font-medium text-danger">

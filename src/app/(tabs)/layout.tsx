@@ -34,9 +34,9 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
   };
 
   return (
-    <div className="pb-32 pt-4">
+    <div className="pb-32 pt-4 lg:pb-12">
       {children}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))]">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[460px] lg:hidden px-4 pb-[max(14px,env(safe-area-inset-bottom))]">
         <div className="frost flex items-center rounded-[24px] px-1.5 py-1.5">
           {tab(TABS[0])}
           {tab(TABS[1])}
