@@ -329,7 +329,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
         {job.ytState === "uploading" && <p className="mt-2 text-[12.5px] text-teal" role="status">Posting to YouTube… {job.ytPercent ?? 0}%</p>}
         {job.ytState === "posted" && scheduled(job) && job.ytPublishAt && (
           <p className="mt-2 text-[12.5px] text-ink-soft">
-            Uploaded and scheduled. YouTube makes it public on <span className="font-semibold text-ink">{when(job.ytPublishAt)}</span>, even if your phone is off. Change the time in YouTube Studio.
+            Uploaded and scheduled. YouTube makes it public on <span className="font-semibold text-ink">{when(job.ytPublishAt)}</span>, even if your phone is off. Until Google approves the app, YouTube keeps it private, so check it in YouTube Studio.
           </p>
         )}
         {job.ytState === "posted" && !scheduled(job) && <p className="mt-2 text-[12.5px] text-ink-soft">On YouTube as private until Google approves the app. Make it public in YouTube Studio.</p>}
