@@ -65,7 +65,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: project } = await supabase.from("projects").select("id, status, content_language").eq("id", id).maybeSingle();
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string; look?: string; mood?: string } | null;
+  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string; look?: string; mood?: string; explainerOnly?: boolean } | null;
   const voice = (body?.voice ?? "male") as VoiceId | ExpressiveId | "mine";
   if (typeof body?.index !== "number" || !(voice === "mine" || voice in VOICES || voice in EXPRESSIVE)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   let myVoice: string | null = null;
@@ -123,6 +123,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         console.error("explainer plan failed, using motion graphics", e);
         return null;
       });
+    }
+    // The website can only draw explainers: say so instead of making a motion-graphics video it can't show
+    if (body.look === "explainer" && body.explainerOnly && !story) {
+      if (meter.usd > 0) await record({ userId, projectId: id, video: videoId, kind: "failed", usd: meter.usd, detail: { short: body.index, parts: meter.parts } });
+      return NextResponse.json({ error: "The AI couldn't plan the explainer right now (its writing service is unavailable). Try again in a few minutes." }, { status: 503 });
     }
     const plan: Plan = story ? { theme: "dark", topic: story.topic, lines: [], source: story.source } : await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short));
     // 2. Each line is voiced separately with its own pace, then joined with real pauses

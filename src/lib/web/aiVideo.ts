@@ -92,7 +92,7 @@ export async function makeExplainer(o: { projectId: string; index: number; voice
   const res = await fetch(`/api/projects/${o.projectId}/voice/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ index: o.index, voice: o.voice, look: "explainer", mood: o.mood || null, presenter: false }),
+    body: JSON.stringify({ index: o.index, voice: o.voice, look: "explainer", explainerOnly: true, mood: o.mood || null, presenter: false }),
     signal: o.signal,
   });
   const r = (await res.json().catch(() => ({}))) as VoiceReply & { needsVoice?: boolean; needsPlan?: boolean };
