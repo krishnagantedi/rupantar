@@ -98,6 +98,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
     };
   }, []);
 
+  const docRef = useRef<CapDoc | null>(null);
   // The captions: saved edits for this Short, or freshly timed to the voice on the phone
   const prepare = useCallback(async (fresh: boolean) => {
     setError(null);
@@ -133,7 +134,6 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
   }, [prepare, uri]);
 
   // The latest doc for the playback loop, and timeline undo
-  const docRef = useRef<CapDoc | null>(null);
   useEffect(() => {
     docRef.current = doc;
   }, [doc]);
