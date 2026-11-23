@@ -53,7 +53,7 @@ const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms
  * key word, place (drag it on the video), font, colours, size, entrance and timing; split, merge or hide it.
  * Edits are saved for this Short on this phone, and "Make clip" renders them exactly.
  */
-export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, framing, initialFont, initialPalette, onClose, onMake }: {
+export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, framing, initialFont, initialPalette, onClose, onMake, timer, frameX, makeLabel }: {
   projectId: string;
   index: number;
   uri: string;
@@ -65,6 +65,11 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
   initialPalette: string;
   onClose: () => void;
   onMake: (doc: CapDoc) => void;
+  /** On the website: times the captions in the browser instead of on the phone */
+  timer?: () => Promise<{ caps: { text: string; startMs: number; endMs: number; words: string[]; wordMs: number[]; sentence?: boolean }[]; existing: number }>;
+  /** Where the 9:16 window sits across a wide frame, 0..1 (website) */
+  frameX?: number;
+  makeLabel?: string;
 }) {
   const [doc, setDoc] = useState<CapDoc | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,8 +103,9 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
     }
     setDoc(null);
     try {
-      const { Clips } = await import("@/lib/native/clips");
-      const r = await Clips.prepareCaptions({ uri, startMs, endMs, phrases, baseUrl: window.location.origin, projectId });
+      const r = timer
+        ? await timer()
+        : await (await import("@/lib/native/clips")).Clips.prepareCaptions({ uri, startMs, endMs, phrases, baseUrl: window.location.origin, projectId });
       setExisting(r.existing);
       // Auto look resolved now, so the preview matches the finished clip
       const font = initialFont || CAPTION_TYPES[Math.floor(Math.random() * CAPTION_TYPES.length)];
@@ -111,7 +117,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
     } catch (e) {
       setError((e as Error).message || "The captions couldn't be timed.");
     }
-  }, [projectId, index, uri, startMs, endMs, phrases, initialFont, initialPalette]);
+  }, [projectId, index, uri, startMs, endMs, phrases, initialFont, initialPalette, timer]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- first load of this Short's captions
@@ -216,19 +222,20 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
       <style>{`@keyframes capPop{0%{transform:var(--tr) scale(.62);opacity:0}60%{transform:var(--tr) scale(1.06);opacity:1}100%{transform:var(--tr) scale(1)}}@keyframes capRise{0%{transform:var(--tr) translateY(40px);opacity:0}100%{transform:var(--tr);opacity:1}}@keyframes capStamp{0%{transform:var(--tr) scale(1.45);opacity:0}100%{transform:var(--tr) scale(1);opacity:1}}`}</style>
 
       {/* Top bar */}
-      <div className="mx-auto flex w-full max-w-[460px] items-center gap-2 px-4 pb-2 pt-[max(12px,env(safe-area-inset-top))]">
+      <div className="mx-auto flex w-full max-w-[460px] items-center gap-2 px-4 pb-2 pt-[max(12px,env(safe-area-inset-top))] lg:max-w-[1040px]">
         <button type="button" onClick={onClose} className="rounded-full border border-edge bg-surface px-4 py-2 text-[13px] font-medium">Close</button>
         <span className="flex-1 text-center text-[15px] font-semibold tracking-[-0.01em]">Edit captions</span>
-        <button type="button" disabled={!doc} onClick={() => doc && onMake(doc)} className="rounded-full bg-teal px-4 py-2 text-[13px] font-semibold text-on-accent disabled:opacity-40">Make clip</button>
+        <button type="button" disabled={!doc} onClick={() => doc && onMake(doc)} className="rounded-full bg-teal px-4 py-2 text-[13px] font-semibold text-on-accent disabled:opacity-40">{makeLabel ?? "Make clip"}</button>
       </div>
 
-      {/* The player, scrubber and caption strip stay put; only the settings below scroll */}
-      <div className="mx-auto w-full max-w-[460px] shrink-0 px-4 pb-2">
+      {/* The player, scrubber and caption strip stay put; only the settings scroll (beside them on a wide screen) */}
+      <div className="mx-auto flex min-h-0 w-full max-w-[460px] flex-1 flex-col lg:max-w-[1040px] lg:flex-row lg:gap-6">
+      <div className="w-full shrink-0 px-4 pb-2 lg:w-[460px] lg:pb-6">
         {/* Player */}
         <div className="flex justify-center">
           <div
             ref={box}
-            className="relative aspect-[9/16] h-[38vh] max-w-full touch-none overflow-hidden rounded-[18px] border border-edge bg-black"
+            className="relative aspect-[9/16] h-[38vh] max-w-full touch-none lg:h-[64vh] overflow-hidden rounded-[18px] border border-edge bg-black"
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
@@ -242,6 +249,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
                 onLoadedMetadata={() => seek(0)}
                 onPause={() => setPlaying(false)}
                 onClick={toggle}
+                style={frameX !== undefined && framing !== "fit" ? { objectPosition: `${frameX * 100}% 50%` } : undefined}
                 className={`absolute inset-0 h-full w-full ${framing === "fit" ? "object-contain" : "object-cover"}`}
               />
             )}
@@ -293,7 +301,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
 
       </div>
 
-      <div className="mx-auto w-full max-w-[460px] min-h-0 flex-1 overflow-y-auto border-t border-edge px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="min-h-0 w-full flex-1 overflow-y-auto border-t border-edge px-4 pb-[max(16px,env(safe-area-inset-bottom))] lg:border-l lg:border-t-0">
         {/* Inspector */}
         {selected && sel !== null && doc ? (
           <Inspector
@@ -325,6 +333,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
             />
           )
         )}
+      </div>
       </div>
     </div>,
     document.body,

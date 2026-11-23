@@ -11,7 +11,7 @@ export function scribeReady() {
 export async function scribeWords(audio: Blob, language: string): Promise<TimedWord[]> {
   const form = new FormData();
   form.append("model_id", process.env.SCRIBE_MODEL || "scribe_v2");
-  form.append("file", audio, "clip.m4a");
+  form.append("file", audio, /webm/.test(audio.type) ? "clip.webm" : /wav/.test(audio.type) ? "clip.wav" : "clip.m4a");
   form.append("language_code", language);
   form.append("timestamps_granularity", "word");
   form.append("tag_audio_events", "false");

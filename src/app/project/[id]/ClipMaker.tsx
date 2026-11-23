@@ -15,6 +15,7 @@ import { ApplySheet } from "@/components/formulas/ApplySheet";
 import { BUILT_IN, type Formula } from "@/lib/formulas";
 import { clipRange, phrasesFor, runFormula } from "@/lib/runFormula";
 import { CaptionEditor } from "@/components/CaptionEditor";
+import { WebClipMaker } from "@/components/WebClipMaker";
 import { type CapDoc, hasDoc, loadDoc, renderDoc } from "@/lib/captionDoc";
 import { LOOK_KEY } from "@/lib/make";
 
@@ -142,11 +143,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
   const app = useSyncExternalStore(noop, isApp, () => false);
 
   if (!app) {
-    return (
-      <p className="mt-3 flex items-center gap-1.5 rounded-[14px] bg-raised px-3 py-2 text-[12px] text-ink-soft">
-        <IconPlay size={14} /> Make this into a video clip in the Rupantar Android app.
-      </p>
-    );
+    return <WebClipMaker projectId={projectId} projectTitle={projectTitle} index={index} short={short} segments={segments} durationMin={durationMin} language={language ?? "en"} />;
   }
   if (!segments || !short.fromLine || !short.toLine) return null;
 

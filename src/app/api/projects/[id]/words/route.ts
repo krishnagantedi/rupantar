@@ -31,7 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const language = project.content_language ?? "en";
   try {
     const meter = startMeter();
-    const words = await scribeWords(new Blob([audio], { type: "audio/mp4" }), LANG[language] ?? "en");
+    const words = await scribeWords(new Blob([audio], { type: /webm|wav/.test(audio.type) ? audio.type : "audio/mp4" }), LANG[language] ?? "en");
     const seconds = words.length ? Math.ceil(words[words.length - 1].endMs / 1000) : 0;
     await record({ userId, projectId: id, kind: "captions", seconds, usd: meter.usd });
     return NextResponse.json({ words, textOk: language === "en" || project.writing_style === "native" });
