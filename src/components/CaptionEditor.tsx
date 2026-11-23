@@ -224,7 +224,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
       {/* Top bar */}
       <div className="mx-auto flex w-full max-w-[460px] items-center gap-2 px-4 pb-2 pt-[max(12px,env(safe-area-inset-top))] lg:max-w-[1040px]">
         <button type="button" onClick={onClose} className="rounded-full border border-edge bg-surface px-4 py-2 text-[13px] font-medium">Close</button>
-        <span className="flex-1 text-center text-[15px] font-semibold tracking-[-0.01em]">Edit captions</span>
+        <span className="flex-1 whitespace-nowrap text-center text-[15px] font-semibold tracking-[-0.01em]">Edit captions</span>
         <button type="button" disabled={!doc} onClick={() => doc && onMake(doc)} className="rounded-full bg-teal px-4 py-2 text-[13px] font-semibold text-on-accent disabled:opacity-40">{makeLabel ?? "Make clip"}</button>
       </div>
 
@@ -267,7 +267,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
             )}
           </div>
         </div>
-        {framing !== "fit" && <p className="mt-1.5 text-center text-[11px] leading-tight text-ink-faint">Preview shows the centre of the frame{framing === "track" ? "; the clip follows the face" : ""}.</p>}
+        {framing !== "fit" && <p className="mt-1.5 text-center text-[11px] leading-tight text-ink-faint">{frameX !== undefined ? "Preview shows your framing." : <>Preview shows the centre of the frame{framing === "track" ? "; the clip follows the face" : ""}.</>}</p>}
         {error && <p role="alert" className="mt-3 rounded-[14px] bg-coral-tint px-4 py-3 text-[13px] text-danger">{error}</p>}
         {existing >= 0 && <p className="mt-2 rounded-[14px] bg-raised px-3.5 py-2.5 text-[12.5px] text-ink-soft">This video already has captions in it, so yours start near the top. Move them anywhere.</p>}
 
