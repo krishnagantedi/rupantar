@@ -10,7 +10,7 @@ import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
 
 // Text-only layouts that read better with a picture; the app swaps a few of them for illustrations
-const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes"]);
+const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes", "beat_words", "equalizer"]);
 
 /** Up to three lines per video get a topic illustration: text-only lines, never side by side, never the closing line */
 function chooseIllustrations(lines: PlannedLine[], most = 3) {
@@ -191,7 +191,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const illustrations = body.pictures !== false && (await geminiAllowed()) ? chooseIllustrations(plan.lines, premium ? 4 : 3) : [];
     for (const i of illustrations) {
       plan.lines[i].scene.alt = plan.lines[i].scene.template;
-      plan.lines[i].scene.template = "illustration";
+      // Each picture gets one of the photo layouts, so a video mixes them
+      plan.lines[i].scene.template = PHOTO_LAYOUTS[Math.floor(Math.random() * PHOTO_LAYOUTS.length)];
     }
     // The presenter lip-syncs to this same voice track; it renders on HeyGen while the app waits
     let presenter: { id?: string; error?: string } | null = null;
@@ -334,24 +335,26 @@ async function direct(language: LangId, style: WritingStyle, short: { hook: stri
 
 /* ---------- layouts: the app picks them, so every video mixes many ---------- */
 
+const PHOTO_LAYOUTS = ["illustration", "photo_mask", "photo_split", "photo_strip"];
+
 // Layouts that can show each kind of content, best first
 const POOLS: Record<string, string[]> = {
-  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight", "burst", "shapes"],
-  number: ["big_number", "dots", "gauge", "tiles", "big_number", "burst", "notifications"],
-  percent: ["donut", "gauge", "bento", "big_number", "waffle"],
+  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight", "burst", "shapes", "character", "beat_words", "equalizer"],
+  number: ["big_number", "dots", "gauge", "tiles", "big_number", "burst", "notifications", "pulse_rings", "character"],
+  percent: ["donut", "gauge", "bento", "big_number", "waffle", "pulse_rings"],
   compare: ["bars", "bento", "donut", "numbered", "bar_race", "venn"],
   trend: ["area_chart", "line_chart", "bars", "bar_race"],
-  list: ["numbered", "checklist", "hub", "radial", "rules", "bento", "search", "notifications", "venn"],
+  list: ["numbered", "checklist", "hub", "radial", "rules", "bento", "search", "notifications", "venn", "character_board"],
   process: ["timeline", "steps", "journey", "numbered", "flow"],
   hierarchy: ["org", "hub", "radial"],
-  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes"],
-  question: ["quote", "editorial", "glow", "frame", "typewriter", "highlight", "phone_chat", "search"],
+  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes", "character", "beat_words", "equalizer"],
+  question: ["quote", "editorial", "glow", "frame", "typewriter", "highlight", "phone_chat", "search", "character", "character_duo"],
   code: ["code", "terminal", "diff"],
   cta: ["cta"],
 };
 // Layouts that need items or a number to look right
-const NEEDS_ITEMS = new Set(["bar_race", "venn", "flow", "phone_chat", "notifications", "search", "numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
-const NEEDS_NUMBER = new Set(["big_number", "dots", "gauge", "donut", "waffle"]);
+const NEEDS_ITEMS = new Set(["character_board", "bar_race", "venn", "flow", "phone_chat", "notifications", "search", "numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
+const NEEDS_NUMBER = new Set(["big_number", "dots", "gauge", "donut", "waffle", "pulse_rings"]);
 
 // Recently used layouts on this server instance, so back-to-back videos differ too
 const recent: string[] = [];
@@ -379,6 +382,9 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
       (!NEEDS_NUMBER.has(t) || /\d/.test(l.number)) &&
       (!["bars", "line_chart", "area_chart", "bento", "bar_race"].includes(t) || withNumbers >= 2) &&
       (t !== "waffle" || /%/.test(l.number)) &&
+      // the duo: one mascot asks the line's question, the other answers with its supporting line
+      (t !== "character_duo" || !!l.sub.trim()) &&
+      (t !== "beat_words" || (l.main || l.say).split(/\s+/).length <= 6) &&
       (t !== "tiles" || /\b(\d{1,2})\s*(day|week|step|month)/i.test(`${l.number} ${l.label} ${l.say}`));
     // Code lines: the planner says which window fits (editor, terminal, or a before/after change)
     const codePick = kind === "code" && items.length ? (/term/i.test(l.label) ? "terminal" : /change|diff/i.test(l.label) ? "diff" : "code") : "";
@@ -405,9 +411,9 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
       scene: SceneSchema.parse({
         template: pick,
         icon: l.icon,
-        kicker: l.kicker,
-        main: l.main || l.label || l.kicker,
-        sub: l.sub,
+        kicker: pick === "character_duo" ? l.main || l.say : l.kicker,
+        main: pick === "character_duo" ? l.sub : l.main || l.label || l.kicker,
+        sub: pick === "character_duo" ? "" : l.sub,
         number: l.number,
         label: l.label,
         value: Math.min(1, Math.max(0.15, (Number((l.number.match(/[\d.]+/) ?? ["50"])[0]) || 50) / 100)),

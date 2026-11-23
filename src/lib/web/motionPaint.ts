@@ -44,6 +44,9 @@ const lum = (h: string) => {
   return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
 };
 
+/** Layouts that show the line's AI picture; without one they fall back to the planned text layout */
+const PHOTO = new Set(["illustration", "photo_mask", "photo_split", "photo_strip"]);
+
 /* ---------- timing ---------- */
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -93,7 +96,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
   const lines: Line[] = input.map((o) => {
     const s = o.scene ?? {};
     let template = s.template ?? "quote";
-    if (template === "illustration" && !images.has(input.indexOf(o))) template = s.alt && s.alt !== "illustration" ? s.alt : "statement";
+    if (PHOTO.has(template) && !images.has(input.indexOf(o))) template = s.alt && s.alt !== "illustration" ? s.alt : "statement";
     return {
       say: o.say ?? "",
       start: o.startMs / 1000,
@@ -1903,6 +1906,453 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     if (l.sub) text(l.sub, W / 2, cy + L.height + 90, 40, F.medium, soft, rise(s, 0.7), "center", W - 2 * M);
   }
 
+  /* ---------- characters (batch 3): an original round mascot in the video's colours ---------- */
+
+  type Mood = "happy" | "think" | "wow";
+  /** The mascot, feet at (x, y). talk: mouth moves; point: -1 left, 1 right, 0 none */
+  function mascot(x: number, y: number, size: number, body: string, mood: Mood, t: number, talk: boolean, point: number, a: number) {
+    if (a <= 0) return;
+    const bob = Math.sin(t * 3) * size * 0.015;
+    const w = size * 0.8, h = size * 0.86;
+    const top = y - h - size * 0.1 + bob;
+    c.save();
+    c.globalAlpha = a;
+    // shadow
+    c.fillStyle = "rgba(0,0,0,.25)";
+    c.beginPath();
+    c.ellipse(x, y + 4, w * 0.42, size * 0.05, 0, 0, Math.PI * 2);
+    c.fill();
+    // legs
+    c.fillStyle = mix(body, "#000000", 0.25);
+    c.beginPath();
+    c.roundRect(x - w * 0.24, y - size * 0.16, w * 0.14, size * 0.17, size * 0.05);
+    c.roundRect(x + w * 0.1, y - size * 0.16, w * 0.14, size * 0.17, size * 0.05);
+    c.fill();
+    // arms
+    c.strokeStyle = mix(body, "#000000", 0.18);
+    c.lineWidth = size * 0.06;
+    c.lineCap = "round";
+    const shoulderY = top + h * 0.55;
+    const arm = (side: number) => {
+      const sx = x + side * w * 0.47;
+      let ex: number, ey: number;
+      if (point === side) {
+        ex = sx + side * size * 0.32;
+        ey = shoulderY - size * 0.2 + Math.sin(t * 4) * size * 0.02;
+      } else if (mood === "think" && side === 1) {
+        ex = x + w * 0.12;
+        ey = top + h * 0.62;
+      } else if (mood === "wow") {
+        ex = sx + side * size * 0.2;
+        ey = shoulderY - size * 0.32;
+      } else {
+        const wave = mood === "happy" && side === -1 && point === 0 ? Math.sin(t * 6) * 0.25 : 0;
+        ex = sx + side * size * 0.16;
+        ey = shoulderY + size * (0.2 - wave);
+      }
+      c.beginPath();
+      c.moveTo(sx, shoulderY);
+      c.quadraticCurveTo((sx + ex) / 2 + side * size * 0.04, (shoulderY + ey) / 2 + size * 0.04, ex, ey);
+      c.stroke();
+      c.fillStyle = mix(body, "#ffffff", 0.2);
+      c.beginPath();
+      c.arc(ex, ey, size * 0.055, 0, Math.PI * 2);
+      c.fill();
+    };
+    arm(-1);
+    // body
+    const g = c.createLinearGradient(x - w / 2, top, x + w / 2, top + h);
+    g.addColorStop(0, mix(body, "#ffffff", 0.22));
+    g.addColorStop(1, mix(body, "#000000", 0.12));
+    c.fillStyle = g;
+    c.beginPath();
+    c.roundRect(x - w / 2, top, w, h, [w * 0.5, w * 0.5, w * 0.32, w * 0.32]);
+    c.fill();
+    arm(1);
+    // face
+    const eyeY = top + h * 0.38, eyeDx = w * 0.17, eyeR = size * (mood === "wow" ? 0.085 : 0.07);
+    const blink = (t % 3.2) > 3.05 ? 0.15 : 1;
+    for (const side of [-1, 1]) {
+      c.fillStyle = "#ffffff";
+      c.beginPath();
+      c.ellipse(x + side * eyeDx, eyeY, eyeR, eyeR * blink, 0, 0, Math.PI * 2);
+      c.fill();
+      if (blink > 0.5) {
+        const look = mood === "think" ? [-0.35, -0.45] : point ? [point * 0.35, 0] : [0, 0.1];
+        c.fillStyle = "#15161a";
+        c.beginPath();
+        c.arc(x + side * eyeDx + look[0] * eyeR, eyeY + look[1] * eyeR, eyeR * 0.5, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    // cheeks
+    c.fillStyle = "rgba(255,120,120,.35)";
+    for (const side of [-1, 1]) {
+      c.beginPath();
+      c.ellipse(x + side * w * 0.3, eyeY + size * 0.12, size * 0.05, size * 0.03, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+    // mouth
+    const my = top + h * 0.62;
+    c.fillStyle = "#3a1d1d";
+    c.strokeStyle = "#3a1d1d";
+    c.lineWidth = size * 0.022;
+    if (talk) {
+      const o = 0.3 + 0.7 * Math.abs(Math.sin(t * 11)) * (0.6 + 0.4 * Math.sin(t * 3.7));
+      c.beginPath();
+      c.ellipse(x, my, size * 0.08, size * 0.06 * o + 2, 0, 0, Math.PI * 2);
+      c.fill();
+    } else if (mood === "wow") {
+      c.beginPath();
+      c.ellipse(x, my + size * 0.02, size * 0.05, size * 0.065, 0, 0, Math.PI * 2);
+      c.fill();
+    } else if (mood === "think") {
+      c.beginPath();
+      c.moveTo(x - size * 0.06, my);
+      c.lineTo(x + size * 0.05, my - size * 0.01);
+      c.stroke();
+    } else {
+      c.beginPath();
+      c.arc(x, my - size * 0.04, size * 0.09, 0.15 * Math.PI, 0.85 * Math.PI);
+      c.stroke();
+    }
+    c.restore();
+    if (mood === "think") {
+      for (let i = 0; i < 3; i++) {
+        const k = clamp(((t * 1.2 + i * 0.33) % 1));
+        text("?", x + w * 0.55 + i * size * 0.12, top - size * 0.05 - k * size * 0.3, size * (0.14 + i * 0.03), F.black, accent2, a * (1 - k), "center", 100);
+      }
+    }
+    if (mood === "wow") {
+      for (let i = 0; i < 4; i++) {
+        const ang = -Math.PI / 2 + (i - 1.5) * 0.45;
+        const k = 0.6 + 0.4 * Math.sin(t * 8 + i);
+        c.strokeStyle = rgba(accent2, a * k);
+        c.lineWidth = 6;
+        c.beginPath();
+        c.moveTo(x + Math.cos(ang) * size * 0.6, top + h * 0.3 + Math.sin(ang) * size * 0.6);
+        c.lineTo(x + Math.cos(ang) * size * 0.72, top + h * 0.3 + Math.sin(ang) * size * 0.72);
+        c.stroke();
+      }
+    }
+  }
+  const moodOf = (l: Line): Mood => (/\?/.test(l.say + l.main) ? "think" : /\d/.test(l.number) ? "wow" : "happy");
+
+  /** A speech bubble with the line in it; tail towards (tx, ty) */
+  function bubble(x: number, y: number, w: number, str: string, size: number, tx: number, ty: number, a: number, fill = surface, color = dark ? "#111316" : ink) {
+    if (a <= 0) return 0;
+    // plain text: an accent-coloured word could vanish on the bubble's own colour
+    const L = lay(plain(str), size, F.black, w - 60, 4, "center");
+    const h = L.height + 54;
+    c.save();
+    c.globalAlpha = a;
+    c.translate(tx, ty);
+    c.scale(0.7 + 0.3 * a, 0.7 + 0.3 * a);
+    c.translate(-tx, -ty);
+    c.shadowColor = "rgba(0,0,0,.3)";
+    c.shadowBlur = 24;
+    c.shadowOffsetY = 10;
+    c.fillStyle = fill;
+    c.beginPath();
+    c.roundRect(x, y, w, h, 36);
+    c.fill();
+    // a short tail leaning towards the speaker
+    const bx = Math.max(x + 60, Math.min(x + w - 60, tx));
+    const down = ty > y + h;
+    const by = down ? y + h - 2 : y + 2;
+    const tipX = bx + Math.max(-50, Math.min(50, tx - bx)), tipY = by + (down ? 56 : -56);
+    c.beginPath();
+    c.moveTo(bx - 24, by);
+    c.lineTo(tipX, tipY);
+    c.lineTo(bx + 24, by);
+    c.fill();
+    c.restore();
+    drawLaid(L, x + 30, y + 27, w - 60, color, a);
+    return h;
+  }
+
+  /** The mascot says the line in a speech bubble */
+  function character(l: Line, s: number) {
+    const mood = moodOf(l);
+    const k = easeBack(clamp(s / 0.45));
+    const cx = W * 0.34, feet = H * 0.86;
+    if (l.kicker) text(plain(l.kicker), M, 140, 30, F.medium, soft, rise(s, 0), "left", W - 2 * M);
+    const said = l.number ? `${l.number}${l.label ? ` ${l.label}` : ""}` : mainOf(l);
+    const bh = bubble(M, 190, W - 2 * M, said, l.number ? 84 : 66, cx + 120, feet - 470, rise(s, 0.25));
+    mascot(cx, feet + (1 - clamp(k)) * 200, 400, accent, mood, s, s < 2.2, 0, clamp(k));
+    if (l.sub) text(l.sub, W * 0.72, feet - 40, 36, F.medium, soft, rise(s, 0.7), "center", W * 0.5);
+    void bh;
+  }
+
+  /** The mascot points at a board while its points tick in */
+  function characterBoard(l: Line, s: number) {
+    const items = l.items.slice(0, 4);
+    const top = header(l, s);
+    const bw = W - 2 * M, rowH = 96, bh = items.length * rowH + 50;
+    const a = rise(s, 0.1);
+    card(M, top + (1 - a) * 30, bw, bh, 30, a);
+    items.forEach((it, i) => {
+      const k = rise(s, 0.4 + i * 0.35);
+      const y = top + 25 + i * rowH + (1 - a) * 30;
+      const ck = easeBack(clamp((s - 0.55 - i * 0.35) / 0.3));
+      c.fillStyle = rgba(accent, clamp(ck));
+      c.beginPath();
+      c.arc(M + 56, y + rowH / 2, 24 * ck, 0, Math.PI * 2);
+      c.fill();
+      if (ck > 0.5) drawIcon(c, "check", M + 41, y + rowH / 2 - 15, 30, onAccent);
+      text(plain(it.label), M + 104, y + rowH / 2 + 12, 36, F.bold, ink, k, "left", bw - 140);
+    });
+    const feet = Math.min(H * 0.97, top + bh + 430);
+    const ka = easeBack(clamp((s - 0.2) / 0.45));
+    mascot(W * 0.62, feet + (1 - clamp(ka)) * 160, 330, accent, "happy", s, s < 2.4, -1, clamp(ka));
+  }
+
+  /** Two mascots: one asks, the other answers */
+  function characterDuo(l: Line, s: number) {
+    const q = plain(l.kicker || l.items[0]?.label || "So what's the trick?");
+    const ans = mainOf(l);
+    const feet = H * 0.86;
+    const k1 = easeBack(clamp(s / 0.4)), k2 = easeBack(clamp((s - 0.2) / 0.4));
+    const asking = s < 1.3;
+    bubble(M, 150, W * 0.62, q, 50, W * 0.27, feet - 360, rise(s, 0.2), dark ? "#2a2d34" : "#ffffff", dark ? "#f2f3f5" : ink);
+    bubble(W * 0.3, 500, W * 0.7 - M, ans, 58, W * 0.74, feet - 330, rise(s, 1.3), accent, onAccent);
+    mascot(W * 0.27, feet + (1 - clamp(k1)) * 200, 300, accent2, asking ? "think" : "happy", s, asking, 0, clamp(k1));
+    mascot(W * 0.74, feet + (1 - clamp(k2)) * 200, 320, accent, s > 1.3 ? "happy" : "wow", s + 0.7, !asking && s < 3.2, 0, clamp(k2));
+    if (l.sub) text(l.sub, W / 2, H * 0.95, 32, F.medium, soft, rise(s, 1.8), "center", W - 2 * M);
+  }
+
+  /* ---------- photos: the line's AI picture in new frames ---------- */
+
+  /** Draws an image to cover a box, with a slow zoom */
+  function cover(img: ImageBitmap, x: number, y: number, w: number, h: number, z: number, fx = 0.5, fy = 0.5) {
+    const ir = img.width / img.height, br = w / h;
+    let sw = img.width, sh = img.height;
+    if (ir > br) sw = img.height * br;
+    else sh = img.width / br;
+    sw /= z;
+    sh /= z;
+    c.drawImage(img, (img.width - sw) * fx, (img.height - sh) * fy, sw, sh, x, y, w, h);
+  }
+
+  /** The key word, huge, cut out of the photo; the rest of the line below */
+  function photoMask(l: Line, s: number) {
+    const img = l.image!;
+    const word = plain(keyWordOf(mainOf(l))).toUpperCase();
+    const size = Math.min(300, fit(word, F.black, 300, W - 2 * M + 20));
+    const cy = H * 0.42;
+    const a = rise(s, 0);
+    c.save();
+    c.font = font(F.black, size);
+    c.letterSpacing = "0px";
+    const tw = c.measureText(word).width;
+    const x0 = (W - tw) / 2, top = cy - size * 0.75;
+    // the photo, panned slowly, shows only through the letters
+    const pat = c.createPattern(img, "no-repeat")!;
+    const z = Math.max(tw / img.width, (size * 1.1) / img.height) * (1.15 + 0.08 * clamp(s / 4));
+    const pan = (img.width * z - tw) * (0.3 + 0.4 * clamp(s / 4));
+    pat.setTransform(new DOMMatrix([z, 0, 0, z, x0 - pan, top - (img.height * z - size * 1.1) / 2]));
+    c.globalAlpha = a;
+    c.fillStyle = pat;
+    c.translate(W / 2, cy);
+    c.scale(0.85 + 0.15 * a, 0.85 + 0.15 * a);
+    c.translate(-W / 2, -cy);
+    c.fillText(word, x0, cy + size * 0.32);
+    c.lineWidth = 3;
+    c.strokeStyle = rgba(accent, a);
+    c.strokeText(word, x0, cy + size * 0.32);
+    c.restore();
+    const rest = plain(mainOf(l).replace(/\*[^*]+\*/, "")).trim();
+    if (l.kicker) text(plain(l.kicker), W / 2, cy - size * 0.75 - 30, 32, F.medium, soft, rise(s, 0.1), "center", W - 2 * M);
+    if (rest) {
+      const L = lay(rest, 64, F.bold, W - 2 * M, 2, "center");
+      drawLaid(L, M, cy + size * 0.55, W - 2 * M, ink, rise(s, 0.45));
+    }
+    // the full picture, small, as a print below
+    const pk = rise(s, 0.8);
+    const pw = 300, ph = 220;
+    c.save();
+    c.globalAlpha = pk;
+    c.translate(W / 2, H * 0.8);
+    c.rotate(-0.04);
+    c.fillStyle = "#ffffff";
+    c.shadowColor = "rgba(0,0,0,.35)";
+    c.shadowBlur = 24;
+    c.fillRect(-pw / 2 - 12, -ph / 2 - 12, pw + 24, ph + 50);
+    c.shadowColor = "transparent";
+    cover(img, -pw / 2, -ph / 2, pw, ph, 1.05);
+    c.restore();
+    if (l.sub) text(l.sub, W / 2, H * 0.93, 34, F.medium, soft, rise(s, 1), "center", W - 2 * M);
+  }
+
+  /** A diagonal wipe opens the photo across the top; the line sits below on an accent bar */
+  function photoSplit(l: Line, s: number) {
+    const img = l.image!;
+    const k = ease(clamp(s / 0.7));
+    const ph = H * 0.56;
+    c.save();
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(W * k * 1.4, 0);
+    c.lineTo(W * k * 1.4 - 200, ph);
+    c.lineTo(0, ph);
+    c.closePath();
+    c.clip();
+    cover(img, 0, 0, W, ph, 1.04 + 0.06 * clamp(s / 4));
+    const g = c.createLinearGradient(0, ph * 0.6, 0, ph);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, rgba(bg, 0.85));
+    c.fillStyle = g;
+    c.fillRect(0, 0, W, ph);
+    c.restore();
+    const bk = ease(clamp((s - 0.45) / 0.5));
+    c.fillStyle = accent;
+    c.fillRect(0, ph - 6, W * bk, 12);
+    let y = ph + 70;
+    if (l.kicker) {
+      text(plain(l.kicker), M, y, 30, F.medium, accentInk, rise(s, 0.5), "left", W - 2 * M);
+      y += 30;
+    }
+    const L = lay(mainOf(l), 92, F.black, W - 2 * M, 3);
+    const a = rise(s, 0.6);
+    drawLaid(L, M, y + (1 - a) * 28, W - 2 * M, ink, a);
+    if (l.sub) text(l.sub, M, y + L.height + 70, 38, F.medium, soft, rise(s, 0.9), "left", W - 2 * M);
+  }
+
+  /** A film strip of three frames from the photo slides across; the middle frame lands in focus */
+  function photoStrip(l: Line, s: number) {
+    const img = l.image!;
+    const fw = 380, fh = 500, gap = 40, y = H * 0.18;
+    const slide = ease(clamp(s / 1.1));
+    const offset = (1 - slide) * 700 - s * 12;
+    c.save();
+    c.fillStyle = "#111214";
+    c.fillRect(-60, y - 60, W + 120, fh + 120);
+    c.fillStyle = "rgba(255,255,255,.75)";
+    for (let i = -2; i < 14; i++) {
+      const hx = ((i * 60 + offset * 0.6) % (W + 120)) - 60;
+      c.beginPath();
+      c.roundRect(hx, y - 44, 30, 22, 5);
+      c.roundRect(hx, y + fh + 22, 30, 22, 5);
+      c.fill();
+    }
+    for (let i = -1; i <= 1; i++) {
+      const x = W / 2 - fw / 2 + i * (fw + gap) + offset;
+      c.save();
+      c.beginPath();
+      c.rect(x, y, fw, fh);
+      c.clip();
+      cover(img, x, y, fw, fh, 1.25, 0.5 + i * 0.4, 0.5);
+      if (i !== 0) {
+        c.fillStyle = "rgba(0,0,0,.45)";
+        c.fillRect(x, y, fw, fh);
+      }
+      c.restore();
+    }
+    c.restore();
+    let ty = y + fh + 150;
+    if (l.kicker) {
+      text(plain(l.kicker), M, ty, 30, F.medium, soft, rise(s, 0.6), "left", W - 2 * M);
+      ty += 30;
+    }
+    const L = lay(mainOf(l), 84, F.black, W - 2 * M, 3);
+    const a = rise(s, 0.7);
+    drawLaid(L, M, ty + (1 - a) * 28, W - 2 * M, ink, a);
+  }
+
+  /* ---------- music-synced: motion on a steady beat ---------- */
+
+  const BEAT = 0.5;
+  /** 1 on each beat, fading quickly after */
+  const hit = (s: number) => Math.exp(-((s / (BEAT * tempo)) % 1) * 6);
+
+  /** One word per beat, each a full-screen cut, colours flipping; the whole line on the last beat */
+  function beatWords(l: Line, s: number) {
+    const words = plain(mainOf(l)).split(/\s+/).filter(Boolean).slice(0, 6);
+    const beat = BEAT * tempo;
+    const i = Math.floor(s / beat);
+    if (i < words.length) {
+      const flip = i % 2 === 1;
+      c.fillStyle = flip ? accent : bg;
+      c.fillRect(-100, -100, W + 200, H + 200);
+      const h0 = hit(s);
+      const w = words[i].toUpperCase();
+      const size = fit(w, F.black, 260, W - 2 * M);
+      c.save();
+      c.translate(W / 2, H * 0.48);
+      c.scale(1 + 0.12 * h0, 1 + 0.12 * h0);
+      text(w, 0, size * 0.36, size, F.black, flip ? onAccent : ink, 1, "center", W - 2 * M);
+      c.restore();
+      text(`${i + 1} / ${words.length}`, W / 2, H * 0.9, 28, F.mono, flip ? onAccent : soft, 1, "center", W);
+    } else {
+      const L = lay(withKey(mainOf(l)), 96, F.black, W - 2 * M, 4, "center");
+      const a = rise(s - words.length * beat, 0);
+      drawLaid(L, M, H * 0.46 - L.height / 2, W - 2 * M, ink, a);
+      if (l.sub) text(l.sub, W / 2, H * 0.46 + L.height / 2 + 80, 40, F.medium, soft, rise(s - words.length * beat, 0.3), "center", W - 2 * M);
+    }
+  }
+
+  /** Bars bouncing on the beat under a headline that pulses with it */
+  function equalizer(l: Line, s: number) {
+    const n = 22, bw = (W - 2 * M) / n, base = H * 0.8;
+    const h0 = hit(s);
+    for (let i = 0; i < n; i++) {
+      const centre = 1 - Math.abs(i - n / 2) / (n / 2);
+      const noise = 0.5 + 0.5 * Math.sin(s * 7.3 + i * 1.9) * Math.sin(s * 3.1 + i * 0.7);
+      const h = (60 + 340 * centre * (0.35 + 0.65 * h0) * noise) * rise(s, i * 0.01);
+      const g = c.createLinearGradient(0, base - h, 0, base);
+      g.addColorStop(0, accent2);
+      g.addColorStop(1, accent);
+      c.fillStyle = g;
+      c.beginPath();
+      c.roundRect(M + i * bw + 4, base - h, bw - 8, h, (bw - 8) / 2);
+      c.fill();
+      c.fillStyle = rgba(accent, 0.18);
+      c.beginPath();
+      c.roundRect(M + i * bw + 4, base + 14, bw - 8, h * 0.35, (bw - 8) / 2);
+      c.fill();
+    }
+    if (l.kicker) text(plain(l.kicker), W / 2, H * 0.22, 30, F.medium, soft, rise(s, 0), "center", W - 2 * M);
+    const L = lay(withKey(mainOf(l)), 100, F.black, W - 2 * M, 3, "center");
+    const sc = 1 + 0.035 * h0;
+    c.save();
+    c.translate(W / 2, H * 0.36);
+    c.scale(sc, sc);
+    c.translate(-W / 2, -H * 0.36);
+    drawLaid(L, M, H * 0.36 - L.height / 2, W - 2 * M, ink, rise(s, 0.1));
+    c.restore();
+    if (l.sub) text(l.sub, W / 2, H * 0.36 + L.height / 2 + 70, 40, F.medium, soft, rise(s, 0.4), "center", W - 2 * M);
+  }
+
+  /** Rings ripple out on every beat around a pulsing number or word */
+  function pulseRings(l: Line, s: number) {
+    const cx = W / 2, cy = H * 0.44;
+    const beat = BEAT * tempo;
+    for (let j = 0; j < 5; j++) {
+      const age = ((s / beat) % 1) + j;
+      const rr = 120 + age * 120;
+      c.strokeStyle = rgba(j % 2 ? accent2 : accent, Math.max(0, 0.55 - age * 0.11) * rise(s, 0));
+      c.lineWidth = 6 - age;
+      c.beginPath();
+      c.arc(cx, cy, rr, 0, Math.PI * 2);
+      c.stroke();
+    }
+    const h0 = hit(s);
+    glow(cx, cy, 260, accent, 0.3 + 0.2 * h0);
+    const big = l.number || keyWordOf(mainOf(l));
+    const size = fit(big, F.black, 170, 560);
+    c.save();
+    c.translate(cx, cy);
+    c.scale(1 + 0.08 * h0, 1 + 0.08 * h0);
+    text(countUp(big, ease(clamp(s / 0.9))), 0, size * 0.36, size, F.black, accentInk, rise(s, 0), "center", 600);
+    c.restore();
+    const label = plain(l.number ? l.label || mainOf(l) : l.sub || mainOf(l).replace(/\*[^*]+\*/, ""));
+    if (label.trim()) {
+      const L = lay(label, 52, F.bold, W - 2 * M, 2, "center");
+      drawLaid(L, M, H * 0.72, W - 2 * M, ink, rise(s, 0.5));
+    }
+    if (l.kicker) text(plain(l.kicker), W / 2, H * 0.14, 30, F.medium, soft, rise(s, 0), "center", W - 2 * M);
+  }
+
   function scene(l: Line, s: number) {
     switch (l.template) {
       case "statement": return statement(l, s);
@@ -1952,6 +2402,15 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       case "burst": return burst(l, s);
       case "swarm": return swarm(l, s);
       case "shapes": return shapes(l, s);
+      case "character": return character(l, s);
+      case "character_board": return characterBoard(l, s);
+      case "character_duo": return characterDuo(l, s);
+      case "photo_mask": return l.image ? photoMask(l, s) : statement(l, s);
+      case "photo_split": return l.image ? photoSplit(l, s) : statement(l, s);
+      case "photo_strip": return l.image ? photoStrip(l, s) : statement(l, s);
+      case "beat_words": return beatWords(l, s);
+      case "equalizer": return equalizer(l, s);
+      case "pulse_rings": return pulseRings(l, s);
       case "illustration": return l.image ? illustration(l, s) : statement(l, s);
       default: return quote(l, s);
     }
