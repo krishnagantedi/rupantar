@@ -2,10 +2,10 @@ import type { LangId, WritingStyle } from "@/lib/prefs";
 import { voiceRules } from "./week.v1";
 import { ICONS } from "./director.v1";
 
-export const DIRECTOR_VERSION = "director.v3.1";
+export const DIRECTOR_VERSION = "director.v3.2";
 
 // What each line is about. The app picks the layout for each kind, so the model only describes content.
-export const KINDS = ["hook", "number", "percent", "compare", "trend", "list", "process", "hierarchy", "idea", "question", "cta"] as const;
+export const KINDS = ["hook", "number", "percent", "compare", "trend", "list", "process", "hierarchy", "idea", "question", "code", "cta"] as const;
 
 export function directorPrompt(language: LangId, style: WritingStyle, script: { hook: string; body: string; cta: string }) {
   return `You prepare a 25-40 second vertical motion-graphics Short.
@@ -23,6 +23,7 @@ Closing line: ${script.cta}
      number = one key figure; percent = a share or %; compare = 2-4 things with numbers; trend = values over time;
      list = 2-5 parallel points; process = ordered steps; hierarchy = a top item and items under it;
      idea = a single claim or feeling; question = a rhetorical question; hook = the first line; cta = the last line.
+     code = the line is about code, a command or a tech change. Set "label" to "editor" (show code), "terminal" (run commands) or "change" (old code becomes new code), "kicker" to a file name or shell ("app.py", "zsh"), and give 2-6 items whose "label" is ONE real, short code line (max 30 characters, exact syntax). For terminal, item "sub" is that command's output; for change, item "label" is the old line and "sub" the new one.
    "main": the headline (max 4 words). Wrap the ONE key word in *stars*.
    "kicker": a tiny label above it (2-3 words). "sub": a short supporting line (max 6 words).
    "number": the figure exactly as said ("$9,000", "70%", "2 weeks"). "label": what the number is ("every month").

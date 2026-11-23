@@ -445,8 +445,551 @@ final class KeynoteRenderer extends BitmapOverlay {
             case "stack": stackWords(c, l, s); break;
             case "editorial": editorial(c, l, s); break;
             case "illustration": illustration(c, l, s, t); break;
+            case "typewriter": typewriter(c, l, s); break;
+            case "word_swap": wordSwap(c, l, s); break;
+            case "big_split": bigSplit(c, l, s); break;
+            case "word_pile": wordPile(c, l, s); break;
+            case "marquee": marquee(c, l, s); break;
+            case "highlight": highlighter(c, l, s); break;
+            case "code": codeEditor(c, l, s); break;
+            case "terminal": terminal(c, l, s); break;
+            case "diff": codeDiff(c, l, s); break;
             default: quote(c, l, s);
         }
+    }
+
+    /* ---------- kinetic type (same layouts as the website's motionPaint.ts) ---------- */
+
+    private static String plainOf(String x) {
+        return x == null ? "" : x.replace("*", "");
+    }
+
+    private static String keyWord(String x) {
+        Matcher m = Pattern.compile("\\*([^*]+)\\*").matcher(x == null ? "" : x);
+        if (m.find()) return m.group(1).trim();
+        String[] w = plainOf(x).trim().split("\\s+");
+        return w.length == 0 ? "" : w[w.length - 1];
+    }
+
+    private static String withKey(String x) {
+        return x.contains("*") ? x : x.trim().replaceAll("(\\S+)$", "*$1*");
+    }
+
+    private int accentInk() {
+        return !dark && luminance(accent) > 0.55f ? mix(accent, 0xFF000000, 0.45f) : accent;
+    }
+
+    private String mainOrSay(Line l) {
+        return l.main.isEmpty() ? l.say : l.main;
+    }
+
+    private static final class KWord {
+        String text;
+        boolean acc;
+        float w, x;
+        int row;
+    }
+
+    /** Wraps words into rows at the largest size (up to max) that fits maxLines; *stars* mark accent words */
+    private float layWords(String raw, float max, int maxLines, float width, List<KWord> out) {
+        float size = max;
+        while (true) {
+            out.clear();
+            boolean inAcc = false;
+            for (String part : raw.trim().split("\\s+")) {
+                if (part.isEmpty()) continue;
+                boolean starts = part.startsWith("*");
+                boolean acc = inAcc || starts;
+                if (starts) inAcc = true;
+                if (part.endsWith("*") && (part.length() > 1 || !starts)) inAcc = false;
+                KWord w = new KWord();
+                w.text = part.replace("*", "");
+                w.acc = acc;
+                if (w.text.isEmpty()) continue;
+                tp.setTypeface(acc ? serif : black);
+                tp.setTextSize(size);
+                tp.setLetterSpacing(acc ? 0 : headSpacing);
+                w.w = tp.measureText(w.text);
+                out.add(w);
+            }
+            tp.setTypeface(black);
+            tp.setTextSize(size);
+            tp.setLetterSpacing(headSpacing);
+            float space = tp.measureText(" ");
+            float x = 0;
+            int row = 0;
+            boolean fits = true;
+            for (KWord w : out) {
+                if (w.w > width) fits = false;
+                if (x > 0 && x + w.w > width) {
+                    x = 0;
+                    row++;
+                }
+                w.x = x;
+                w.row = row;
+                x += w.w + space;
+            }
+            tp.setLetterSpacing(0);
+            if ((fits && row < maxLines) || size <= max * 0.45f) return size;
+            size *= 0.9f;
+        }
+    }
+
+    private static int rowsOf(List<KWord> ws) {
+        return ws.isEmpty() ? 1 : ws.get(ws.size() - 1).row + 1;
+    }
+
+    /** Draws laid-out words; chars limits how many letters show (-1: all). Returns the caret's {x, row}. */
+    private float[] drawWords(Canvas c, List<KWord> ws, float x0, float top, float size, int color, float a, int chars) {
+        float lh = size * 1.05f, cx = x0;
+        int crow = 0, left = chars < 0 ? Integer.MAX_VALUE : chars;
+        for (KWord w : ws) {
+            if (left <= 0) break;
+            String t = left >= w.text.length() ? w.text : w.text.substring(0, left);
+            left -= w.text.length() + 1;
+            tp.setTypeface(w.acc ? serif : black);
+            tp.setTextSize(size);
+            tp.setLetterSpacing(w.acc ? 0 : headSpacing);
+            tp.setColor(withAlpha(w.acc ? accentInk() : color, a));
+            c.drawText(t, x0 + w.x, top + w.row * lh + size * 0.82f, tp);
+            cx = x0 + w.x + tp.measureText(t);
+            crow = w.row;
+        }
+        tp.setLetterSpacing(0);
+        return new float[]{cx, crow};
+    }
+
+    /** Typed letter by letter behind a blinking caret; the key word lands in the accent */
+    private void typewriter(Canvas c, Line l, float s) {
+        List<KWord> ws = new ArrayList<>();
+        float size = layWords(withKey(mainOrSay(l)), 96, 4, W - 2 * M, ws);
+        float lh = size * 1.05f, height = rowsOf(ws) * lh, top = H * 0.46f - height / 2;
+        float cps = 20 / sTempo;
+        int total = 0;
+        for (KWord w : ws) total += w.text.length() + 1;
+        if (!l.kicker.isEmpty()) text(c, plainOf(l.kicker), M, top - 44, 30, medium, soft, rise(s, 0), Paint.Align.LEFT, W - 2 * M);
+        float[] caret = drawWords(c, ws, M, top, size, ink, 1, (int) (s * cps));
+        float done = total / cps;
+        if (s < done || ((int) (s * 2.4f)) % 2 == 0) {
+            p.setColor(accent);
+            float cy = top + caret[1] * lh;
+            c.drawRect(caret[0] + 8, cy + size * 0.06f, caret[0] + 8 + Math.max(5, size * 0.08f), cy + size * 0.98f, p);
+        }
+        if (!l.sub.isEmpty()) text(c, l.sub, M, top + height + 84, 40, medium, soft, rise(s - done, 0.05f), Paint.Align.LEFT, W - 2 * M);
+    }
+
+    /** A fixed lead line and a slot that rolls through words before landing on the last one */
+    private void wordSwap(Canvas c, Line l, float s) {
+        String raw = mainOrSay(l);
+        String lead = plainOf(raw.replaceAll("\\*[^*]+\\*\\s*$", "")).trim();
+        if (lead.isEmpty()) lead = plainOf(raw);
+        String key = keyWord(raw);
+        List<String> words = new ArrayList<>();
+        for (Item it : l.items) if (it.label != null && !it.label.isEmpty() && words.size() < 5) words.add(it.label);
+        if (words.size() < 2) {
+            words.clear();
+            for (String w : plainOf(raw).split("\\s+")) if (w.length() > 2 && !w.equals(key) && words.size() < 3) words.add(w);
+            words.add(key);
+        }
+        float per = 0.5f * sTempo;
+        int last = words.size() - 1, idx = Math.min(last, (int) (s / per));
+        float k = clamp((s - idx * per) / 0.24f);
+        float leadSize = fit(lead, black, 80, W - 2 * M);
+        float slot = 150;
+        for (String w : words) slot = Math.min(slot, fit(w, serif, 150, W - 2 * M));
+        float yLead = H * 0.42f, ySlot = yLead + slot * 1.15f;
+        if (!l.kicker.isEmpty()) text(c, plainOf(l.kicker), W / 2f, yLead - leadSize - 24, 30, medium, soft, rise(s, 0), Paint.Align.CENTER, W - 2 * M);
+        text(c, lead, W / 2f, yLead, leadSize, black, ink, rise(s, 0), Paint.Align.CENTER, W - 2 * M);
+        int save = c.save();
+        c.clipRect(0, ySlot - slot * 1.02f, W, ySlot + slot * 0.32f);
+        float e = easeBack(k);
+        if (idx > 0) text(c, words.get(idx - 1), W / 2f, ySlot - e * slot * 1.2f, slot, serif, soft, 1, Paint.Align.CENTER, W - 2 * M);
+        text(c, words.get(idx), W / 2f, ySlot + (1 - e) * slot * 1.2f, slot, serif, idx == last ? accentInk() : ink, 1, Paint.Align.CENTER, W - 2 * M);
+        c.restoreToCount(save);
+        if (idx == last) {
+            float u = ease(clamp((s - idx * per - 0.25f) / 0.4f));
+            tp.setTypeface(serif);
+            tp.setTextSize(slot);
+            tp.setLetterSpacing(-0.045f);
+            float tw = Math.min(W - 2 * M, tp.measureText(words.get(idx)));
+            tp.setLetterSpacing(0);
+            p.setColor(accent);
+            r.set(W / 2f - tw / 2, ySlot + 26, W / 2f - tw / 2 + Math.max(1, tw * u), ySlot + 34);
+            c.drawRoundRect(r, 4, 4, p);
+            if (!l.sub.isEmpty()) text(c, l.sub, W / 2f, ySlot + 130, 40, medium, soft, rise(s - idx * per, 0.35f), Paint.Align.CENTER, W - 2 * M);
+        }
+    }
+
+    /** One huge word that splits open, halves sliding apart to reveal the line inside */
+    private void bigSplit(Canvas c, Line l, float s) {
+        String raw = mainOrSay(l);
+        String word = plainOf(keyWord(raw)).toUpperCase(Locale.US);
+        float size = Math.min(330, fit(word, black, 330, W - 2 * M + 30));
+        float cy = H * 0.48f, inK = easeBack(clamp(s / 0.38f));
+        String inside = plainOf(!l.sub.isEmpty() ? l.sub : !l.kicker.isEmpty() ? l.kicker : raw.replaceAll("\\*[^*]+\\*", "")).trim();
+        float open = inside.isEmpty() ? 0 : ease(clamp((s - 0.6f) / 0.42f));
+        float gap = open * 86;
+        for (int half = 0; half < 2; half++) {
+            int save = c.save();
+            c.translate(0, half == 1 ? gap : -gap);
+            if (half == 0) c.clipRect(0, 0, W, cy);
+            else c.clipRect(0, cy, W, H);
+            float sc = 0.72f + 0.28f * inK;
+            c.scale(sc, sc, W / 2f, cy);
+            tp.setTypeface(black);
+            tp.setTextSize(size);
+            tp.setLetterSpacing(-0.03f);
+            tp.setTextAlign(Paint.Align.CENTER);
+            tp.setColor(withAlpha(half == 1 ? accent : ink, clamp(inK)));
+            c.drawText(word, W / 2f, cy + size * 0.36f, tp);
+            tp.setTextAlign(Paint.Align.LEFT);
+            tp.setLetterSpacing(0);
+            c.restoreToCount(save);
+        }
+        if (open > 0) {
+            p.setColor(withAlpha(accent2, open));
+            float hw = (W / 2f - M) * open;
+            c.drawRect(W / 2f - hw, cy - 46, W / 2f + hw, cy - 43, p);
+            c.drawRect(W / 2f - hw, cy + 43, W / 2f + hw, cy + 46, p);
+            text(c, inside, W / 2f, cy + 15, 42, bold, ink, open, Paint.Align.CENTER, W - 2 * M);
+        }
+    }
+
+    /** Words fall into place one by one and pile up, slightly tilted; the key word in the accent serif */
+    private void wordPile(Canvas c, Line l, float s) {
+        String[] all = withKey(mainOrSay(l)).trim().split("\\s+");
+        int n = Math.min(6, all.length);
+        float floor = H * 0.74f;
+        float[] sizes = new float[n], lands = new float[n];
+        for (int i = 0; i < n; i++) sizes[i] = fit(plainOf(all[i]), all[i].contains("*") ? serif : black, i == n - 1 ? 150 : 118, W - 2 * M - 60);
+        float y = floor;
+        for (int i = n - 1; i >= 0; i--) {
+            lands[i] = y;
+            y -= sizes[i] * 0.9f;
+        }
+        for (int i = 0; i < n; i++) {
+            float k = clamp((s - i * 0.16f * sTempo) / 0.4f);
+            if (k <= 0) continue;
+            float fall = k < 0.72f ? (k / 0.72f) * (k / 0.72f) : 1 - (float) Math.sin((k - 0.72f) / 0.28f * Math.PI) * 0.05f;
+            float yy = -sizes[i] + (lands[i] + sizes[i]) * fall;
+            String t = plainOf(all[i]);
+            boolean acc = all[i].contains("*");
+            int save = c.save();
+            c.translate(W / 2f, yy);
+            c.rotate((Math.floorMod((t + i).hashCode(), 7) - 3) * 0.8f);
+            text(c, t, 0, 0, sizes[i], acc ? serif : black, acc ? accentInk() : (i % 2 == 1 ? soft : ink), 1, Paint.Align.CENTER, W - 2 * M);
+            c.restoreToCount(save);
+        }
+        p.setColor(withAlpha(ink, 0.25f * rise(s, 0)));
+        c.drawRect(M, floor + 26, W - M, floor + 29, p);
+        float after = n * 0.16f * sTempo + 0.3f;
+        if (!l.kicker.isEmpty()) text(c, plainOf(l.kicker), W / 2f, y - 10, 30, medium, soft, rise(s - after, 0), Paint.Align.CENTER, W - 2 * M);
+        if (!l.sub.isEmpty()) text(c, l.sub, W / 2f, floor + 100, 38, medium, soft, rise(s - after, 0.1f), Paint.Align.CENTER, W - 2 * M);
+    }
+
+    private void cardBox(Canvas c, float x, float y, float w, float h, float rad, float a) {
+        if (a <= 0) return;
+        p.setColor(withAlpha(dark ? 0x12FFFFFF : 0xB3FFFFFF, a));
+        r.set(x, y, x + w, y + h);
+        c.drawRoundRect(r, rad, rad, p);
+        stroke.setStrokeWidth(1.5f);
+        stroke.setColor(withAlpha(cardEdge, a));
+        c.drawRoundRect(r, rad, rad, stroke);
+    }
+
+    /** Rows of the key word scrolling both ways, outlined; the centre row filled; the full line on a pill below */
+    private void marquee(Canvas c, Line l, float s) {
+        String raw = mainOrSay(l);
+        String word = plainOf(keyWord(raw)).toUpperCase(Locale.US);
+        String unitText = word + "  ·  ";
+        int rows = 7;
+        float rh = 140, size = 118, top = H * 0.44f - rows * rh / 2;
+        tp.setTypeface(black);
+        tp.setTextSize(size);
+        tp.setLetterSpacing(0);
+        float unit = Math.max(1, tp.measureText(unitText));
+        for (int i = 0; i < rows; i++) {
+            boolean centre = i == 3;
+            int dir = i % 2 == 1 ? 1 : -1;
+            float off = (((s * 80 * dir) % unit) + unit) % unit;
+            float yy = top + i * rh + size * 0.8f;
+            float a = rise(s, Math.abs(i - 3) * 0.07f);
+            if (centre) {
+                tp.setStyle(Paint.Style.FILL);
+                tp.setColor(withAlpha(accent, a));
+            } else {
+                tp.setStyle(Paint.Style.STROKE);
+                tp.setStrokeWidth(2);
+                tp.setColor(withAlpha(ink, a * (0.3f - Math.abs(i - 3) * 0.05f)));
+            }
+            for (float x = off - 2 * unit; x < W + unit; x += unit) c.drawText(centre ? unitText : word, x, yy, tp);
+        }
+        tp.setStyle(Paint.Style.FILL);
+        String line = plainOf(raw);
+        float k = rise(s, 0.45f);
+        tp.setTypeface(bold);
+        tp.setTextSize(44);
+        float tw = Math.min(W - 2 * M, tp.measureText(line) + 90);
+        cardBox(c, (W - tw) / 2, H * 0.83f - 52, tw, 104, 52, k);
+        text(c, line, W / 2f, H * 0.83f + 15, 44, bold, ink, k, Paint.Align.CENTER, tw - 60);
+    }
+
+    /** A sentence, then a marker sweeps behind the key word */
+    private void highlighter(Canvas c, Line l, float s) {
+        List<KWord> ws = new ArrayList<>();
+        float size = layWords(withKey(mainOrSay(l)), 92, 4, W - 2 * M, ws);
+        float lh = size * 1.05f, height = rowsOf(ws) * lh, top = H * 0.46f - height / 2;
+        float a = rise(s, 0.05f);
+        if (!l.kicker.isEmpty()) text(c, plainOf(l.kicker), M, top - 44, 30, medium, soft, rise(s, 0), Paint.Align.LEFT, W - 2 * M);
+        float k = ease(clamp((s - 0.5f) / 0.45f));
+        if (k > 0) {
+            p.setColor(withAlpha(accent, dark ? 0.22f : 0.26f));
+            for (KWord w : ws) {
+                if (!w.acc) continue;
+                float wy = top + w.row * lh;
+                r.set(M + w.x - 10, wy + size * 0.14f, M + w.x - 10 + (w.w + 20) * k, wy + size);
+                c.drawRoundRect(r, 10, 10, p);
+            }
+        }
+        drawWords(c, ws, M, top + (1 - a) * 28, size, ink, a, -1);
+        if (!l.sub.isEmpty()) text(c, l.sub, M, top + height + 84, 40, medium, soft, rise(s, 0.75f), Paint.Align.LEFT, W - 2 * M);
+    }
+
+    /* ---------- code on screen ---------- */
+
+    private static final Pattern TOK = Pattern.compile("(//.*|#.*|--.*)|(\"[^\"]*\"?|'[^']*'?|`[^`]*`?)|(\\d+(?:\\.\\d+)?)|([A-Za-z_$][\\w$]*)|(\\s+)|(.)");
+    private static final Pattern KEYWORDS = Pattern.compile("const|let|var|function|return|if|else|for|while|import|from|export|def|class|async|await|new|true|false|null|None|True|False|print|in|of|and|or|not|try|except|catch|public|private|static|void|int|string|select|where|with|as|SELECT|FROM|WHERE");
+    private static final int SYN_KW = 0xFFC792EA, SYN_STR = 0xFFC3E88D, SYN_NUM = 0xFFF78C6C, SYN_FN = 0xFF82AAFF, SYN_COM = 0xFF6A7390, SYN_ID = 0xFFE6EDF3, SYN_PUN = 0xFF89DDFF;
+
+    private static List<Object[]> tokens(String line) {
+        List<Object[]> out = new ArrayList<>();
+        Matcher m = TOK.matcher(line);
+        while (m.find()) {
+            String t = m.group();
+            if (t.isEmpty()) break;
+            char next = m.end() < line.length() ? line.charAt(m.end()) : ' ';
+            int col = m.group(1) != null ? SYN_COM : m.group(2) != null ? SYN_STR : m.group(3) != null ? SYN_NUM
+                : m.group(4) != null ? (KEYWORDS.matcher(t).matches() ? SYN_KW : next == '(' ? SYN_FN : SYN_ID) : m.group(5) != null ? SYN_ID : SYN_PUN;
+            out.add(new Object[]{t, col});
+        }
+        return out;
+    }
+
+    /** A dark editor or terminal window with a title bar */
+    private void codeWindow(Canvas c, float x, float y, float w, float h, String title, float a, boolean term) {
+        Paint body = new Paint(Paint.ANTI_ALIAS_FLAG);
+        body.setColor(withAlpha(term ? 0xFF0B0D10 : 0xFF0F141B, a));
+        body.setShadowLayer(40, 0, 18, withAlpha(0x73000000, a));
+        r.set(x, y, x + w, y + h);
+        c.drawRoundRect(r, 22, 22, body);
+        Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        edge.setStyle(Paint.Style.STROKE);
+        edge.setStrokeWidth(1.5f);
+        edge.setColor(withAlpha(0x1FFFFFFF, a));
+        c.drawRoundRect(r, 22, 22, edge);
+        Path bar = new Path();
+        bar.addRoundRect(new RectF(x, y, x + w, y + 58), new float[]{22, 22, 22, 22, 0, 0, 0, 0}, Path.Direction.CW);
+        p.setColor(withAlpha(term ? 0xFF15181D : 0xFF161C25, a));
+        c.drawPath(bar, p);
+        int[] dots = {0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840};
+        for (int i = 0; i < 3; i++) {
+            p.setColor(withAlpha(dots[i], a));
+            c.drawCircle(x + 32 + i * 26, y + 29, 8, p);
+        }
+        tp.setTypeface(medium);
+        tp.setTextSize(24);
+        tp.setLetterSpacing(0);
+        tp.setColor(withAlpha(0x99E6EDF3, a));
+        tp.setTextAlign(Paint.Align.CENTER);
+        c.drawText(TextUtils.ellipsize(title, tp, w - 200, TextUtils.TruncateAt.END).toString(), x + w / 2, y + 37, tp);
+        tp.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private float monoSize(List<String> lines, float width, float max) {
+        tp.setTypeface(mono);
+        tp.setTextSize(100);
+        tp.setLetterSpacing(0);
+        float cw = tp.measureText("M") / 100f;
+        int longest = 8;
+        for (String x : lines) longest = Math.max(longest, x.length());
+        return Math.max(18, Math.min(max, width / (longest * cw)));
+    }
+
+    /** The headline above a code window; returns its height plus the gap below it (0 when there is none) */
+    private float codeTitle(Canvas c, String main, float y, float s, boolean draw) {
+        if (main == null || main.isEmpty()) return 0;
+        List<KWord> ws = new ArrayList<>();
+        float size = layWords(main, 76, 2, W - 2 * M, ws);
+        if (draw) {
+            float a = rise(s, 0);
+            drawWords(c, ws, M, y + (1 - a) * 28, size, ink, a, -1);
+        }
+        return rowsOf(ws) * size * 1.05f + 40;
+    }
+
+    /** Code typed into an editor, with syntax colours and line numbers */
+    private void codeEditor(Canvas c, Line l, float s) {
+        List<String> code = new ArrayList<>();
+        for (Item it : l.items) if (it.label != null && !it.label.isEmpty() && code.size() < 8) code.add(it.label);
+        if (code.isEmpty()) code.add(plainOf(mainOrSay(l)));
+        float winW = W - 2 * M + 20, pad = 76;
+        float size = monoSize(code, winW - pad - 30, 32), lh = size * 1.55f;
+        float winH = 58 + 36 + code.size() * lh + 30;
+        float cps = 30 / sTempo;
+        float titleH = codeTitle(c, l.main, 0, s, false), subH = l.sub.isEmpty() ? 0 : 84;
+        float y0 = Math.max(110, H * 0.47f - (titleH + winH + subH) / 2);
+        codeTitle(c, l.main, y0, s, true);
+        float x = M - 10, a = rise(s, 0.1f), y = y0 + titleH + (1 - a) * 30;
+        codeWindow(c, x, y, winW, winH, plainOf(l.kicker).isEmpty() ? "main.py" : plainOf(l.kicker), a, false);
+        float budget = Math.max(0, (s - 0.35f) * cps), curX = 0;
+        int curLine = -1;
+        tp.setTypeface(mono);
+        tp.setTextSize(size);
+        tp.setLetterSpacing(0);
+        for (int i = 0; i < code.size(); i++) {
+            float by = y + 58 + 36 + i * lh + size;
+            tp.setColor(withAlpha(0x47E6EDF3, a));
+            tp.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(String.valueOf(i + 1), x + pad - 24, by, tp);
+            tp.setTextAlign(Paint.Align.LEFT);
+            if (budget <= 0) continue;
+            float xx = x + pad;
+            for (Object[] tk : tokens(code.get(i))) {
+                if (budget <= 0) break;
+                String t = (String) tk[0];
+                String part = t.substring(0, (int) Math.min(t.length(), Math.ceil(budget)));
+                budget -= t.length();
+                tp.setColor(withAlpha((Integer) tk[1], a));
+                c.drawText(part, xx, by, tp);
+                xx += tp.measureText(part);
+            }
+            budget -= 1;
+            curLine = i;
+            curX = xx;
+        }
+        if (curLine >= 0 && (budget < 0 || ((int) (s * 2.4f)) % 2 == 0)) {
+            p.setColor(withAlpha(0xFFE6EDF3, a));
+            float cy = y + 58 + 36 + curLine * lh;
+            c.drawRect(curX + 3, cy + size * 0.1f, curX + 6, cy + size * 1.2f, p);
+        }
+        int total = 0;
+        for (String ln : code) total += ln.length() + 1;
+        float done = 0.35f + total / cps;
+        if (!l.sub.isEmpty()) text(c, l.sub, M, y0 + titleH + winH + 74, 40, medium, soft, rise(s - done, 0), Paint.Align.LEFT, W - 2 * M);
+    }
+
+    /** Commands typed into a terminal, each with its output, ending on a success line */
+    private void terminal(Canvas c, Line l, float s) {
+        List<String[]> cmds = new ArrayList<>();
+        for (Item it : l.items) if (it.label != null && !it.label.isEmpty() && cmds.size() < 4) cmds.add(new String[]{it.label.replaceAll("^\\$\\s*", ""), it.sub == null ? "" : it.sub});
+        if (cmds.isEmpty()) cmds.add(new String[]{plainOf(mainOrSay(l)), ""});
+        String ok = "✓ " + plainOf(!l.sub.isEmpty() ? l.sub : !l.main.isEmpty() ? l.main : "Done");
+        List<String> all = new ArrayList<>();
+        List<Integer> kinds = new ArrayList<>(); // 0 command, 1 output, 2 success
+        List<Float> ats = new ArrayList<>();
+        float cps = 26 / sTempo, t = 0.4f;
+        for (String[] cmd : cmds) {
+            all.add(cmd[0]);
+            kinds.add(0);
+            ats.add(t);
+            t += cmd[0].length() / cps + 0.25f;
+            if (!cmd[1].isEmpty()) {
+                all.add(cmd[1]);
+                kinds.add(1);
+                ats.add(t);
+                t += 0.3f;
+            }
+        }
+        all.add(ok);
+        kinds.add(2);
+        ats.add(t + 0.1f);
+        float winW = W - 2 * M + 20;
+        List<String> measure = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) measure.add(kinds.get(i) == 0 ? "$ " + all.get(i) : all.get(i));
+        float size = monoSize(measure, winW - 70, 30), lh = size * 1.6f;
+        float winH = 58 + 34 + all.size() * lh + 26;
+        boolean showTitle = !l.main.isEmpty() && !l.sub.isEmpty();
+        float titleH = showTitle ? codeTitle(c, l.main, 0, s, false) : 0;
+        float y0 = Math.max(110, H * 0.47f - (titleH + winH) / 2);
+        if (showTitle) codeTitle(c, l.main, y0, s, true);
+        float x = M - 10, a = rise(s, 0.1f), y = y0 + titleH + (1 - a) * 30;
+        codeWindow(c, x, y, winW, winH, plainOf(l.kicker).isEmpty() ? "terminal" : plainOf(l.kicker), a, true);
+        tp.setTypeface(mono);
+        tp.setTextSize(size);
+        tp.setLetterSpacing(0);
+        float caretX = -1, caretY = 0;
+        for (int i = 0; i < all.size(); i++) {
+            if (s < ats.get(i)) continue;
+            float by = y + 58 + 34 + i * lh + size, x0 = x + 34;
+            if (kinds.get(i) == 0) {
+                int n = Math.min(all.get(i).length(), (int) ((s - ats.get(i)) * cps));
+                tp.setColor(withAlpha(accent, a));
+                c.drawText("$", x0, by, tp);
+                String typed = all.get(i).substring(0, n);
+                tp.setColor(withAlpha(0xFFE6EDF3, a));
+                c.drawText(typed, x0 + size * 1.25f, by, tp);
+                caretX = x0 + size * 1.25f + tp.measureText(typed);
+                caretY = by;
+            } else {
+                tp.setColor(withAlpha(kinds.get(i) == 2 ? 0xFF3FD47A : 0x8CE6EDF3, a));
+                c.drawText(all.get(i), x0, by, tp);
+                caretX = -1;
+            }
+        }
+        if (caretX >= 0 && ((int) (s * 2.4f)) % 2 == 0) {
+            p.setColor(withAlpha(0xFFE6EDF3, a));
+            c.drawRect(caretX + 4, caretY - size * 0.85f, caretX + 4 + size * 0.55f, caretY + size * 0.2f, p);
+        }
+    }
+
+    /** Before and after: old lines struck out in red, new lines slide in green */
+    private void codeDiff(Canvas c, Line l, float s) {
+        List<String[]> pairs = new ArrayList<>();
+        for (Item it : l.items) {
+            String a0 = it.label == null ? "" : it.label, b0 = it.sub == null ? "" : it.sub;
+            if ((!a0.isEmpty() || !b0.isEmpty()) && pairs.size() < 3) pairs.add(new String[]{a0, b0});
+        }
+        boolean fromItems = !pairs.isEmpty();
+        if (!fromItems) pairs.add(new String[]{plainOf(l.kicker.isEmpty() ? "old way" : l.kicker), plainOf(mainOrSay(l))});
+        float winW = W - 2 * M + 20;
+        List<String> measure = new ArrayList<>();
+        for (String[] pr : pairs) {
+            measure.add("- " + pr[0]);
+            measure.add("+ " + pr[1]);
+        }
+        float size = monoSize(measure, winW - 60, 30), lh = size * 1.9f;
+        float winH = 58 + 30 + pairs.size() * lh * 2 + 30;
+        float titleH = codeTitle(c, l.main, 0, s, false);
+        boolean showSub = fromItems && !l.sub.isEmpty();
+        float y0 = Math.max(110, H * 0.47f - (titleH + winH + (showSub ? 84 : 0)) / 2);
+        codeTitle(c, l.main, y0, s, true);
+        float x = M - 10, a = rise(s, 0.1f), y = y0 + titleH + (1 - a) * 30;
+        codeWindow(c, x, y, winW, winH, plainOf(l.kicker).isEmpty() ? "changes" : plainOf(l.kicker), a, false);
+        tp.setTypeface(mono);
+        tp.setTextSize(size);
+        tp.setLetterSpacing(0);
+        for (int i = 0; i < pairs.size(); i++) {
+            String[] pr = pairs.get(i);
+            float t0 = 0.4f + i * 0.75f * sTempo;
+            float yOld = y + 58 + 30 + i * lh * 2, yNew = yOld + lh;
+            float kOld = clamp((s - t0) / 0.25f), strike = ease(clamp((s - t0 - 0.3f) / 0.3f)), kNew = ease(clamp((s - t0 - 0.5f) / 0.3f));
+            if (kOld > 0 && !pr[0].isEmpty()) {
+                p.setColor(withAlpha(0x29F85149, a * kOld));
+                c.drawRect(x + 1, yOld, x + winW - 1, yOld + lh - 6, p);
+                tp.setColor(withAlpha(0xFFFFA198, a * kOld));
+                String txt = "- " + pr[0];
+                c.drawText(txt, x + 26, yOld + lh / 2 + size * 0.35f, tp);
+                p.setColor(withAlpha(0xFFFFA198, a * kOld));
+                c.drawRect(x + 26, yOld + lh / 2 - 2, x + 26 + tp.measureText(txt) * strike, yOld + lh / 2 + 1, p);
+            }
+            if (kNew > 0 && !pr[1].isEmpty()) {
+                p.setColor(withAlpha(0x2E3FB950, a * kNew));
+                c.drawRect(x + 1, yNew, x + 1 + (winW - 2) * kNew, yNew + lh - 6, p);
+                tp.setColor(withAlpha(0xFF7EE787, a * kNew));
+                c.drawText("+ " + pr[1], x + 26 + (1 - kNew) * 40, yNew + lh / 2 + size * 0.35f, tp);
+            }
+        }
+        if (showSub) text(c, l.sub, M, y0 + titleH + winH + 74, 40, medium, soft, rise(s, 0.4f + pairs.size() * 0.75f * sTempo), Paint.Align.LEFT, W - 2 * M);
     }
 
     /* ---------- background ---------- */

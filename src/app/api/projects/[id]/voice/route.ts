@@ -10,7 +10,7 @@ import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
 
 // Text-only layouts that read better with a picture; the app swaps a few of them for illustrations
-const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial"]);
+const TEXTY = new Set(["statement", "quote", "kinetic", "glow", "frame", "poster", "stack", "editorial", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight"]);
 
 /** Up to three lines per video get a topic illustration: text-only lines, never side by side, never the closing line */
 function chooseIllustrations(lines: PlannedLine[], most = 3) {
@@ -336,7 +336,7 @@ async function direct(language: LangId, style: WritingStyle, short: { hook: stri
 
 // Layouts that can show each kind of content, best first
 const POOLS: Record<string, string[]> = {
-  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement"],
+  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight"],
   number: ["big_number", "dots", "gauge", "tiles", "big_number"],
   percent: ["donut", "gauge", "bento", "big_number"],
   compare: ["bars", "bento", "donut", "numbered"],
@@ -344,8 +344,9 @@ const POOLS: Record<string, string[]> = {
   list: ["numbered", "checklist", "hub", "radial", "rules", "bento"],
   process: ["timeline", "steps", "journey", "numbered"],
   hierarchy: ["org", "hub", "radial"],
-  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar"],
-  question: ["quote", "editorial", "glow", "frame"],
+  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight"],
+  question: ["quote", "editorial", "glow", "frame", "typewriter", "highlight"],
+  code: ["code", "terminal", "diff"],
   cta: ["cta"],
 };
 // Layouts that need items or a number to look right
@@ -378,10 +379,14 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
       (!NEEDS_NUMBER.has(t) || /\d/.test(l.number)) &&
       (!["bars", "line_chart", "area_chart", "bento"].includes(t) || withNumbers >= 2) &&
       (t !== "tiles" || /\b(\d{1,2})\s*(day|week|step|month)/i.test(`${l.number} ${l.label} ${l.say}`));
+    // Code lines: the planner says which window fits (editor, terminal, or a before/after change)
+    const codePick = kind === "code" && items.length ? (/term/i.test(l.label) ? "terminal" : /change|diff/i.test(l.label) ? "diff" : "code") : "";
+    if (kind === "code" && !items.length) kind = "idea";
     // Fresh layouts first, then ones from recent videos, then anything that fits
-    const pool = shuffled(POOLS[kind] ?? POOLS.idea);
+    const pool = codePick ? [codePick] : shuffled(POOLS[kind] ?? POOLS.idea);
     const fallbackPool = shuffled([...POOLS.idea, ...POOLS.list, ...POOLS.number]);
     const pick =
+      (codePick || undefined) ??
       pool.find((t) => fits(t) && !used.has(t) && !recent.includes(t)) ??
       pool.find((t) => fits(t) && !used.has(t)) ??
       fallbackPool.find((t) => fits(t) && !used.has(t)) ??

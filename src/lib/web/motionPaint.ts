@@ -51,6 +51,7 @@ const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export async function motionFonts(style: MotionStyle) {
   const f = style.fonts;
   const files = [f.display, f.bold, f.body, f.accent, f.indic?.display, f.indic?.body, f.indic?.accent].filter((x): x is FontSpec => !!x?.file).map((x) => x.file);
+  files.push("SpaceMono-Bold.ttf");
   await Promise.all([...new Set(files)].map((x) => loadFont(x).catch(() => undefined)));
 }
 
@@ -84,6 +85,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     bold: { fam: stack(style.fonts.bold, ind?.display), w: style.fonts.bold.wght ?? 700 },
     medium: { fam: stack(style.fonts.body, ind?.body), w: style.fonts.body.wght ?? 500 },
     serif: { fam: stack(style.fonts.accent, ind?.accent ?? ind?.display), w: style.fonts.accent.wght ?? 400 },
+    mono: { fam: `"${fam("SpaceMono-Bold.ttf")}", ui-monospace, monospace`, w: 700 },
   };
   type Face = (typeof F)[keyof typeof F];
   const font = (f: Face, size: number) => `${f.w} ${size}px ${f.fam}`;
@@ -1016,6 +1018,413 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     st.draw();
   }
 
+  /* ---------- kinetic type ---------- */
+
+  const plain = (x: string) => (x ?? "").replace(/\*/g, "");
+  const keyWordOf = (x: string) => /\*([^*]+)\*/.exec(x ?? "")?.[1]?.trim() || plain(x).trim().split(/\s+/).slice(-1)[0] || "";
+  const withKey = (x: string) => (x.includes("*") ? x : x.replace(/(\S+)\s*$/, "*$1*"));
+
+  /** Typed letter by letter behind a blinking caret; the key word lands in the accent */
+  function typewriter(l: Line, s: number) {
+    const raw = withKey(mainOf(l));
+    const cps = 20 / tempo;
+    const L = lay(raw, 96, F.black, W - 2 * M, 4, "left");
+    const total = L.rows.reduce((n, r) => n + r.words.reduce((m, w) => m + w.text.length + 1, 0), 0);
+    let left = Math.floor(s * cps);
+    const shown: Laid = {
+      ...L,
+      rows: L.rows.map((r) => ({ ...r, words: r.words.map((w) => { const take = Math.max(0, Math.min(w.text.length, left)); left -= w.text.length + 1; return { ...w, text: w.text.slice(0, take) }; }) })),
+    };
+    const top = H * 0.46 - L.height / 2;
+    if (l.kicker) text(plain(l.kicker), M, top - 44, 30, F.medium, soft, rise(s, 0), "left", W - 2 * M);
+    drawLaid(shown, M, top, W - 2 * M, ink, 1);
+    c.font = font(L.base, L.size);
+    const sp = c.measureText(" ").width;
+    let row = 0, cx = M;
+    shown.rows.forEach((r, i) => {
+      const ws = r.words.filter((w) => w.text);
+      if (!ws.length) return;
+      row = i;
+      cx = M + ws.reduce((x, w) => x + measureWord(w.text, w.acc, L.size, L.base), 0) + sp * (ws.length - 1);
+    });
+    const done = total / cps;
+    if (s < done || Math.floor(s * 2.4) % 2 === 0) {
+      c.fillStyle = accent;
+      c.fillRect(cx + 8, top + row * L.lh + L.size * 0.06, Math.max(5, L.size * 0.08), L.size * 0.92);
+    }
+    if (l.sub) text(l.sub, M, top + L.height + 84, 40, F.medium, soft, rise(s - done, 0.05), "left", W - 2 * M);
+  }
+
+  /** A fixed lead line and a slot that rolls through words before landing on the last one */
+  function wordSwap(l: Line, s: number) {
+    const lead = plain(l.main ? l.main.replace(/\*[^*]+\*\s*$/, "") || l.main : l.say).trim();
+    let words = l.items.map((x) => x.label).filter(Boolean).slice(0, 5);
+    const key = keyWordOf(mainOf(l));
+    if (words.length < 2) words = [...plain(mainOf(l)).split(/\s+/).filter((w) => w.length > 2 && w !== key).slice(0, 3), key];
+    const per = 0.5 * tempo, last = words.length - 1;
+    const idx = Math.min(last, Math.floor(s / per));
+    const k = clamp((s - idx * per) / 0.24);
+    const leadSize = fit(lead, F.black, 80, W - 2 * M);
+    const slot = Math.min(...words.map((w) => fit(w, F.serif, 150, W - 2 * M)));
+    const yLead = H * 0.42, ySlot = yLead + slot * 1.15;
+    if (l.kicker) text(plain(l.kicker), W / 2, yLead - leadSize - 24, 30, F.medium, soft, rise(s, 0), "center", W - 2 * M);
+    text(lead, W / 2, yLead, leadSize, F.black, ink, rise(s, 0), "center", W - 2 * M);
+    c.save();
+    c.beginPath();
+    c.rect(0, ySlot - slot * 1.02, W, slot * 1.34);
+    c.clip();
+    const e = easeBack(k);
+    if (idx > 0) text(words[idx - 1], W / 2, ySlot - e * slot * 1.2, slot, F.serif, soft, 1, "center", W - 2 * M);
+    text(words[idx], W / 2, ySlot + (1 - e) * slot * 1.2, slot, F.serif, idx === last ? accentInk : ink, 1, "center", W - 2 * M);
+    c.restore();
+    if (idx === last) {
+      const u = ease(clamp((s - idx * per - 0.25) / 0.4));
+      c.font = font(F.serif, slot);
+      const tw = Math.min(W - 2 * M, c.measureText(words[idx]).width);
+      c.fillStyle = accent;
+      c.beginPath();
+      c.roundRect(W / 2 - tw / 2, ySlot + 26, Math.max(1, tw * u), 8, 4);
+      c.fill();
+      if (l.sub) text(l.sub, W / 2, ySlot + 130, 40, F.medium, soft, rise(s - idx * per, 0.35), "center", W - 2 * M);
+    }
+  }
+
+  /** One huge word that splits open, top and bottom halves sliding apart to reveal the line inside */
+  function bigSplit(l: Line, s: number) {
+    const word = plain(keyWordOf(mainOf(l))).toUpperCase();
+    const size = Math.min(330, fit(word, F.black, 330, W - 2 * M + 30));
+    const cy = H * 0.48;
+    const inK = easeBack(clamp(s / 0.38));
+    const inside = plain(l.sub || l.kicker || mainOf(l).replace(/\*[^*]+\*/, ""));
+    const open = inside.trim() ? ease(clamp((s - 0.6) / 0.42)) : 0;
+    const gap = open * 86;
+    for (const half of [0, 1]) {
+      c.save();
+      // the half moves together with its clip, so each half carries only its part of the word
+      c.translate(0, half ? gap : -gap);
+      c.beginPath();
+      c.rect(0, half ? cy : 0, W, half ? H - cy : cy);
+      c.clip();
+      const sc = 0.72 + 0.28 * inK;
+      c.translate(W / 2, cy);
+      c.scale(sc, sc);
+      c.translate(-W / 2, -cy);
+      c.globalAlpha = clamp(inK);
+      c.font = font(F.black, size);
+      c.letterSpacing = `${-0.03 * size}px`;
+      c.textAlign = "center";
+      c.fillStyle = half ? accent : ink;
+      c.fillText(word, W / 2, cy + size * 0.36);
+      c.restore();
+    }
+    if (open > 0) {
+      c.fillStyle = rgba(accent2, open);
+      c.fillRect(W / 2 - (W / 2 - M) * open, cy - 46, (W - 2 * M) * open, 3);
+      c.fillRect(W / 2 - (W / 2 - M) * open, cy + 43, (W - 2 * M) * open, 3);
+      text(inside.trim(), W / 2, cy + 15, 42, F.bold, ink, open, "center", W - 2 * M);
+    }
+  }
+
+  /** Words drop in one by one and pile up, slightly tilted; the key word in the accent serif */
+  function wordPile(l: Line, s: number) {
+    const words = withKey(mainOf(l)).split(/\s+/).filter(Boolean).slice(0, 6);
+    const floor = H * 0.74;
+    // Slots from the bottom up, so the pile reads top to bottom; words fall into them in spoken order
+    const sizes = words.map((w, i) => fit(plain(w), w.includes("*") ? F.serif : F.black, i === words.length - 1 ? 150 : 118, W - 2 * M - 60));
+    const lands: number[] = [];
+    let y = floor;
+    for (let i = words.length - 1; i >= 0; i--) {
+      lands[i] = y;
+      y -= sizes[i] * 0.9;
+    }
+    words.forEach((w, i) => {
+      const acc = w.includes("*");
+      const t = plain(w);
+      const sz = sizes[i];
+      const land = lands[i];
+      const k = clamp((s - i * 0.16 * tempo) / 0.4);
+      if (k <= 0) return;
+      const fall = k < 0.72 ? (k / 0.72) ** 2 : 1 - Math.sin(((k - 0.72) / 0.28) * Math.PI) * 0.05;
+      const yy = -sz + (land + sz) * fall;
+      const tilt = ((((hash(t + i) % 7) + 7) % 7) - 3) * 0.014;
+      c.save();
+      c.translate(W / 2, yy);
+      c.rotate(tilt);
+      text(t, 0, 0, sz, acc ? F.serif : F.black, acc ? accentInk : i % 2 ? soft : ink, 1, "center", W - 2 * M);
+      c.restore();
+    });
+    c.fillStyle = rgba(ink, 0.25 * rise(s, 0));
+    c.fillRect(M, floor + 26, W - 2 * M, 3);
+    const after = words.length * 0.16 * tempo + 0.3;
+    if (l.kicker) text(plain(l.kicker), W / 2, y - 10, 30, F.medium, soft, rise(s - after, 0), "center", W - 2 * M);
+    if (l.sub) text(l.sub, W / 2, floor + 100, 38, F.medium, soft, rise(s - after, 0.1), "center", W - 2 * M);
+  }
+
+  /** Rows of a word scrolling both ways, outlined; the centre row filled, the full line on a pill below */
+  function marquee(l: Line, s: number) {
+    const word = plain(keyWordOf(mainOf(l))).toUpperCase();
+    const rows = 7, rh = 140, size = 118;
+    const top = H * 0.44 - (rows * rh) / 2;
+    c.save();
+    c.font = font(F.black, size);
+    c.letterSpacing = "0px";
+    const unit = c.measureText(`${word}  ·  `).width;
+    for (let i = 0; i < rows; i++) {
+      const centre = i === 3;
+      const dir = i % 2 ? 1 : -1;
+      const off = (((s * 80 * dir) % unit) + unit) % unit;
+      const y = top + i * rh + size * 0.8;
+      c.globalAlpha = rise(s, Math.abs(i - 3) * 0.07);
+      for (let x = off - 2 * unit; x < W + unit; x += unit) {
+        if (centre) {
+          c.fillStyle = accent;
+          c.fillText(`${word}  ·  `, x, y);
+        } else {
+          c.strokeStyle = rgba(ink, 0.3 - Math.abs(i - 3) * 0.05);
+          c.lineWidth = 2;
+          c.strokeText(word, x, y);
+        }
+      }
+    }
+    c.restore();
+    const line = plain(mainOf(l));
+    const k = rise(s, 0.45);
+    const tw = Math.min(W - 2 * M, (c.font = font(F.bold, 44), c.measureText(line).width + 90));
+    card((W - tw) / 2, H * 0.83 - 52, tw, 104, 52, k);
+    text(line, W / 2, H * 0.83 + 15, 44, F.bold, ink, k, "center", tw - 60);
+  }
+
+  /** A sentence, then a marker sweeps behind the key word */
+  function highlighter(l: Line, s: number) {
+    const raw = withKey(mainOf(l));
+    const L = lay(raw, 92, F.black, W - 2 * M, 4, "left");
+    const top = H * 0.46 - L.height / 2;
+    const a = rise(s, 0.05);
+    if (l.kicker) text(plain(l.kicker), M, top - 44, 30, F.medium, soft, rise(s, 0), "left", W - 2 * M);
+    c.font = font(L.base, L.size);
+    const sp = c.measureText(" ").width;
+    const k = ease(clamp((s - 0.5) / 0.45));
+    if (k > 0)
+      L.rows.forEach((r, i) => {
+        let x = M;
+        for (const w of r.words) {
+          if (w.acc >= 0) {
+            c.fillStyle = rgba(accent, dark ? 0.22 : 0.26);
+            c.beginPath();
+            c.roundRect(x - 10, top + i * L.lh + L.size * 0.14, (w.w + 20) * k, L.size * 0.86, 10);
+            c.fill();
+          }
+          x += w.w + sp;
+        }
+      });
+    drawLaid(L, M, top + (1 - a) * 28, W - 2 * M, ink, a);
+    if (l.sub) text(l.sub, M, top + L.height + 84, 40, F.medium, soft, rise(s, 0.75), "left", W - 2 * M);
+  }
+
+  /* ---------- code ---------- */
+
+  const SYN = { kw: "#c792ea", str: "#c3e88d", num: "#f78c6c", fn: "#82aaff", com: "#6a7390", id: "#e6edf3", punct: "#89ddff" };
+  const KEYWORDS = /^(?:const|let|var|function|return|if|else|for|while|import|from|export|def|class|async|await|new|true|false|null|None|True|False|print|in|of|and|or|not|try|except|catch|public|private|static|void|int|string|select|where|with|as|SELECT|FROM|WHERE)$/;
+  function tokens(line: string): [string, string][] {
+    const out: [string, string][] = [];
+    const re = /(\/\/.*|#.*|--.*)|("[^"]*"?|'[^']*'?|`[^`]*`?)|(\d+(?:\.\d+)?)|([A-Za-z_$][\w$]*)|(\s+)|(.)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(line))) {
+      const t = m[0];
+      const next = line[re.lastIndex] ?? "";
+      out.push([t, m[1] ? SYN.com : m[2] ? SYN.str : m[3] ? SYN.num : m[4] ? (KEYWORDS.test(t) ? SYN.kw : next === "(" ? SYN.fn : SYN.id) : m[5] ? SYN.id : SYN.punct]);
+    }
+    return out;
+  }
+  /** A dark editor or terminal window; returns the inner content box */
+  function codeWindow(x: number, y: number, w: number, h: number, title: string, a: number, terminal: boolean) {
+    c.save();
+    c.globalAlpha = a;
+    c.shadowColor = "rgba(0,0,0,.45)";
+    c.shadowBlur = 40;
+    c.shadowOffsetY = 18;
+    c.fillStyle = terminal ? "#0b0d10" : "#0f141b";
+    c.beginPath();
+    c.roundRect(x, y, w, h, 22);
+    c.fill();
+    c.shadowColor = "transparent";
+    c.strokeStyle = "rgba(255,255,255,.12)";
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.fillStyle = terminal ? "#15181d" : "#161c25";
+    c.beginPath();
+    c.roundRect(x, y, w, 58, [22, 22, 0, 0]);
+    c.fill();
+    ["#ff5f57", "#febc2e", "#28c840"].forEach((col, i) => {
+      c.fillStyle = col;
+      c.beginPath();
+      c.arc(x + 32 + i * 26, y + 29, 8, 0, Math.PI * 2);
+      c.fill();
+    });
+    c.font = font(F.medium, 24);
+    c.fillStyle = "rgba(230,237,243,.6)";
+    c.textAlign = "center";
+    c.fillText(title, x + w / 2, y + 37, w - 200);
+    c.restore();
+  }
+  function monoSize(lines: string[], width: number, max: number) {
+    c.font = font(F.mono, 100);
+    const cw = c.measureText("M").width / 100;
+    const longest = Math.max(8, ...lines.map((x) => x.length));
+    return Math.max(18, Math.min(max, width / (longest * cw)));
+  }
+
+  /** Code typed into an editor, with syntax colours and line numbers */
+  function codeEditor(l: Line, s: number) {
+    const code = l.items.map((x) => x.label).filter(Boolean).slice(0, 8);
+    if (!code.length) code.push(plain(mainOf(l)));
+    const winW = W - 2 * M + 20, pad = 76;
+    const size = monoSize(code, winW - pad - 30, 32), lh = size * 1.55;
+    const winH = 58 + 36 + code.length * lh + 30;
+    const cps = 30 / tempo;
+    const st = new Stack();
+    if (l.main) st.text(l.main, 76, F.black, ink, "left", 2, rise(s, 0), 0);
+    st.add(winH, 40, (y) => {
+      const x = M - 10, a = rise(s, 0.1);
+      codeWindow(x, y + (1 - a) * 30, winW, winH, plain(l.kicker) || "main.py", a, false);
+      let budget = Math.max(0, (s - 0.35) * cps), curLine = -1, curX = 0;
+      c.save();
+      c.globalAlpha = a;
+      c.font = font(F.mono, size);
+      c.letterSpacing = "0px";
+      code.forEach((line, i) => {
+        const by = y + 58 + 36 + i * lh + size;
+        c.fillStyle = "rgba(230,237,243,.28)";
+        c.textAlign = "right";
+        c.fillText(String(i + 1), x + pad - 24, by);
+        c.textAlign = "left";
+        if (budget <= 0) return;
+        let xx = x + pad;
+        for (const [t, col] of tokens(line)) {
+          if (budget <= 0) break;
+          const part = t.slice(0, Math.ceil(budget));
+          budget -= t.length;
+          c.fillStyle = col;
+          c.fillText(part, xx, by);
+          xx += c.measureText(part).width;
+        }
+        budget -= 1;
+        curLine = i;
+        curX = xx;
+      });
+      const typing = budget < 0;
+      if (curLine >= 0 && (typing || Math.floor(s * 2.4) % 2 === 0)) {
+        c.fillStyle = "#e6edf3";
+        c.fillRect(curX + 3, y + 58 + 36 + curLine * lh + size * 0.1, 3, size * 1.1);
+      }
+      c.restore();
+    });
+    const done = 0.35 + code.reduce((n, x) => n + x.length + 1, 0) / cps;
+    st.text(l.sub, 40, F.medium, soft, "left", 2, rise(s - done, 0), 34).draw();
+  }
+
+  /** Commands typed into a terminal, each with its output, ending on a success line */
+  function terminal(l: Line, s: number) {
+    const cmds = l.items.filter((x) => x.label).slice(0, 4);
+    if (!cmds.length) cmds.push({ icon: "", label: plain(mainOf(l)), sub: "", number: "" });
+    const all = cmds.flatMap((x) => [`$ ${x.label.replace(/^\$\s*/, "")}`, x.sub]).filter(Boolean);
+    const winW = W - 2 * M + 20;
+    const size = monoSize([...all, `✓ ${plain(l.sub || "done")}`], winW - 70, 30), lh = size * 1.6;
+    const rowsN = all.length + 1;
+    const winH = 58 + 34 + rowsN * lh + 26;
+    const cps = 26 / tempo;
+    // timeline: each command types, then its output appears after a short beat
+    const steps: { text: string; kind: "cmd" | "out" | "ok"; at: number; dur: number }[] = [];
+    let t = 0.4;
+    for (const x of cmds) {
+      const cmd = `$ ${x.label.replace(/^\$\s*/, "")}`;
+      steps.push({ text: cmd, kind: "cmd", at: t, dur: (cmd.length - 2) / cps });
+      t += (cmd.length - 2) / cps + 0.25;
+      if (x.sub) {
+        steps.push({ text: x.sub, kind: "out", at: t, dur: 0.01 });
+        t += 0.3;
+      }
+    }
+    steps.push({ text: `✓ ${plain(l.sub || l.main || "Done")}`, kind: "ok", at: t + 0.1, dur: 0.01 });
+    const st = new Stack();
+    if (l.main && l.sub) st.text(l.main, 76, F.black, ink, "left", 2, rise(s, 0), 0);
+    st.add(winH, 40, (y) => {
+      const x = M - 10, a = rise(s, 0.1);
+      codeWindow(x, y + (1 - a) * 30, winW, winH, plain(l.kicker) || "terminal", a, true);
+      c.save();
+      c.globalAlpha = a;
+      c.font = font(F.mono, size);
+      c.letterSpacing = "0px";
+      let caret: [number, number] | null = null;
+      steps.forEach((st2, i) => {
+        if (s < st2.at) return;
+        const by = y + 58 + 34 + i * lh + size;
+        const x0 = x + 34;
+        if (st2.kind === "cmd") {
+          const n = Math.min(st2.text.length - 2, Math.floor((s - st2.at) * cps));
+          c.fillStyle = accent;
+          c.fillText("$", x0, by);
+          c.fillStyle = "#e6edf3";
+          const typed = st2.text.slice(2, 2 + n);
+          c.fillText(typed, x0 + size * 1.25, by);
+          caret = [x0 + size * 1.25 + c.measureText(typed).width, by];
+        } else {
+          c.fillStyle = st2.kind === "ok" ? "#3fd47a" : "rgba(230,237,243,.55)";
+          c.fillText(st2.text, x0, by);
+          caret = null;
+        }
+      });
+      if (caret && Math.floor(s * 2.4) % 2 === 0) {
+        c.fillStyle = "#e6edf3";
+        c.fillRect(caret[0] + 4, caret[1] - size * 0.85, size * 0.55, size * 1.05);
+      }
+      c.restore();
+    });
+    st.draw();
+  }
+
+  /** Before and after: old lines struck out in red, new lines slide in green */
+  function codeDiff(l: Line, s: number) {
+    const pairs = l.items.filter((x) => x.label || x.sub).slice(0, 3);
+    if (!pairs.length) pairs.push({ icon: "", label: plain(l.kicker || "old way"), sub: plain(mainOf(l)), number: "" });
+    const winW = W - 2 * M + 20;
+    const size = monoSize(pairs.flatMap((x) => [`- ${x.label}`, `+ ${x.sub}`]), winW - 60, 30), lh = size * 1.9;
+    const winH = 58 + 30 + pairs.length * lh * 2 + 30;
+    const st = new Stack();
+    if (l.main) st.text(l.main, 76, F.black, ink, "left", 2, rise(s, 0), 0);
+    st.add(winH, 40, (y) => {
+      const x = M - 10, a = rise(s, 0.1);
+      codeWindow(x, y + (1 - a) * 30, winW, winH, plain(l.kicker) || "changes", a, false);
+      c.save();
+      c.globalAlpha = a;
+      c.font = font(F.mono, size);
+      c.letterSpacing = "0px";
+      pairs.forEach((p, i) => {
+        const t0 = 0.4 + i * 0.75 * tempo;
+        const yOld = y + 58 + 30 + i * lh * 2, yNew = yOld + lh;
+        const kOld = clamp((s - t0) / 0.25), strike = ease(clamp((s - t0 - 0.3) / 0.3)), kNew = ease(clamp((s - t0 - 0.5) / 0.3));
+        if (kOld > 0 && p.label) {
+          c.globalAlpha = a * kOld;
+          c.fillStyle = "rgba(248,81,73,.16)";
+          c.fillRect(x + 1, yOld, winW - 2, lh - 6);
+          c.fillStyle = "#ffa198";
+          c.fillText(`- ${p.label}`, x + 26, yOld + lh / 2 + size * 0.35);
+          const tw = c.measureText(`- ${p.label}`).width;
+          c.fillRect(x + 26, yOld + lh / 2 - 2, tw * strike, 3);
+        }
+        if (kNew > 0 && p.sub) {
+          c.globalAlpha = a * kNew;
+          c.fillStyle = "rgba(63,185,80,.18)";
+          c.fillRect(x + 1, yNew, (winW - 2) * kNew, lh - 6);
+          c.fillStyle = "#7ee787";
+          c.fillText(`+ ${p.sub}`, x + 26 + (1 - kNew) * 40, yNew + lh / 2 + size * 0.35);
+        }
+      });
+      c.restore();
+    });
+    st.text(l.sub && pairs.length && l.items.length ? l.sub : "", 40, F.medium, soft, "left", 2, rise(s, 0.4 + pairs.length * 0.75 * tempo), 34).draw();
+  }
+
   function scene(l: Line, s: number) {
     switch (l.template) {
       case "statement": return statement(l, s);
@@ -1046,6 +1455,15 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       case "stack": return stackWords(l, s);
       case "editorial": return editorial(l, s);
       case "cta": return cta(l, s);
+      case "typewriter": return typewriter(l, s);
+      case "word_swap": return wordSwap(l, s);
+      case "big_split": return bigSplit(l, s);
+      case "word_pile": return wordPile(l, s);
+      case "marquee": return marquee(l, s);
+      case "highlight": return highlighter(l, s);
+      case "code": return codeEditor(l, s);
+      case "terminal": return terminal(l, s);
+      case "diff": return codeDiff(l, s);
       case "illustration": return l.image ? illustration(l, s) : statement(l, s);
       default: return quote(l, s);
     }
