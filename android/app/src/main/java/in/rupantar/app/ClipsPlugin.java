@@ -1360,8 +1360,16 @@ public class ClipsPlugin extends Plugin {
         int shortIndex, percent;
         long createdAt, durationMs;
         boolean savedToGallery;
+        // Cancelled by the user: it has left the list, and any work still finishing is thrown away
+        volatile boolean cancelled;
 
         void done(JSObject r) {
+            if (cancelled) {
+                String p = r.optString("path", null);
+                if (p != null) //noinspection ResultOfMethodCallIgnored
+                    new File(p).delete();
+                return;
+            }
             stage = "ready";
             percent = 100;
             path = r.optString("path");
@@ -1373,6 +1381,7 @@ public class ClipsPlugin extends Plugin {
         }
 
         void fail(String message) {
+            if (cancelled) return;
             stage = "failed";
             error = message;
             VideoWorkService.finished(getContext(), title, false, message);
@@ -1450,6 +1459,11 @@ public class ClipsPlugin extends Plugin {
     private void enqueue(Job job, Runnable work) {
         handler.post(() -> {
             queue.add(() -> {
+                if (job.cancelled) {
+                    busy = false;
+                    pump();
+                    return;
+                }
                 current = job;
                 try {
                     work.run();
@@ -1600,6 +1614,31 @@ public class ClipsPlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("jobs", jobsJs());
         call.resolve(o);
+    }
+
+    /** Stops a video being made (or waiting its turn) and takes it off the list */
+    @PluginMethod
+    public void cancelJob(PluginCall call) {
+        String id = call.getString("id");
+        handler.post(() -> {
+            Job target = null;
+            synchronized (jobs) {
+                for (Job j : jobs) if (j.id.equals(id)) { target = j; break; }
+                if (target != null) jobs.remove(target);
+            }
+            if (target != null) {
+                target.cancelled = true;
+                if (target == current) {
+                    if (transformer != null) transformer.cancel();
+                    finish();
+                    current = null;
+                    busy = false;
+                    pump();
+                }
+            }
+            publishJobs(true);
+            call.resolve();
+        });
     }
 
     @PluginMethod

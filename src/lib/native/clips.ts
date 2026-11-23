@@ -65,6 +65,8 @@ export interface ClipsPlugin {
   makeAi(o: JobInfo & { presenterUrl?: string; audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; style?: unknown; lines: unknown[] }): Promise<VideoJob>;
   listJobs(): Promise<{ jobs: VideoJob[] }>;
   deleteJob(o: { id: string }): Promise<void>;
+  /** Stops a video being made or waiting, and removes it (newer app builds) */
+  cancelJob(o: { id: string }): Promise<void>;
   play(o: { path: string }): Promise<void>;
   lastCrash(): Promise<{ report?: string }>;
   cancel(): Promise<void>;

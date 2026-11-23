@@ -257,6 +257,7 @@ export default function VideosPage() {
 function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () => void; onAct: (w: "play" | "share" | "delete") => void; onPost: () => void }) {
   useBackClose(onClose);
   const working = job.stage === "preparing" || job.stage === "queued" || job.stage === "framing" || job.stage === "rendering";
+  const [cancelNote, setCancelNote] = useState("");
   const ready = job.stage === "ready";
   // Plays right here; another app is only offered if this phone's web view can't play the file
   const [src, setSrc] = useState<string | null>(null);
@@ -341,6 +342,26 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
         {job.ytState === "posted" && !scheduled(job) && <p className="mt-2 text-[12.5px] text-ink-soft">On YouTube as private until Google approves the app. Make it public in YouTube Studio.</p>}
         {job.ytState === "failed" && <p className="mt-2 text-[12.5px] font-medium text-danger">{job.ytError || "Couldn't post to YouTube."}</p>}
 
+        {working && (
+          <div className="mt-3">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm w-full"
+              onClick={async () => {
+                const { Clips } = await import("@/lib/native/clips");
+                try {
+                  await Clips.cancelJob({ id: job.id });
+                  onClose();
+                } catch {
+                  setCancelNote("Update the app to cancel a video while it's being made.");
+                }
+              }}
+            >
+              Cancel {job.kind === "ai" ? "this AI video" : "this clip"}
+            </button>
+            {cancelNote && <p className="mt-1.5 text-center text-[12px] text-ink-soft">{cancelNote}</p>}
+          </div>
+        )}
         {job.projectId && job.kind === "clip" && !working && (
           <Link href={`/project/${job.projectId}/?clip=${job.shortIndex}`} className="btn btn-ghost mt-4 w-full">
             Edit captions and make again
