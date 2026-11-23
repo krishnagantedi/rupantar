@@ -387,6 +387,7 @@ public class ClipsPlugin extends Plugin {
                     if (existing >= 0) {
                         if (wantTop && existing > 0.42f) {
                             capsTop = true;
+                            steps.put("ownCaptionsY", existing);
                             notes.add("This video already has captions at the bottom, so Rupantar's sit near the top.");
                         } else if (captionDoc == null) {
                             wantCaps = false;
@@ -619,6 +620,7 @@ public class ClipsPlugin extends Plugin {
             StyledCaptions.Look styledLook = ("styled".equals(style) || captionDoc != null) && !caps.isEmpty()
                 ? new StyledCaptions.Look(assets, captionLook, caps, steps.optBoolean("captionAnimate", true), "smart".equals(steps.optString("captionPlace", "smart")), picWindows, captionsTop, captionDoc)
                 : null;
+            if (styledLook != null && steps.has("ownCaptionsY")) styledLook.ownCaptionsY = (float) steps.optDouble("ownCaptionsY", 0.85);
 
             ImmutableList.Builder<EditedMediaItem> items = ImmutableList.builder();
             long offUs = 0;

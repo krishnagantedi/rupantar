@@ -61,6 +61,8 @@ final class StyledCaptions {
         final int accentColor, boxText;
         final List<FormulaOverlays.Cap> caps;
         final boolean animate, smartPlace, top;
+        // Where the video's own captions sit (share of the frame height), so ours stay above them; 0.85 if unknown
+        float ownCaptionsY = 0.85f;
         final List<long[]> pictureWindows;
         final Map<Integer, Plan> plans = new HashMap<>();
         final Map<Integer, Integer> sentenceSpot = new HashMap<>();
@@ -177,8 +179,9 @@ final class StyledCaptions {
         {0.13f, 70, 940, 0},   // 7 very top: above the face when the video has its own captions below
     };
     // With the video's own captions at the bottom, ours stay in the top half, clear of the face
-    // Very top first: in a talking-head Short that is above the face
-    private static final int[] TOP_ORDER = {7, 6, 5};
+    // Very top first: in a talking-head Short that is above the face. In a close-up the face fills the top,
+    // so then just under the chin, still above the video's own captions
+    private static final int[] TOP_ORDER = {7, 6, 1, 0, 5};
     // By sentence: mostly the lower third, moving now and then
     private static final int[] ORDER = {0, 0, 3, 1, 0, 4, 2, 0, 5, 1};
 
@@ -251,11 +254,28 @@ final class StyledCaptions {
             }
             if (look.top) {
                 int spot = 7;
+                float limit = look.ownCaptionsY * H - 60; // our captions end above the video's own
+                boolean found = false;
                 for (int s : TOP_ORDER) {
                     float[] sp = SPOTS[s];
-                    if (faceBox == null || !RectF.intersects(new RectF(sp[1], sp[0] * H - 130, sp[1] + sp[2], sp[0] * H + 130), faceBox)) {
+                    RectF r = new RectF(sp[1], sp[0] * H - 130, sp[1] + sp[2], sp[0] * H + 130);
+                    if (r.bottom > limit) continue;
+                    if (faceBox == null || !RectF.intersects(r, faceBox)) {
                         spot = s;
+                        found = true;
                         break;
+                    }
+                }
+                // Nothing fully clear: the spot that covers the least of the face
+                if (!found && faceBox != null) {
+                    float least = Float.MAX_VALUE;
+                    for (int s : TOP_ORDER) {
+                        float[] sp = SPOTS[s];
+                        RectF r = new RectF(sp[1], sp[0] * H - 130, sp[1] + sp[2], sp[0] * H + 130);
+                        if (r.bottom > limit) continue;
+                        RectF o = new RectF();
+                        float cover = o.setIntersect(r, faceBox) ? o.width() * o.height() : 0;
+                        if (cover < least) { least = cover; spot = s; }
                     }
                 }
                 look.sentenceSpot.put(sn, spot);
