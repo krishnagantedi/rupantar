@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconPlay } from "@/components/icons";
 import { Timeline } from "@/components/Timeline";
+import { AddLayers, LayerInspector, LayerLanes, PreviewLayers, VideoLook } from "@/components/LayerKit";
+import { zoomer } from "@/lib/web/compose";
 import { FACES, face } from "@/components/LookPicker";
-import { autoKey, keptOf, type CapDoc, type CapEdit, type CapMotion, type CapPos, loadDoc, merge, retext, saveDoc, shift, split } from "@/lib/captionDoc";
+import { autoKey, joinsOf, keptOf, throughCuts, toFinal, type CapDoc, type CapEdit, type CapMotion, type CapPos, loadDoc, merge, retext, saveDoc, shift, split } from "@/lib/captionDoc";
 import { FONT_SETS, PALETTES, type Palette } from "@/lib/styles";
 
 /* Places a caption can snap to; "Auto" leaves it to the phone, which moves captions around the face */
@@ -113,7 +115,9 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
       // Auto look resolved now, so the preview matches the finished clip
       const font = initialFont || CAPTION_TYPES[Math.floor(Math.random() * CAPTION_TYPES.length)];
       const palette = initialPalette || VIVID[Math.floor(Math.random() * VIVID.length)] || "";
-      const d: CapDoc = { v: 1, startMs, endMs, font, palette, caps: r.caps.map((c) => ({ ...c })), savedAt: Date.now() };
+      // Starting the captions over keeps the timeline edits, layers and music
+      const prev = fresh ? docRef.current : null;
+      const d: CapDoc = { v: 1, startMs, endMs, font, palette, caps: r.caps.map((c) => ({ ...c })), savedAt: Date.now(), keep: prev?.keep, layers: prev?.layers, music: prev?.music, transition: prev?.transition, zoom: prev?.zoom };
       // Captions already in the video at the bottom: start ours at the top
       if (r.existing > 0.42) d.caps = d.caps.map((c) => ({ ...c, pos: { x: 0.5, y: 0.3, align: "center" } }));
       setDoc(d);
@@ -217,6 +221,21 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
   const applyLook = (from: number, to: number, c: CapEdit) =>
     setDoc((d) => (d ? { ...d, caps: d.caps.map((x, j) => (j >= from && j <= to ? { ...x, pos: c.pos, font: c.font, palette: c.palette, size: c.size, motion: c.motion } : x)) } : d));
 
+  // A picture, video, text or the music chosen for editing (website)
+  const [layerSel, setLayerSel] = useState<string | null>(null);
+  const pickLayer = (id: string | null) => {
+    setLayerSel(id);
+    if (id) setSel(null);
+  };
+  const textDrag = useRef<string | null>(null);
+
+  // Zooms and transitions in the preview, on the finished clip's clock
+  const finalT = doc && timeline ? toFinal(doc, t) : null;
+  const zoomAt = useMemo(() => (doc && timeline && (doc.zoom && doc.zoom !== "off" || doc.transition === "zoom") ? zoomer(throughCuts(doc), joinsOf(doc)) : null), [doc, timeline]);
+  const joins = useMemo(() => (doc && timeline ? joinsOf(doc) : []), [doc, timeline]);
+  const z = zoomAt && finalT !== null ? zoomAt(finalT) : 1;
+  const flash = doc && finalT !== null ? joins.reduce((m, j) => (doc.transition === "flash" && finalT >= j && finalT < j + 200 ? Math.max(m, 0.85 * (1 - (finalT - j) / 200)) : doc.transition === "fade" && Math.abs(finalT - j) < 160 ? Math.max(m, 1 - Math.abs(finalT - j) / 160) : m), 0) : 0;
+
   // Dragging a caption on the video places it there
   const drag = useRef<{ i: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent, i: number) => {
@@ -224,9 +243,18 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = { i };
     setSel(i);
+    setLayerSel(null);
     if (playing) toggle();
   };
   const onPointerMove = (e: React.PointerEvent) => {
+    if (textDrag.current && box.current) {
+      const r = box.current.getBoundingClientRect();
+      const x = Math.max(0.1, Math.min(0.9, (e.clientX - r.left) / r.width));
+      const y = Math.max(0.06, Math.min(0.94, (e.clientY - r.top) / r.height));
+      const id = textDrag.current;
+      setDoc((d) => (d ? { ...d, layers: (d.layers ?? []).map((l) => (l.id === id && l.kind === "text" ? { ...l, x, y } : l)) } : d));
+      return;
+    }
     if (!drag.current || !box.current) return;
     const r = box.current.getBoundingClientRect();
     const x = Math.max(0.08, Math.min(0.92, (e.clientX - r.left) / r.width));
@@ -235,6 +263,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
   };
   const onPointerUp = () => {
     drag.current = null;
+    textDrag.current = null;
   };
 
   const u = boxW / 1080;
@@ -277,10 +306,26 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
                 onLoadedMetadata={() => seek(0)}
                 onPause={() => setPlaying(false)}
                 onClick={toggle}
-                style={frameX !== undefined && framing !== "fit" ? { objectPosition: `${frameX * 100}% 50%` } : undefined}
+                style={{ ...(frameX !== undefined && framing !== "fit" ? { objectPosition: `${frameX * 100}% 50%` } : {}), ...(z !== 1 ? { transform: `scale(${z})`, transformOrigin: "50% 40%" } : {}) }}
                 className={`absolute inset-0 h-full w-full ${framing === "fit" ? "object-contain" : "object-cover"}`}
               />
             )}
+            {timeline && doc && (
+              <PreviewLayers
+                layers={doc.layers ?? []}
+                t={t}
+                playing={playing}
+                u={u}
+                onDragText={(id, e) => {
+                  e.preventDefault();
+                  (e.target as HTMLElement).setPointerCapture(e.pointerId);
+                  textDrag.current = id;
+                  pickLayer(id);
+                  if (playing) toggle();
+                }}
+              />
+            )}
+            {flash > 0 && <div className="pointer-events-none absolute inset-0 z-[6]" style={{ background: doc?.transition === "flash" ? `rgba(255,255,255,${flash})` : `rgba(0,0,0,${flash})` }} />}
             {c && doc && <CaptionPreview key={`${shown}-${c.motion}`} c={c} doc={doc} t={t} u={u} selected={sel === shown} hideHint={frameX !== undefined} onPointerDown={(e) => onPointerDown(e, shown)} />}
             {!playing && (
               <button type="button" onClick={toggle} aria-label="Play" className="absolute bottom-3 right-3 flex h-11 w-11 items-center justify-center rounded-full bg-bg/70 text-ink backdrop-blur">
@@ -315,6 +360,8 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
       </div>
       <div className="px-4 lg:px-0">
         {timeline && doc && <Timeline doc={doc} t={t} onSeek={seek} onChange={editCuts} onUndo={undoCuts} canUndo={cutHistory.length > 0} />}
+        {timeline && doc && <LayerLanes doc={doc} sel={layerSel} onSelect={pickLayer} onChange={(d) => setDoc(d)} onSeek={seek} />}
+        {timeline && doc && <AddLayers doc={doc} t={t} onChange={(d) => setDoc(d)} onSelect={pickLayer} />}
 
         {/* Caption strip */}
         <div ref={strip} className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
@@ -340,7 +387,9 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
       </div>
       <div className="mt-3 w-full border-t border-edge px-4 pb-[max(16px,env(safe-area-inset-bottom))] lg:mt-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:border-l lg:border-t-0">
         {/* Inspector */}
-        {selected && sel !== null && doc ? (
+        {layerSel && doc ? (
+          <LayerInspector doc={doc} id={layerSel} onChange={(d) => setDoc(d)} onClose={() => setLayerSel(null)} />
+        ) : selected && sel !== null && doc ? (
           <Inspector
             key={sel}
             c={selected}
@@ -360,6 +409,8 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
           />
         ) : (
           doc && (
+            <>
+            {timeline && <VideoLook doc={doc} onChange={(d) => setDoc(d)} />}
             <ClipLook
               doc={doc}
               onChange={(d) => setDoc(d)}
@@ -368,6 +419,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
                 prepare(true);
               }}
             />
+            </>
           )
         )}
       </div>

@@ -6,20 +6,24 @@ export type WebVideo = { id: string; kind: "clip" | "ai"; title: string; project
 
 const DB = "rupantar-videos";
 const STORE = "videos";
+const ASSETS = "assets";
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "id" });
+    const r = indexedDB.open(DB, 2);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE, { keyPath: "id" });
+      if (!r.result.objectStoreNames.contains(ASSETS)) r.result.createObjectStore(ASSETS, { keyPath: "id" });
+    };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
 }
 
-async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, store = STORE): Promise<T> {
   const db = await open();
   return new Promise((resolve, reject) => {
-    const req = fn(db.transaction(STORE, mode).objectStore(STORE));
+    const req = fn(db.transaction(store, mode).objectStore(store));
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
@@ -64,4 +68,18 @@ export async function posterOf(blob: Blob): Promise<string> {
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/* ---------- pictures, videos and music added in the editor, kept in this browser ---------- */
+
+export type Asset = { id: string; name: string; type: string; blob: Blob };
+
+export async function putAsset(file: File): Promise<Asset> {
+  const a: Asset = { id: `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: file.name, type: file.type, blob: file };
+  await run("readwrite", (s) => s.put(a), ASSETS);
+  return a;
+}
+
+export async function getAsset(id: string): Promise<Asset | null> {
+  return (await run<Asset | undefined>("readonly", (s) => s.get(id) as IDBRequest<Asset | undefined>, ASSETS).catch(() => undefined)) ?? null;
 }

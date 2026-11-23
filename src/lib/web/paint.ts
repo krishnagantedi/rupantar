@@ -15,8 +15,11 @@ export const H = 1920;
 /* ---------- fonts: the app's own font files, loaded once per page ---------- */
 
 const loaded = new Map<string, Promise<void>>();
-const fam = (file: string) => `rf-${file.replace(/\.ttf$/, "")}`;
+export const fam = (file: string) => `rf-${file.replace(/\.ttf$/, "")}`;
 
+export function loadFont(file: string) {
+  return load(file);
+}
 function load(file: string) {
   let p = loaded.get(file);
   if (!p) {
@@ -187,7 +190,8 @@ export function captionPainter(doc: CapDoc, language: string, faceAt?: (tMs: num
         const font = `${isKey ? faces.aWght : faces.dWght} ${size}px ${isKey ? faces.accent : faces.display}`;
         measure.font = font;
         measure.letterSpacing = `${isKey ? 0 : faces.spacing * size}px`;
-        const w = measure.measureText(words[k]).width + (faces.box || (faces.minimal && isKey) ? size * 0.3 : 0);
+        // Italic and script accent fonts lean into their neighbours: a little room either side
+        const w = measure.measureText(words[k]).width + (faces.box || (faces.minimal && isKey) ? size * 0.3 : isKey ? size * 0.14 : 0);
         if (lineW > 0 && lineW + base * 0.24 + w > width) {
           line++;
           lineW = 0;
@@ -238,7 +242,7 @@ export function captionPainter(doc: CapDoc, language: string, faceAt?: (tMs: num
     const alpha = Math.min(1, k * 1.8) * out;
     if (alpha <= 0) return;
     const f = p.faces;
-    const pad = f.box || (f.minimal && tk.key) ? tk.size * 0.15 : 0;
+    const pad = f.box || (f.minimal && tk.key) ? tk.size * 0.15 : tk.key ? tk.size * 0.07 : 0;
     const cx = tk.x + tk.width / 2, cy = tk.baseline - tk.size * 0.35;
     ctx.save();
     ctx.translate(cx, cy + dy);

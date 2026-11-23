@@ -31,7 +31,21 @@ export type CapDoc = {
   savedAt: number;
   /** Timeline edits (website): the parts of the clip kept, in order, ms from the clip start. Unset: all of it */
   keep?: [number, number][];
+  /** Pictures, videos and text over the clip (website), times like the captions' */
+  layers?: Layer[];
+  /** Background music under the voice (website) */
+  music?: Music;
+  /** How one kept part goes to the next */
+  transition?: "cut" | "fade" | "flash" | "zoom";
+  /** Punch in on the key words */
+  zoom?: "off" | "subtle" | "strong";
 };
+
+export type LayerFit = "full" | "top" | "card";
+export type Layer =
+  | { id: string; kind: "media"; asset: string; name: string; video: boolean; startMs: number; endMs: number; fit: LayerFit }
+  | { id: string; kind: "text"; text: string; startMs: number; endMs: number; x: number; y: number; size: number; style: "title" | "box" | "plain" };
+export type Music = { asset: string; name: string; volume: number; duck: boolean };
 
 /** The parts of the clip that stay in the finished video */
 export function keptOf(doc: CapDoc): [number, number][] {
@@ -101,7 +115,17 @@ export function throughCuts(doc: CapDoc): CapDoc {
   }
   // No overlaps after moving things up
   for (let i = 0; i + 1 < caps.length; i++) if (caps[i].endMs > caps[i + 1].startMs) caps[i] = { ...caps[i], endMs: Math.max(caps[i].startMs + 200, caps[i + 1].startMs) };
-  return { ...doc, caps, keep: undefined };
+  // Layers keep the stretch they cover; a layer whose stretch was removed entirely goes
+  const onward = (t: number) => {
+    let acc = 0;
+    for (const [a, b] of keep) {
+      if (t <= b) return acc + Math.max(0, t - a);
+      acc += b - a;
+    }
+    return acc;
+  };
+  const layers = (doc.layers ?? []).map((l) => ({ ...l, startMs: onward(l.startMs), endMs: onward(l.endMs) })).filter((l) => l.endMs - l.startMs >= 200);
+  return { ...doc, caps, layers, keep: undefined };
 }
 
 const key = (projectId: string, index: number) => `rupantar.capdoc.${projectId}.${index}`;
@@ -193,4 +217,28 @@ export function renderDoc(doc: CapDoc, language: string) {
   const palettes: Record<string, unknown> = {};
   for (const p of pals) palettes[p] = PALETTES.find((x) => x.name === p);
   return { caps: doc.caps, faces, palettes };
+}
+
+/** Where the kept parts meet, on the finished clip's clock (ms) */
+export function joinsOf(doc: CapDoc) {
+  const out: number[] = [];
+  let acc = 0;
+  const keep = keptOf(doc);
+  keep.forEach(([a, b], i) => {
+    acc += b - a;
+    if (i < keep.length - 1) out.push(acc);
+  });
+  return out;
+}
+
+export const newId = () => Math.random().toString(36).slice(2, 10);
+
+/** A moment of the clip (ms from its start) on the finished clip's clock, or null if that moment was cut */
+export function toFinal(doc: CapDoc, t: number): number | null {
+  let acc = 0;
+  for (const [a, b] of keptOf(doc)) {
+    if (t >= a && t <= b) return acc + t - a;
+    acc += b - a;
+  }
+  return null;
 }

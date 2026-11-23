@@ -1,7 +1,9 @@
 "use client";
 
 import type { VideoSample } from "mediabunny";
-import { keptOf, throughCuts, type CapDoc, type CapEdit } from "@/lib/captionDoc";
+import { joinsOf, keptOf, throughCuts, type CapDoc, type CapEdit, type Music } from "@/lib/captionDoc";
+import { composer } from "@/lib/web/compose";
+import { getAsset } from "@/lib/web/library";
 import { captionPainter, H, loadFonts, W } from "@/lib/web/paint";
 
 /*
@@ -200,8 +202,8 @@ const FPS = 30;
 export type Framing = { mode: "crop" | "fit"; x: number }; // x: centre of the 9:16 window, 0..1 across the frame
 
 /**
- * Makes the finished clip: the kept parts of startMs..endMs back to back, framed 9:16, captions drawn,
- * encoded as an MP4. Frames are read and drawn one by one, so cuts land exactly where they were made.
+ * Makes the finished clip: the kept parts of startMs..endMs back to back, framed 9:16, with zooms, transitions,
+ * B-roll, text and captions drawn, the voice (and any music) mixed, encoded as an MP4.
  */
 export async function makeClip(o: {
   file: File;
@@ -213,12 +215,17 @@ export async function makeClip(o: {
   onProgress?: (p: number) => void;
   signal?: AbortSignal;
 }): Promise<Blob> {
-  const { Input, Output, BlobSource, BufferTarget, Mp4OutputFormat, ALL_FORMATS, VideoSampleSink, AudioSampleSink, CanvasSource, AudioSampleSource, QUALITY_HIGH, canEncodeAudio } = await mb();
+  const { Input, Output, BlobSource, BufferTarget, Mp4OutputFormat, ALL_FORMATS, VideoSampleSink, AudioSampleSink, CanvasSource, AudioBufferSource, QUALITY_HIGH, canEncodeAudio } = await mb();
   const edited = throughCuts(o.doc);
   await loadFonts(edited, o.language);
   const painter = captionPainter(edited, o.language);
+  const joins = joinsOf(o.doc);
+  const comp = await composer(edited, o.language, joins);
   const keep = keptOf(o.doc).map(([a, b]) => [(o.startMs + a) / 1000, (o.startMs + b) / 1000] as [number, number]);
   const total = keep.reduce((n, [a, b]) => n + b - a, 0);
+  const stop = () => {
+    if (o.signal?.aborted) throw new DOMException("Stopped", "AbortError");
+  };
 
   const input = new Input({ source: new BlobSource(o.file), formats: ALL_FORMATS });
   const vTrack = await input.getPrimaryVideoTrack();
@@ -237,7 +244,7 @@ export async function makeClip(o: {
   const video = new CanvasSource(canvas, { codec: "avc", quality: QUALITY_HIGH, keyFrameInterval: 2 });
   output.addVideoTrack(video, { frameRate: FPS });
   // AAC where the browser has it (Windows, Mac); Opus otherwise, which YouTube and most players accept
-  const audio = hasAudio ? new AudioSampleSource({ codec: aac ? "aac" : "opus", bitrate: 160000 }) : null;
+  const audio = hasAudio || o.doc.music ? new AudioBufferSource({ codec: aac ? "aac" : "opus", bitrate: 160000 }) : null;
   if (audio) output.addAudioTrack(audio);
   await output.start();
 
@@ -245,6 +252,14 @@ export async function makeClip(o: {
     const vw = s0.displayWidth, vh = s0.displayHeight;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    // Key-word zooms and zoom transitions: enlarge around the speaker's head height
+    const z = comp.zoomAt(outSec * 1000);
+    if (z !== 1) {
+      ctx.translate(W / 2, H * 0.4);
+      ctx.scale(z, z);
+      ctx.translate(-W / 2, -H * 0.4);
+    }
     if (o.framing.mode === "fit") {
       // The whole frame, centred, over a blurred copy of itself (drawn small, then stretched)
       const s = Math.max(bg.width / vw, bg.height / vh);
@@ -261,7 +276,7 @@ export async function makeClip(o: {
       const sx = Math.max(0, Math.min(vw - cw, o.framing.x * vw - cw / 2));
       s0.draw(ctx, sx, (vh - ch) / 2, cw, ch, 0, 0, W, H);
     }
-    painter.draw(ctx, outSec * 1000);
+    ctx.restore();
   };
 
   try {
@@ -275,7 +290,7 @@ export async function makeClip(o: {
       let cur = await it.next();
       let next = await it.next();
       while (n - first < frames && !cur.done) {
-        if (o.signal?.aborted) throw new DOMException("Stopped", "AbortError");
+        stop();
         const src = a + (n - first) / FPS;
         while (!next.done && next.value.timestamp <= src + 1e-4) {
           cur.value.close();
@@ -283,6 +298,8 @@ export async function makeClip(o: {
           next = await it.next();
         }
         frame(cur.value, n / FPS);
+        await comp.over(ctx, (n / FPS) * 1000);
+        painter.draw(ctx, (n / FPS) * 1000);
         await video.add(n / FPS, 1 / FPS);
         n++;
         o.onProgress?.((n / FPS / total) * (audio ? 0.9 : 1));
@@ -295,35 +312,91 @@ export async function makeClip(o: {
     }
     video.close();
 
-    // Sound: the same parts, moved up to sit under their pictures
-    if (audio && aTrack) {
-      const aSink = new AudioSampleSink(aTrack);
-      let acc = 0, lastEnd = 0;
-      for (const [a, b] of keep) {
-        for await (const sample of aSink.samples(a, b)) {
-          if (o.signal?.aborted) throw new DOMException("Stopped", "AbortError");
-          const ts = acc + Math.max(0, sample.timestamp - a);
-          if (sample.timestamp + sample.duration <= a || ts + sample.duration <= lastEnd + 1e-3) {
-            sample.close();
-            continue;
-          }
-          sample.setTimestamp(Math.max(ts, lastEnd));
-          lastEnd = sample.timestamp + sample.duration;
-          await audio.add(sample);
-          sample.close();
-        }
-        acc += b - a;
-        lastEnd = Math.max(lastEnd, acc - 0.03);
-      }
+    if (audio) {
+      await audio.add(await mixAudio({ track: hasAudio ? aTrack! : null, keep, total, music: o.doc.music, AudioSampleSink, stop }));
       audio.close();
     }
     await output.finalize();
   } catch (e) {
     await output.cancel().catch(() => undefined);
     throw e;
+  } finally {
+    comp.close();
   }
   o.onProgress?.(1);
   return new Blob([target.buffer!], { type: "video/mp4" });
+}
+
+/**
+ * The finished clip's sound: the voice from each kept part placed back to back, with background music under it
+ * (looped, faded out at the end, and turned down while someone speaks when duck is on).
+ */
+async function mixAudio(o: {
+  track: import("mediabunny").InputAudioTrack | null;
+  keep: [number, number][];
+  total: number;
+  music?: Music;
+  AudioSampleSink: typeof import("mediabunny").AudioSampleSink;
+  stop: () => void;
+}): Promise<AudioBuffer> {
+  const rate = 48000;
+  const ac = new OfflineAudioContext(2, Math.max(1, Math.ceil(o.total * rate)), rate);
+  // Loudness of the voice every 100 ms, for ducking
+  const env = new Float32Array(Math.ceil(o.total * 10) + 1);
+  if (o.track) {
+    const sink = new o.AudioSampleSink(o.track);
+    let acc = 0;
+    for (const [a, b] of o.keep) {
+      for await (const sample of sink.samples(a, b)) {
+        o.stop();
+        const buf = sample.toAudioBuffer();
+        const start = sample.timestamp;
+        sample.close();
+        // Only the part of this sample inside [a, b]
+        const from = Math.max(0, a - start), to = Math.min(buf.duration, b - start);
+        if (to <= from) continue;
+        const node = ac.createBufferSource();
+        node.buffer = buf;
+        node.connect(ac.destination);
+        const when = acc + Math.max(0, start - a);
+        node.start(when, from, to - from);
+        const d = buf.getChannelData(0);
+        for (let i = Math.floor(from * buf.sampleRate); i < Math.floor(to * buf.sampleRate); i += 64) {
+          const slot = Math.floor((when + i / buf.sampleRate - from) * 10);
+          if (slot >= 0 && slot < env.length) env[slot] = Math.max(env[slot], Math.abs(d[i]));
+        }
+      }
+      acc += b - a;
+    }
+  }
+  if (o.music) {
+    const a = await getAsset(o.music.asset);
+    if (a) {
+      const music = await ac.decodeAudioData(await a.blob.arrayBuffer());
+      const src = ac.createBufferSource();
+      src.buffer = music;
+      src.loop = true;
+      const gain = ac.createGain();
+      const vol = Math.max(0, Math.min(1, o.music.volume));
+      gain.gain.setValueAtTime(vol, 0);
+      if (o.music.duck && o.track) {
+        // Down to a third while the voice is speaking, back up in the gaps
+        let talking = false;
+        for (let i = 0; i < env.length; i++) {
+          const now = env[i] > 0.04 || (i > 0 && env[i - 1] > 0.04);
+          if (now !== talking) {
+            gain.gain.setTargetAtTime(now ? vol * 0.3 : vol, i / 10, 0.08);
+            talking = now;
+          }
+        }
+      }
+      // Fade out over the last second
+      gain.gain.setTargetAtTime(0, Math.max(0, o.total - 1), 0.25);
+      src.connect(gain).connect(ac.destination);
+      src.start(0);
+    }
+  }
+  return ac.startRendering();
 }
 
 export function saveFile(blob: Blob, name: string) {
