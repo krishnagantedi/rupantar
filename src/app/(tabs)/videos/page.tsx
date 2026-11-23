@@ -170,6 +170,14 @@ export default function VideosPage() {
 function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () => void; onAct: (w: "play" | "share" | "delete") => void; onPost: () => void }) {
   const working = job.stage === "preparing" || job.stage === "queued" || job.stage === "framing" || job.stage === "rendering";
   const ready = job.stage === "ready";
+  // Plays right here; another app is only offered if this phone's web view can't play the file
+  const [src, setSrc] = useState<string | null>(null);
+  const [inline, setInline] = useState(false);
+  useEffect(() => {
+    if (!ready || !job.path) return;
+    const path = job.path;
+    import("@capacitor/core").then(({ Capacitor }) => setSrc(Capacitor.convertFileSrc(path.startsWith("/") ? `file://${path}` : path))).catch(() => setSrc(null));
+  }, [ready, job.path]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -187,10 +195,26 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
           <button type="button" onClick={onClose} aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-full bg-surface text-[20px] leading-none">×</button>
         </div>
 
+        {inline && src ? (
+          <div className="relative mx-auto mt-4 flex min-h-0 w-full flex-1 items-center justify-center">
+            <video
+              src={src}
+              controls
+              autoPlay
+              playsInline
+              poster={job.thumb ?? undefined}
+              onError={() => {
+                setInline(false);
+                onAct("play");
+              }}
+              className="aspect-[9/16] h-full max-h-full max-w-full rounded-[22px] border border-edge bg-black"
+            />
+          </div>
+        ) : (
         <button
           type="button"
           disabled={!ready}
-          onClick={() => onAct("play")}
+          onClick={() => (src ? setInline(true) : onAct("play"))}
           aria-label={ready ? "Play" : undefined}
           className="relative mx-auto mt-4 flex min-h-0 w-full flex-1 items-center justify-center"
         >
@@ -214,6 +238,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
             )}
           </span>
         </button>
+        )}
 
         <p className="mt-4 line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.02em]">{job.title}</p>
         {job.projectTitle && <p className="mt-0.5 truncate text-[12.5px] text-ink-faint">From {job.projectTitle}</p>}
