@@ -54,8 +54,7 @@ const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export async function motionFonts(style: MotionStyle) {
   const f = style.fonts;
   const files = [f.display, f.bold, f.body, f.accent, f.indic?.display, f.indic?.body, f.indic?.accent].filter((x): x is FontSpec => !!x?.file).map((x) => x.file);
-  files.push("SpaceMono-Bold.ttf", "Caveat.ttf");
-  if (style.palette.name === "bahi-khata") files.push("AnekDevanagari.ttf");
+  files.push("SpaceMono-Bold.ttf");
   await Promise.all([...new Set(files)].map((x) => loadFont(x).catch(() => undefined)));
 }
 
@@ -2419,159 +2418,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
 
   /* ---------- background ---------- */
 
-  /* ---------- style-library skins: a style's own surface, texture and scene change ---------- */
-
-  const skin = pal.name;
-  let grain: OffscreenCanvas | null = null;
-  /** Fine specks in the board colour, laid over everything so chalk looks like chalk */
-  function chalkGrain() {
-    if (grain) return grain;
-    grain = new OffscreenCanvas(256, 256);
-    const g = grain.getContext("2d")!;
-    for (let i = 0; i < 2600; i++) {
-      g.fillStyle = rgba(bg, 0.35 + 0.5 * rnd(i, 21));
-      g.fillRect(rnd(i, 22) * 256, rnd(i, 23) * 256, 1 + rnd(i, 24) * 1.6, 1 + rnd(i, 25) * 1.6);
-    }
-    return grain;
-  }
-
-  /** Draws the style's surface instead of the default background; false when the video has no skin */
-  function skinBackground() {
-    if (skin === "bahi-khata") {
-      // a cream ledger page: blue rules, a red double margin, शुभ लाभ at the top, gold corner marks
-      c.fillStyle = bg;
-      c.fillRect(0, 0, W, H);
-      const v1 = c.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75);
-      v1.addColorStop(0, "rgba(120,80,30,0)");
-      v1.addColorStop(1, "rgba(120,80,30,.18)");
-      c.fillStyle = v1;
-      c.fillRect(0, 0, W, H);
-      c.fillStyle = "#9B1B1B";
-      c.fillRect(0, 0, W, 26);
-      c.fillRect(0, H - 26, W, 26);
-      c.fillStyle = "rgba(29,43,83,.14)";
-      for (let y = 236; y < H - 60; y += 62) c.fillRect(0, y, W, 2);
-      c.fillStyle = "rgba(192,57,43,.55)";
-      c.fillRect(M - 30, 26, 2.5, H - 52);
-      c.fillRect(M - 22, 26, 2.5, H - 52);
-      c.fillRect(W - 34, 26, 2.5, H - 52);
-      c.save();
-      c.font = `600 40px "${fam("AnekDevanagari.ttf")}", serif`;
-      c.textAlign = "center";
-      c.fillStyle = "#9B1B1B";
-      c.fillText("॥ शुभ लाभ ॥", W / 2, 84);
-      c.restore();
-      c.fillStyle = "#C9A227";
-      c.strokeStyle = "#C9A227";
-      c.lineWidth = 2.5;
-      for (const sx of [-1, 1]) {
-        const cx = W / 2 + sx * 170, cy = 70;
-        c.beginPath();
-        c.arc(cx, cy, 6, 0, Math.PI * 2);
-        c.fill();
-        c.beginPath();
-        c.arc(cx, cy, 13, 0, Math.PI * 2);
-        c.stroke();
-      }
-      return true;
-    }
-    if (skin === "blackboard") {
-      // a green-black board in a wooden frame, ghosted with old eraser marks, the date in the corner
-      c.fillStyle = bg;
-      c.fillRect(0, 0, W, H);
-      for (let i = 0; i < 5; i++) {
-        c.save();
-        c.translate(W * (0.15 + 0.7 * rnd(i, 31)), H * (0.15 + 0.7 * rnd(i, 32)));
-        c.rotate(rnd(i, 33) * 0.6 - 0.3);
-        const g = c.createRadialGradient(0, 0, 0, 0, 0, 260);
-        g.addColorStop(0, "rgba(255,255,255,.05)");
-        g.addColorStop(1, "rgba(255,255,255,0)");
-        c.fillStyle = g;
-        c.scale(1.8, 0.55);
-        c.beginPath();
-        c.arc(0, 0, 260, 0, Math.PI * 2);
-        c.fill();
-        c.restore();
-      }
-      c.save();
-      c.font = `400 34px "${fam("Caveat.ttf")}", cursive`;
-      c.textAlign = "right";
-      c.fillStyle = "rgba(242,242,235,.55)";
-      const d = new Date();
-      c.fillText(`Date: ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`, W - 50, 88);
-      c.restore();
-      const wood = "#6B4A2B";
-      c.fillStyle = wood;
-      c.fillRect(0, 0, W, 18);
-      c.fillRect(0, H - 18, W, 18);
-      c.fillRect(0, 0, 18, H);
-      c.fillRect(W - 18, 0, 18, H);
-      c.fillStyle = "rgba(255,255,255,.08)";
-      c.fillRect(18, 18, W - 36, 3);
-      return true;
-    }
-    if (skin === "chart-pop") {
-      // a deep-navy canvas with a faint data grid and a baseline
-      c.fillStyle = bg;
-      c.fillRect(0, 0, W, H);
-      c.fillStyle = "rgba(58,134,255,.07)";
-      for (let x = 0; x <= W; x += 60) c.fillRect(x, 0, 1, H);
-      for (let y = 0; y <= H; y += 60) c.fillRect(0, y, W, 1);
-      const g = c.createRadialGradient(W * 0.8, H * 0.15, 0, W * 0.8, H * 0.15, 500);
-      g.addColorStop(0, "rgba(58,134,255,.18)");
-      g.addColorStop(1, "rgba(58,134,255,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, W, H);
-      c.fillStyle = "rgba(255,190,11,.8)";
-      c.fillRect(M, H - 90, 60, 4);
-      return true;
-    }
-    return false;
-  }
-
-  /** The style's own touch over the scene: chalk grain, and its own way into a new scene */
-  function skinAfter(local: number) {
-    if (skin === "blackboard") {
-      c.save();
-      c.globalAlpha = 0.55;
-      c.fillStyle = c.createPattern(chalkGrain(), "repeat")!;
-      c.fillRect(18, 18, W - 36, H - 36);
-      c.restore();
-      // the duster wipes the board clean, revealing the new scene behind it
-      const k = clamp(local / 0.5);
-      if (k < 1) {
-        const x = -160 + ease(k) * (W + 320);
-        c.fillStyle = bg;
-        c.fillRect(x + 120, 18, W - x, H - 36);
-        const g = c.createLinearGradient(x - 120, 0, x + 120, 0);
-        g.addColorStop(0, rgba(bg, 0));
-        g.addColorStop(0.5, "rgba(242,242,235,.12)");
-        g.addColorStop(1, bg);
-        c.fillStyle = g;
-        c.fillRect(x - 120, 18, 240, H - 36);
-      }
-    } else if (skin === "bahi-khata") {
-      // the next page turns in from the right
-      const k = clamp(local / 0.45);
-      if (k < 1) {
-        const x = W * (1 - ease(k));
-        c.save();
-        c.beginPath();
-        c.rect(x, 0, W - x, H);
-        c.clip();
-        skinBackground();
-        c.restore();
-        const g = c.createLinearGradient(x - 60, 0, x, 0);
-        g.addColorStop(0, "rgba(90,60,20,0)");
-        g.addColorStop(1, "rgba(90,60,20,.28)");
-        c.fillStyle = g;
-        c.fillRect(x - 60, 26, 60, H - 52);
-      }
-    }
-  }
-
   function background(t: number, li: number) {
-    if (skinBackground()) return;
     c.fillStyle = bg;
     c.fillRect(0, 0, W, H);
     const side = li % 2 === 0 ? 1 : -1;
@@ -2704,7 +2551,6 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
         /* a bad scene shouldn't stop the video */
       }
       c.restore();
-      skinAfter(local);
       c.restore();
     },
   };
