@@ -23,7 +23,7 @@ const MOTIONS: { id: CapMotion | "auto"; label: string }[] = [
   { id: "stamp", label: "Stamp" },
   { id: "none", label: "None" },
 ];
-const CAPTION_TYPES = ["keynote", "poster", "heavy", "condensed", "rounded", "editorial", "wide", "art", "grotesk", "soft", "classic", "script"].filter((t) => t in FONT_SETS);
+const CAPTION_TYPES = ["clean", "studio", "light", "book", "keynote", "poster", "heavy", "condensed", "rounded", "editorial", "wide", "art", "grotesk", "soft", "classic", "script"].filter((t) => t in FONT_SETS);
 const VIVID = ["ember", "signal", "sunbeam", "crimson", "neon", "saffron", "lime", "electric", "gold", "rose", "berry", "cobalt", "lagoon", "peach"].filter((n) => PALETTES.some((p) => p.name === n));
 
 /** The accent the phone will use: the palette's most colourful readable colour (same rule as the renderer) */
@@ -222,12 +222,13 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
         <button type="button" disabled={!doc} onClick={() => doc && onMake(doc)} className="rounded-full bg-teal px-4 py-2 text-[13px] font-semibold text-on-accent disabled:opacity-40">Make clip</button>
       </div>
 
-      <div className="mx-auto w-full max-w-[460px] min-h-0 flex-1 overflow-y-auto px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+      {/* The player, scrubber and caption strip stay put; only the settings below scroll */}
+      <div className="mx-auto w-full max-w-[460px] shrink-0 px-4 pb-2">
         {/* Player */}
         <div className="flex justify-center">
           <div
             ref={box}
-            className="relative aspect-[9/16] h-[46vh] max-w-full touch-none overflow-hidden rounded-[18px] border border-edge bg-black"
+            className="relative aspect-[9/16] h-[38vh] max-w-full touch-none overflow-hidden rounded-[18px] border border-edge bg-black"
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
@@ -258,7 +259,7 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
             )}
           </div>
         </div>
-        {framing !== "fit" && <p className="mt-2 text-center text-[11.5px] text-ink-faint">Preview shows the centre of the frame{framing === "track" ? "; the clip follows the face" : ""}.</p>}
+        {framing !== "fit" && <p className="mt-1.5 text-center text-[11px] leading-tight text-ink-faint">Preview shows the centre of the frame{framing === "track" ? "; the clip follows the face" : ""}.</p>}
         {error && <p role="alert" className="mt-3 rounded-[14px] bg-coral-tint px-4 py-3 text-[13px] text-danger">{error}</p>}
         {existing >= 0 && <p className="mt-2 rounded-[14px] bg-raised px-3.5 py-2.5 text-[12.5px] text-ink-soft">This video already has captions in it, so yours start near the top. Move them anywhere.</p>}
 
@@ -290,6 +291,9 @@ export function CaptionEditor({ projectId, index, uri, startMs, endMs, phrases, 
           ))}
         </div>
 
+      </div>
+
+      <div className="mx-auto w-full max-w-[460px] min-h-0 flex-1 overflow-y-auto border-t border-edge px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         {/* Inspector */}
         {selected && sel !== null && doc ? (
           <Inspector
@@ -334,11 +338,12 @@ function CaptionPreview({ c, doc, t, u, selected, onPointerDown }: { c: CapEdit;
   const set = FONT_SETS[type].set;
   const accent = accentOf(PALETTES.find((p) => p.name === (c.palette || doc.palette)));
   const key = c.key === undefined ? autoKey(c.words) : c.key;
-  const size = 104 * (c.size ?? 1) * u;
-  const accentScale = Math.max(1.1, Math.min(1.4, (set.accentScale ?? 1.12) + 0.12));
+  const calm = !!set.minimal;
+  const size = (calm ? 80 : 104) * (c.size ?? 1) * u;
+  const accentScale = calm ? 1 : Math.max(1.1, Math.min(1.4, (set.accentScale ?? 1.12) + 0.12));
   const pos = c.pos ?? { x: 0.5, y: 0.72, align: "center" as const };
   const tr = pos.align === "left" ? "translate(0,-50%)" : pos.align === "right" ? "translate(-100%,-50%)" : "translate(-50%,-50%)";
-  const motion = c.motion ?? "pop";
+  const motion = c.motion ?? (calm ? "rise" : "pop");
   const anim = motion === "none" ? undefined : `${motion === "rise" ? "capRise" : motion === "stamp" ? "capStamp" : "capPop"} 180ms ease-out both`;
   return (
     <div
@@ -350,6 +355,31 @@ function CaptionPreview({ c, doc, t, u, selected, onPointerDown }: { c: CapEdit;
         const isKey = i === key;
         const active = t >= (c.wordMs[i] ?? c.startMs) - 60 && t < (c.wordMs[i + 1] ?? c.endMs) - 30;
         const boxed = set.highlight && active;
+        if (calm) {
+          // Minimal: clean type on a soft shadow, unsaid words half-lit, the key word in a thin frame
+          const said = t >= (c.wordMs[i] ?? c.startMs) - 60;
+          return (
+            <span
+              key={i}
+              style={{
+                ...face(isKey ? set.accent : set.display),
+                fontSize: `${size}px`,
+                color: "#fff",
+                opacity: said ? 1 : 0.55,
+                textShadow: `0 ${size * 0.04}px ${size * 0.22}px rgba(0,0,0,.67)`,
+                letterSpacing: isKey ? 0 : `${set.spacing}em`,
+                display: "inline-block",
+                position: "relative",
+                outline: isKey ? `${Math.max(1.5, size * 0.035)}px solid ${accent}` : undefined,
+                padding: isKey ? `0 ${size * 0.15}px` : undefined,
+                marginRight: `${size * 0.24}px`,
+                transition: "opacity 80ms",
+              }}
+            >
+              {w}
+            </span>
+          );
+        }
         return (
           <span
             key={i}

@@ -36,7 +36,7 @@ import { startMeter } from "@/lib/server/meter";
 import { allowance, creditsMessage, CREDITS, record } from "@/lib/server/usage";
 import type { LangId, WritingStyle } from "@/lib/prefs";
 
-export const maxDuration = 180;
+export const maxDuration = 240;
 
 // AI voices per written week (each about ₹1.5)
 const VOICES_PER_WRITE = 30;

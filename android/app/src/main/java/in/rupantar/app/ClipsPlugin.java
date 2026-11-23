@@ -920,7 +920,7 @@ public class ClipsPlugin extends Plugin {
         new Thread(() -> {
             try {
                 String api = base + "/api/projects/" + projectId;
-                JSONObject r = new JSONObject(new String(post(api + "/voice/", body.toString(), 200_000), java.nio.charset.StandardCharsets.UTF_8));
+                JSONObject r = new JSONObject(new String(post(api + "/voice/", body.toString(), 250_000), java.nio.charset.StandardCharsets.UTF_8));
                 if (r.optBoolean("needsVoice")) throw new IllegalStateException("Record your voice once in Profile, My voice, then make it again.");
                 if (r.has("error") && !r.has("audio")) throw new IllegalStateException(r.optString("error"));
                 if (!r.has("audio")) throw new IllegalStateException("The AI voice didn't work. Try again.");

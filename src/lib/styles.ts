@@ -52,6 +52,7 @@ export type FontSet = {
   accent: FontSpec; // the highlighted *words*
   spacing: number; // headline letter spacing
   highlight?: boolean; // accent words sit in a coloured box
+  minimal?: boolean; // neat captions: lighter weight, no outline, the key word framed by a thin box
   accentScale?: number;
   indic: Record<"te" | "hi" | "ta", Indic>;
 };
@@ -67,7 +68,37 @@ const anekIndic = (wght: number, wdth = 100): FontSet["indic"] => {
   return { te: { display: d.te, body: b.te }, hi: { display: d.hi, body: b.hi }, ta: { display: d.ta, body: b.ta } };
 };
 
+/** Telugu, Hindi and Tamil at a calm weight for the minimal pairings */
+const calmIndic = (wght: number, wdth = 100, te?: FontSpec): FontSet["indic"] => {
+  const a = anek(wght, wdth);
+  return { te: { display: te ?? a.te, body: a.te }, hi: { display: a.hi, body: a.hi }, ta: { display: a.ta, body: a.ta } };
+};
+
 export const FONT_SETS: Record<string, { label: string; set: FontSet }> = {
+  // Minimal: light, clean captions that sit quietly on the video
+  clean: {
+    label: "Clean",
+    set: { display: inter(500), bold: inter(600), body: inter(400), accent: inter(600), spacing: -0.015, minimal: true, indic: calmIndic(500) },
+  },
+  light: {
+    label: "Light",
+    set: { display: inter(300), bold: inter(500), body: inter(300), accent: inter(500), spacing: -0.01, minimal: true, indic: calmIndic(400) },
+  },
+  studio: {
+    label: "Studio",
+    set: { display: { file: "SpaceGrotesk.ttf", wght: 400 }, bold: { file: "SpaceGrotesk.ttf", wght: 500 }, body: { file: "SpaceGrotesk.ttf", wght: 400 }, accent: { file: "SpaceGrotesk.ttf", wght: 500 }, spacing: -0.02, minimal: true, indic: calmIndic(450, 112) },
+  },
+  airy: {
+    label: "Airy",
+    set: { display: { file: "Unbounded.ttf", wght: 300 }, bold: { file: "Unbounded.ttf", wght: 400 }, body: inter(400), accent: { file: "Unbounded.ttf", wght: 400 }, spacing: -0.02, minimal: true, indic: calmIndic(400, 118) },
+  },
+  book: {
+    label: "Book",
+    set: {
+      display: { file: "Fraunces.ttf", wght: 400, axes: "'opsz' 48" }, bold: { file: "Fraunces.ttf", wght: 500 }, body: inter(400), accent: { file: "InstrumentSerif-Italic.ttf" }, spacing: -0.01, minimal: true,
+      indic: calmIndic(450, 100, { file: "Mandali.ttf" }),
+    },
+  },
   keynote: {
     label: "Keynote",
     set: { display: inter(800), bold: inter(700), body: inter(500), accent: { file: "InstrumentSerif-Italic.ttf" }, spacing: -0.045, indic: anekIndic(800) },

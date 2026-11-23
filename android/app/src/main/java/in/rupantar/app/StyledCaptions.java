@@ -38,6 +38,8 @@ final class StyledCaptions {
         final Typeface display, accent;
         final float spacing, accentScale;
         final boolean boxActive;
+        /** Neat, light captions: no outline, smaller, the key word framed by a thin accent box */
+        final boolean minimal;
 
         Faces(AssetManager assets, JSONObject fonts) {
             JSONObject indic = fonts == null ? null : fonts.optJSONObject("indic");
@@ -46,8 +48,9 @@ final class StyledCaptions {
             Typeface acc = fonts == null ? null : KeynoteRenderer.build(assets, fonts.optJSONObject("accent"), indic == null ? null : (indic.optJSONObject("accent") != null ? indic.optJSONObject("accent") : indic.optJSONObject("display")), null);
             accent = acc != null ? acc : display;
             spacing = fonts == null ? -0.02f : (float) Math.max(-0.05, Math.min(0.06, fonts.optDouble("spacing", -0.02)));
-            accentScale = fonts == null ? 1.22f : (float) Math.max(1.1, Math.min(1.4, fonts.optDouble("accentScale", 1.12) + 0.12));
+            accentScale = fonts != null && fonts.optBoolean("minimal", false) ? 1f : fonts == null ? 1.22f : (float) Math.max(1.1, Math.min(1.4, fonts.optDouble("accentScale", 1.12) + 0.12));
             boxActive = fonts != null && fonts.optBoolean("highlight", false);
+            minimal = fonts != null && fonts.optBoolean("minimal", false);
         }
     }
 
@@ -171,7 +174,10 @@ final class StyledCaptions {
         {0.66f, 316, 700, 1},  // 4 right
         {0.50f, 70, 940, 0},   // 5 middle
         {0.31f, 70, 940, 0},   // 6 upper, under the hook card: when the video has its own captions below
+        {0.13f, 70, 940, 0},   // 7 very top: above the face when the video has its own captions below
     };
+    // With the video's own captions at the bottom, ours stay in the top half, clear of the face
+    private static final int[] TOP_ORDER = {6, 7, 5};
     // By sentence: mostly the lower third, moving now and then
     private static final int[] ORDER = {0, 0, 3, 1, 0, 4, 2, 0, 5, 1};
 
@@ -229,21 +235,36 @@ final class StyledCaptions {
 
         /** One spot per sentence, chosen when the sentence starts, so captions don't jump word to word */
         private int spotFor(int ci, long t) {
-            if (look.top) return 6;
-            if (bandCentreY > 0) return -1;
+            if (bandCentreY > 0 && !look.top) return -1;
             int sn = look.sentenceOf[ci];
-            // A picture coming up: stay low while it's on screen
-            for (long[] w : look.pictureWindows) if (t >= w[0] - 300_000 && t <= w[1]) return 0;
             Integer known = look.sentenceSpot.get(sn);
             if (known != null) return known;
-            int spot = 0;
-            if (look.smartPlace) {
-                float[] f = face == null ? null : face.at(t);
-                RectF faceBox = null;
-                if (f != null && f[2] > 0.02f) {
-                    float fhPx = f[2] * H, fwPx = fhPx * 0.85f;
-                    faceBox = new RectF(f[0] * W - fwPx * 0.8f, f[1] * H - fhPx * 0.75f, f[0] * W + fwPx * 0.8f, f[1] * H + fhPx * 1.05f);
+            // Where the face is over the next couple of seconds, not just this instant
+            RectF faceBox = null;
+            for (long dt = 0; face != null && dt <= 1_600_000; dt += 400_000) {
+                float[] f = face.at(t + dt);
+                if (f == null || f[2] <= 0.02f) continue;
+                float fhPx = f[2] * H, fwPx = fhPx * 0.85f;
+                RectF r = new RectF(f[0] * W - fwPx * 0.8f, f[1] * H - fhPx * 0.75f, f[0] * W + fwPx * 0.8f, f[1] * H + fhPx * 1.05f);
+                if (faceBox == null) faceBox = r; else faceBox.union(r);
+            }
+            if (look.top) {
+                int spot = 6;
+                for (int s : TOP_ORDER) {
+                    float[] sp = SPOTS[s];
+                    if (faceBox == null || !RectF.intersects(new RectF(sp[1], sp[0] * H - 130, sp[1] + sp[2], sp[0] * H + 130), faceBox)) {
+                        spot = s;
+                        break;
+                    }
                 }
+                look.sentenceSpot.put(sn, spot);
+                return spot;
+            }
+            // A picture coming up: stay low while it's on screen
+            for (long[] w : look.pictureWindows) if (t >= w[0] - 300_000 && t <= w[1]) return 0;
+            int spot = 0;
+            boolean found = false;
+            if (look.smartPlace) {
                 for (int k = 0; k < ORDER.length; k++) {
                     int s = ORDER[(sn + k) % ORDER.length];
                     if (s == 2 && t < 3_200_000) continue; // the hook card is up top at the start
@@ -251,9 +272,12 @@ final class StyledCaptions {
                     RectF r = new RectF(sp[1], sp[0] * H - 130, sp[1] + sp[2], sp[0] * H + 130);
                     if (faceBox == null || !RectF.intersects(r, faceBox)) {
                         spot = s;
+                        found = true;
                         break;
                     }
                 }
+                // A close-up fills every spot: go to whichever edge is farther from the face
+                if (!found && faceBox != null) spot = faceBox.centerY() > H * 0.5f ? 7 : 0;
             }
             look.sentenceSpot.put(sn, spot);
             return spot;
@@ -264,9 +288,9 @@ final class StyledCaptions {
             String[] words = cap.words != null ? cap.words : cap.text.trim().split("\\s+");
             int key = keyWord(words);
             Plan plan = new Plan();
-            plan.motion = cap.motion != null ? cap.motion : MOTIONS[look.sentenceOf[ci] % MOTIONS.length];
             // Mixed pairings change at each new sentence; a caption set in the editor keeps its own
             Faces fc = cap.type != null && look.facesByType.containsKey(cap.type) ? look.facesByType.get(cap.type) : look.faces[look.sentenceOf[ci] % look.faces.length];
+            plan.motion = cap.motion != null ? cap.motion : fc.minimal ? "rise" : MOTIONS[look.sentenceOf[ci] % MOTIONS.length];
             plan.face = fc;
             plan.accent = cap.palette != null && look.accentByPalette.containsKey(cap.palette) ? look.accentByPalette.get(cap.palette) : look.accentColor;
             plan.boxText = Look.luminance(plan.accent) > 0.55f ? 0xFF0D0D11 : Color.WHITE;
@@ -295,7 +319,7 @@ final class StyledCaptions {
             }
 
             // Big words: as large as fits, on one line where possible, two at most
-            float base = 104 * cap.scale;
+            float base = (fc.minimal ? 80 : 104) * cap.scale;
             for (int attempt = 0; attempt < 8; attempt++) {
                 plan.tokens.clear();
                 int line = 0;
@@ -308,7 +332,7 @@ final class StyledCaptions {
                     paint.setTypeface(f);
                     paint.setTextSize(size);
                     paint.setLetterSpacing(k ? 0 : fc.spacing);
-                    tk.width = paint.measureText(tk.text) + (fc.boxActive ? size * 0.3f : 0);
+                    tk.width = paint.measureText(tk.text) + (fc.boxActive || (fc.minimal && k) ? size * 0.3f : 0);
                     if (lineW > 0 && lineW + gap(base) + tk.width > width) {
                         line++;
                         lineW = 0;
@@ -381,20 +405,42 @@ final class StyledCaptions {
                 default:
                     scale = 0.62f + 0.38f * backOut(k);
             }
-            if (active) scale *= tk.key ? 1.08f : 1.05f;
+            if (active && !fc.minimal) scale *= tk.key ? 1.08f : 1.05f;
             int alpha = Math.round(255 * Math.min(1, k * 1.8f) * out);
             if (alpha <= 0) return;
 
             paint.setTypeface(tk.face);
             paint.setTextSize(tk.size);
             paint.setLetterSpacing(tk.key ? 0 : fc.spacing);
-            float pad = fc.boxActive ? tk.size * 0.15f : 0;
+            float pad = fc.boxActive || (fc.minimal && tk.key) ? tk.size * 0.15f : 0;
             float cx = tk.x + tk.width / 2, cy = tk.baseline - tk.size * 0.35f;
             int save = c.save();
             c.translate(0, dy);
             c.scale(scale, scale, cx, cy);
             boolean boxed = fc.boxActive && active;
-            if (boxed) {
+            if (fc.minimal) {
+                // Clean type on a soft shadow; words light up as they're said, the rest wait half-lit
+                boolean said = !look.animate || t >= tk.startUs - 60_000;
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.WHITE);
+                paint.setAlpha(Math.round(alpha * (said ? 1f : 0.55f)));
+                paint.setShadowLayer(tk.size * 0.22f, 0, tk.size * 0.04f, 0xAA000000);
+                c.drawText(tk.text, tk.x + pad, tk.baseline, paint);
+                if (tk.key) {
+                    // A thin frame with two handles, like a selected word
+                    float sw = Math.max(2.5f, tk.size * 0.035f);
+                    RectF r = new RectF(tk.x, tk.baseline - tk.size * 0.86f, tk.x + tk.width, tk.baseline + tk.size * 0.24f);
+                    box.setStyle(Paint.Style.STROKE);
+                    box.setStrokeWidth(sw);
+                    box.setColor(accent);
+                    box.setAlpha(alpha);
+                    c.drawRect(r, box);
+                    box.setStyle(Paint.Style.FILL);
+                    c.drawCircle(r.left, r.top, sw * 2.4f, box);
+                    c.drawCircle(r.right, r.bottom, sw * 2.4f, box);
+                }
+                paint.clearShadowLayer();
+            } else if (boxed) {
                 box.setColor(accent);
                 box.setAlpha(alpha);
                 c.drawRoundRect(new RectF(tk.x, tk.baseline - tk.size * 0.84f, tk.x + tk.width, tk.baseline + tk.size * 0.22f), tk.size * 0.16f, tk.size * 0.16f, box);

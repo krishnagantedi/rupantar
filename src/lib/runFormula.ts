@@ -45,7 +45,7 @@ export async function chooseVideo(project: ProjectRef): Promise<string> {
 }
 
 /* Pairings that work as captions over video; others (mono, handwriting) stay available when picked by hand */
-const CAPTION_TYPES = ["keynote", "poster", "heavy", "condensed", "rounded", "editorial", "wide", "art", "grotesk", "soft", "classic", "script"];
+const CAPTION_TYPES = ["clean", "studio", "light", "book", "keynote", "poster", "heavy", "condensed", "rounded", "editorial", "wide", "art", "grotesk", "soft", "classic", "script"];
 const CAPTION_PALETTES = ["ember", "signal", "sunbeam", "crimson", "neon", "saffron", "lime", "electric", "gold", "rose", "berry", "cobalt", "lagoon", "peach"];
 
 function captionLook(palette: string, type: string, language: string, mix = false) {
@@ -56,7 +56,9 @@ function captionLook(palette: string, type: string, language: string, mix = fals
   const main = pickStyle(p, t, language);
   if (!mix) return main;
   // Two more pairings in the same colours, taking turns by sentence
-  const others = types.filter((x) => x !== main.type).sort(() => Math.random() - 0.5).slice(0, 2);
+  // Minimal pairings only mix with other minimal ones, so a clip keeps one character
+  const calm = !!FONT_SETS[main.type].set.minimal;
+  const others = types.filter((x) => x !== main.type && !!FONT_SETS[x].set.minimal === calm).sort(() => Math.random() - 0.5).slice(0, 2);
   return { ...main, mix: others.map((x) => pickStyle(main.palette.name, x, language)) };
 }
 

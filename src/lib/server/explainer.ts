@@ -117,7 +117,7 @@ export async function directExplainer(language: LangId, style: WritingStyle, sho
       const res = await complete({
         system: "You are a director of premium 3D explainer Shorts for Indian creators. Reply with one JSON object only.",
         user: explainerPrompt(language, style, short, maxScenes) + feedback,
-        maxTokens: 7000,
+        maxTokens: 14000, // Telugu and Hindi lines take many tokens; 7000 cut plans off mid-way
         task: "plan",
       });
       const plan = PlanSchema.parse(parseLoose(res.text));

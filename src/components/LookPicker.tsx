@@ -36,12 +36,13 @@ export function LookSample({ type, palette, size = 16 }: { type: string; palette
       <span
         style={{
           ...face(set.accent),
-          color: set.highlight ? palette.bg : palette.a1,
+          color: set.minimal ? palette.ink : set.highlight ? palette.bg : palette.a1,
           background: set.highlight ? palette.a1 : undefined,
+          outline: set.minimal ? `1.5px solid ${palette.a1}` : undefined,
           lineHeight: 1,
-          fontSize: `${(set.accentScale ?? 1) * size}px`,
+          fontSize: `${(set.minimal ? 1 : set.accentScale ?? 1) * size}px`,
         }}
-        className={`${set.highlight ? "rounded-[4px] px-1" : ""} ${caps ? "uppercase" : ""}`}
+        className={`${set.highlight ? "rounded-[4px] px-1" : ""} ${set.minimal ? "mt-0.5 px-1" : ""} ${caps ? "uppercase" : ""}`}
       >
         this part
       </span>
