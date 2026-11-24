@@ -12,6 +12,10 @@ export async function GET() {
     const library = { music: (await listFiles("music/")).filter((f) => f.pathname.endsWith(".pcm")).length, sfx: (await listFiles("sfx/")).filter((f) => f.pathname.endsWith(".pcm")).length };
     return NextResponse.json({ r2: usingR2(), ok: back === "ok" && listed, library });
   } catch (e) {
-    return NextResponse.json({ r2: usingR2(), ok: false, error: (e as Error).message.slice(0, 200) }, { status: 500 });
+    // Only lengths, never the values, to spot a key pasted into the wrong box
+    const len = (v?: string) => (v ?? "").length;
+    const trimmed = (v?: string) => (v ?? "") !== (v ?? "").trim();
+    const e2 = process.env;
+    return NextResponse.json({ r2: usingR2(), ok: false, error: (e as Error).message.slice(0, 200), lengths: { account: len(e2.R2_ACCOUNT_ID), key: len(e2.R2_ACCESS_KEY_ID), secret: len(e2.R2_SECRET_ACCESS_KEY), bucket: len(e2.R2_BUCKET) }, hadSpaces: [e2.R2_ACCOUNT_ID, e2.R2_ACCESS_KEY_ID, e2.R2_SECRET_ACCESS_KEY, e2.R2_BUCKET].map(trimmed) }, { status: 500 });
   }
 }

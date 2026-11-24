@@ -6,7 +6,8 @@ import * as vb from "@vercel/blob";
 // Every caller goes through here, so the two are interchangeable.
 
 const r2 = () => {
-  const { R2_ACCOUNT_ID: account, R2_ACCESS_KEY_ID: key, R2_SECRET_ACCESS_KEY: secret, R2_BUCKET: bucket } = process.env;
+  // Trimmed: a pasted key often carries a space or line break
+  const [account, key, secret, bucket] = [process.env.R2_ACCOUNT_ID, process.env.R2_ACCESS_KEY_ID, process.env.R2_SECRET_ACCESS_KEY, process.env.R2_BUCKET].map((v) => v?.trim());
   if (!account || !key || !secret || !bucket) return null;
   return { client: new AwsClient({ accessKeyId: key, secretAccessKey: secret, service: "s3", region: "auto" }), base: `https://${account}.r2.cloudflarestorage.com/${bucket}` };
 };
