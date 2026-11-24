@@ -214,7 +214,8 @@ export function soft(v: number) {
  */
 export function notPcm(b: Buffer): string {
   const head = b.subarray(0, 4).toString("latin1");
-  if (head.startsWith("ID3") || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return "mp3";
+  // (an MP3 without a tag is caught by the static test: its first bytes alone can look like ordinary samples)
+  if (head.startsWith("ID3")) return "mp3";
   if (head === "RIFF" || head === "OggS" || head === "fLaC") return head;
   // Real audio moves smoothly from sample to sample; static jumps all over
   let diff = 0, level = 0;
