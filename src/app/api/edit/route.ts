@@ -65,20 +65,3 @@ export async function POST(request: Request) {
   }
 }
 
-// TEMPORARY: checks the edit engine on a sample plan (removed after testing)
-export async function GET(request: Request) {
-  const q = new URL(request.url).searchParams;
-  if (q.get("demo") !== "edit-check-55a1") return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const render = {
-    videoId: "demo", hook: "How I hit 200 clients", style: { palette: { name: "neon", a1: "#00E5FF", a2: "#FF2BD6", bg: "#0B0F14" }, variants: { camera: 0 } },
-    lines: [
-      { say: "How I got 200 clients in a year", startMs: 0, endMs: 2600, scene: { template: "big_number", kicker: "In one year", main: "*200* clients", number: "200", label: "clients" } },
-      { say: "Three things changed everything", startMs: 2600, endMs: 5200, scene: { template: "checklist", main: "Three *changes*", items: [{ icon: "target", label: "One niche" }, { icon: "bolt", label: "Fast replies" }, { icon: "star", label: "Reviews" }] } },
-      { say: "Follow for part two", startMs: 5200, endMs: 7000, scene: { template: "cta", main: "Follow for *part 2*" } },
-    ],
-  };
-  const ask = q.get("ask") ?? "change 200 to 999 and make the colour gold";
-  const { changes, reply } = await planEdit("ai", render, ask);
-  const { plan, applied } = applyChanges(render, "ai", changes);
-  return NextResponse.json({ ask, reply, changes, applied, lines: (plan as typeof render).lines.map((l) => l.scene), palette: (plan as typeof render).style.palette });
-}
