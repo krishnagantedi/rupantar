@@ -7,6 +7,12 @@ export async function GET() {
   try {
     await putFile(path, "ok", "text/plain");
     const back = (await getBuffer(path))?.toString();
+    // A binary file the size of a sound effect too, as music and effects are stored
+    const bin = Buffer.alloc(48_000, 7);
+    await putFile("health/probe.pcm", bin, "application/octet-stream");
+    const binOk = (await getBuffer("health/probe.pcm"))?.equals(bin);
+    await deleteFiles("health/probe.pcm");
+    if (!binOk) throw new Error("binary file didn't come back intact");
     const listed = (await listFiles("health/")).some((f) => f.pathname === path);
     await deleteFiles(path);
     const library = { music: (await listFiles("music/")).filter((f) => f.pathname.endsWith(".pcm")).length, sfx: (await listFiles("sfx/")).filter((f) => f.pathname.endsWith(".pcm")).length };

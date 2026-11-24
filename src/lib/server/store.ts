@@ -22,7 +22,10 @@ export async function putFile(path: string, body: Buffer | string, contentType: 
     await vb.put(path, body, { access: "private", contentType, addRandomSuffix: false, allowOverwrite: true });
     return;
   }
-  const res = await s.client.fetch(at(s.base, path), { method: "PUT", body: typeof body === "string" ? body : new Uint8Array(body), headers: { "Content-Type": contentType } });
+  // Signed first, then sent with a plain body so the size goes with it (R2 refuses uploads without one)
+  const bytes = typeof body === "string" ? Buffer.from(body) : body;
+  const signed = await s.client.sign(at(s.base, path), { method: "PUT", body: new Uint8Array(bytes), headers: { "Content-Type": contentType, "Content-Length": String(bytes.length) } });
+  const res = await fetch(signed.url, { method: "PUT", headers: signed.headers, body: new Uint8Array(bytes) });
   if (!res.ok) throw new Error(`storage put ${res.status} ${(await res.text()).slice(0, 200)}`);
 }
 
