@@ -19,3 +19,16 @@ redesigned for Rupantar's content and colours, without the original copy, brandi
 | typography/vertical-word-roll-blur-cycle | layout `word_roll` |
 | opening/text-as-mask | layout `text_mask` |
 | rhythm/speed-ramp-freeze (FreezeAnnotateReal) | layout `freeze_frame` |
+| transition/page-turn-transitions (barn door) | scene transition 9 |
+| transition/mosaic-reframe | scene transition 10 (mosaic) |
+| transition/print-texture-transitions (ink bleed) | scene transition 11 |
+| transition/gradient-transition | scene transition 12 (gradient band) |
+| transition/white-flash-logo-simplify-cut | scene transition 13 (white flash) |
+| transition/bottom-push-stack-wipe | scene transition 14 (push up) |
+| opening/letterspace-materialize | layout `letterspace` |
+| opening/orbit-ring-title-open | layout `orbit_ring` |
+| opening/stroke-segment-build | layout `neon_build` |
+| opening/spotlight-hero-card | layout `spotlight_card` |
+| camera/crash-zoom-punch | layout `crash_zoom` |
+| outro/grain-dissolve | layout `grain_dissolve` |
+| outro/neon-triple-marquee | layout `neon_marquee` |

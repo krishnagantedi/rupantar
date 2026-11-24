@@ -2355,6 +2355,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
 
   /* ---------- ported from video-shotcraft (Apache-2.0, github.com/Vincentwei1021/video-shotcraft), reworked for 9:16 ---------- */
 
+  const easeOut3 = (x: number) => 1 - (1 - x) ** 3;
   let buf: OffscreenCanvas | null = null;
   let maskBuf: OffscreenCanvas | null = null;
   /** Effects drawn over the finished frame at a scene change */
@@ -2386,6 +2387,55 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
         i++;
       }
       c.restore();
+    } else if (tr === 9 && local < 0.5) {
+      // the lit edges of the parting doors
+      const g = (W / 2 + 20) * clamp(local / 0.45) ** 2;
+      c.fillStyle = rgba(accent, 0.9 * (1 - clamp(local / 0.5)));
+      c.fillRect(W / 2 - g - 3, 0, 4, H);
+      c.fillRect(W / 2 + g - 1, 0, 4, H);
+    } else if (tr === 11 && local < 0.75) {
+      // a wet rim of ink just ahead of the blot
+      const rad = H * 1.25 * ease(clamp((local - 0.05) / 0.6));
+      c.strokeStyle = rgba(mix(accent, "#000000", 0.5), 0.5 * (1 - clamp(local / 0.75)));
+      c.lineWidth = 26;
+      c.beginPath();
+      for (let a = 0; a <= 64; a++) {
+        const ang = (a / 64) * Math.PI * 2;
+        const wob = 1 + 0.08 * Math.sin(ang * 5 + local * 9) + 0.05 * Math.sin(ang * 11 - local * 7);
+        const x = W * 0.45 + Math.cos(ang) * (rad + 14) * wob, y = H * 0.4 + Math.sin(ang) * (rad + 14) * wob;
+        if (a === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.stroke();
+    } else if (tr === 12 && local < 0.55) {
+      const x = -W * 0.6 + ease(clamp(local / 0.5)) * W * 2.2;
+      c.save();
+      c.beginPath();
+      c.moveTo(x, 0);
+      c.lineTo(x + 260, 0);
+      c.lineTo(x + 260 - W * 0.6, H);
+      c.lineTo(x - W * 0.6, H);
+      c.clip();
+      const g = c.createLinearGradient(x - W * 0.3, 0, x + 260 - W * 0.3, 0);
+      g.addColorStop(0, accent);
+      g.addColorStop(0.5, accent2);
+      g.addColorStop(1, rgba(accent2, 0));
+      c.fillStyle = g;
+      c.fillRect(-W, 0, W * 3, H);
+      c.restore();
+    } else if (tr === 13 && local < 0.6) {
+      const k = clamp(local / 0.6);
+      c.fillStyle = `rgba(255,255,255,${(1 - k) ** 4 * 0.95})`;
+      c.fillRect(-50, -50, W + 100, H + 100);
+    } else if (tr === 14 && local < 0.6) {
+      const y = H * (1 - easeOut3(clamp(local / 0.55)));
+      const g = c.createLinearGradient(0, y - 56, 0, y);
+      g.addColorStop(0, "rgba(0,0,0,0)");
+      g.addColorStop(1, "rgba(0,0,0,.35)");
+      c.fillStyle = g;
+      c.fillRect(0, y - 56, W, 56);
+      c.fillStyle = rgba(ink, 0.3);
+      c.fillRect(0, y, W, 2);
     } else if (tr === 8 && local < 0.5) {
       const y = ease(clamp(local / 0.45)) * (H + 20);
       c.fillStyle = rgba(accent, 1 - clamp((local - 0.4) / 0.1));
@@ -2824,6 +2874,376 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     if (l.kicker) text(plain(l.kicker), W / 2, y - 60, 32, F.medium, soft, rise(s, 0), "center", W - 2 * M);
   }
 
+  /* ---------- video-shotcraft ports, batch 2: openings and outros ---------- */
+
+  /** letterspace-materialize: the word draws itself in thin strokes, wide-spaced, closing in as it fills */
+  function letterspace(l: Line, s: number) {
+    const word = plain(keyWordOf(mainOf(l)));
+    const k = ease(clamp(s / 1.4));
+    const size = Math.min(150, fit(word, F.black, 150, W - 2 * M - 60));
+    const track = (1 - k) * size * 0.5;
+    const cy = H * 0.46;
+    c.save();
+    c.font = font(F.black, size);
+    c.letterSpacing = `${track}px`;
+    c.textAlign = "center";
+    // stroke draws on with a growing dash, then the fill rises in
+    c.setLineDash([size * 6 * k, size * 6]);
+    c.strokeStyle = rgba(ink, 0.9);
+    c.lineWidth = 2;
+    c.strokeText(word, W / 2, cy + size * 0.36);
+    c.setLineDash([]);
+    c.fillStyle = rgba(ink, ease(clamp((s - 1.1) / 0.5)));
+    c.fillText(word, W / 2, cy + size * 0.36);
+    c.restore();
+    // a soft reflection under it
+    const base = cy + size * 0.36;
+    c.save();
+    c.translate(0, 2 * (base + 10));
+    c.scale(1, -1);
+    const fadeRef = c.createLinearGradient(0, base - size * 0.8, 0, base);
+    fadeRef.addColorStop(0, rgba(ink, 0));
+    fadeRef.addColorStop(1, rgba(ink, 0.14 * k));
+    c.font = font(F.black, size);
+    c.letterSpacing = `${track}px`;
+    c.textAlign = "center";
+    c.fillStyle = fadeRef;
+    c.fillText(word, W / 2, base);
+    c.restore();
+    if (l.kicker) text(plain(l.kicker), W / 2, cy - size * 0.7, 30, F.medium, soft, rise(s, 0.6), "center", W - 2 * M);
+    const rest = plain(l.sub || mainOf(l).replace(/\*[^*]+\*/, "")).trim();
+    if (rest) text(rest, W / 2, base + size * 1.0 + 40, 42, F.medium, soft, rise(s, 1.3), "center", W - 2 * M);
+  }
+
+  /** orbit-ring-title-open: cards circle an ellipse behind the title; a highlighter sweeps the key word */
+  function orbitRing(l: Line, s: number) {
+    const items = l.items.length ? l.items.slice(0, 8) : plain(mainOf(l)).split(/\s+/).map((w) => ({ icon: "sparkle", label: w, sub: "", number: "" }));
+    const n = Math.max(6, items.length);
+    const cx = W / 2, cy = H * 0.47, rx = 290, ry = 470;
+    const open = ease(clamp(s / 0.8));
+    const cards = Array.from({ length: n }, (_, i) => {
+      const th = (i / n) * Math.PI * 2 + s * 0.35;
+      return { i, th, depth: Math.sin(th) };
+    }).sort((a, b) => a.depth - b.depth);
+    c.strokeStyle = rgba(ink, 0.12 * open);
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.ellipse(cx, cy, rx * open, ry * open, 0, 0, Math.PI * 2);
+    c.stroke();
+    for (const cd of cards) {
+      const it = items[cd.i % items.length];
+      const x = cx + Math.cos(cd.th) * rx * open, y = cy + Math.sin(cd.th) * ry * open * 0.92;
+      const sc = 0.88 + 0.12 * cd.depth, a = open * (0.45 + 0.55 * (cd.depth + 1) / 2);
+      const w = 230 * sc, h = 150 * sc;
+      card(x - w / 2, y - h / 2, w, h, 22, a);
+      tile(x - w / 2 + 18, y - h / 2 + 18, 46 * sc, it.icon, a);
+      text(plain(it.label), x - w / 2 + 18, y + h / 2 - 22, 26 * sc, F.bold, ink, a, "left", w - 36);
+    }
+    // a dark pad keeps the title readable as cards pass behind it
+    const pad = c.createRadialGradient(cx, cy, 40, cx, cy, 330);
+    pad.addColorStop(0, rgba(bg, 0.92));
+    pad.addColorStop(1, rgba(bg, 0));
+    c.fillStyle = pad;
+    c.fillRect(0, cy - 330, W, 660);
+    const key = plain(keyWordOf(mainOf(l)));
+    const lead = plain(mainOf(l).replace(/\*[^*]+\*/, "")).trim();
+    if (lead) text(lead, cx, cy - 70, 44, F.bold, soft, rise(s, 0.3), "center", W - 2 * M);
+    const ks = Math.min(140, fit(key, F.black, 140, W - 2 * M));
+    c.font = font(F.black, ks);
+    const kw = Math.min(W - 2 * M, c.measureText(key).width);
+    const sweep = ease(clamp((s - 0.9) / 0.4));
+    c.fillStyle = LIME;
+    c.fillRect(cx - kw / 2 - 16, cy + 20, (kw + 32) * sweep, ks * 0.95);
+    text(key, cx, cy + 20 + ks * 0.8, ks, F.black, ink, rise(s, 0.5), "center", W - 2 * M);
+    c.save();
+    c.beginPath();
+    c.rect(cx - kw / 2 - 16, 0, (kw + 32) * sweep, H);
+    c.clip();
+    text(key, cx, cy + 20 + ks * 0.8, ks, F.black, "#111316", 1, "center", W - 2 * M);
+    c.restore();
+    if (l.sub) text(l.sub, cx, cy + ks + 110, 32, F.mono, soft, rise(s, 1.3), "center", W - 2 * M);
+  }
+
+  /** stroke-segment-build: the word is a neon sign whose tubes light one by one, then the whole sign surges */
+  function neonBuild(l: Line, s: number) {
+    const word = plain(keyWordOf(mainOf(l))).toUpperCase();
+    const size = Math.min(220, fit(word, F.black, 220, W - 2 * M));
+    const cy = H * 0.44;
+    const segs = 14, seg = size * 0.9;
+    const lit = Array.from({ length: segs }, (_, i) => 0.15 + 1.4 * (1 - (1 - i / segs) ** 1.6) * tempo);
+    const all = lit[segs - 1] + 0.25;
+    const surge = s > all ? 1 + 0.4 * Math.exp(-(s - all) * 5) : 1;
+    const lit2 = lit.filter((t0) => s > t0).length;
+    // the wall brightens with every lit tube
+    const g = c.createRadialGradient(W / 2, cy, 0, W / 2, cy, 520);
+    g.addColorStop(0, rgba(accent, 0.05 + 0.18 * (lit2 / segs) * surge));
+    g.addColorStop(1, rgba(accent, 0));
+    c.fillStyle = g;
+    c.fillRect(0, 0, W, H);
+    c.save();
+    c.font = font(F.black, size);
+    c.letterSpacing = "0px";
+    c.textAlign = "center";
+    c.lineJoin = "round";
+    c.lineCap = "round";
+    // the dark glass of every tube
+    c.strokeStyle = rgba(accent, 0.12);
+    c.lineWidth = 9;
+    c.strokeText(word, W / 2, cy + size * 0.36);
+    for (let i = 0; i < segs; i++) {
+      const t0 = lit[i];
+      if (s < t0) continue;
+      const fl = s - t0 < 0.23 ? [1, 0, 1, 0.4, 1, 0.2, 1][Math.floor((s - t0) * 30) % 7] : 0.58 * surge + (surge > 1 ? 0.3 : 0.42);
+      c.setLineDash([seg * 0.8, seg * (segs - 0.8)]);
+      c.lineDashOffset = -i * seg;
+      c.shadowColor = accent;
+      c.shadowBlur = 28 * fl;
+      c.strokeStyle = rgba(accent, Math.min(1, fl));
+      c.lineWidth = 8;
+      c.strokeText(word, W / 2, cy + size * 0.36);
+      c.shadowBlur = 0;
+      c.strokeStyle = `rgba(255,255,255,${0.8 * Math.min(1, fl)})`;
+      c.lineWidth = 2.5;
+      c.strokeText(word, W / 2, cy + size * 0.36);
+    }
+    c.restore();
+    const after = rise(s - all, 0.2);
+    const rest = plain(l.sub || mainOf(l).replace(/\*[^*]+\*/, "")).trim();
+    if (rest) text(rest, W / 2, cy + size * 0.36 + 120, 44, F.bold, ink, after, "center", W - 2 * M);
+    if (l.kicker) text(plain(l.kicker).toUpperCase(), W / 2, cy - size * 0.7, 26, F.mono, soft, after, "center", W - 2 * M);
+  }
+
+  /** spotlight-hero-card: a dark page, a spotlight hunts for the key card, locks on and lifts it with a golden rim */
+  function spotlightCard(l: Line, s: number) {
+    const items = l.items.slice(0, 6);
+    const n = items.length;
+    const key = plain(keyWordOf(mainOf(l))).toLowerCase();
+    let target = items.findIndex((x) => plain(x.label).toLowerCase().includes(key));
+    if (target < 0) target = Math.min(n - 1, 2);
+    const cols = 2, cw = (W - 2 * M - 30) / 2, ch = 200, top = H * 0.2;
+    const pos = (i: number) => ({ x: M + (i % cols) * (cw + 30), y: top + Math.floor(i / cols) * (ch + 30) });
+    const hunt = [0.3, 0.55, 0.8].map((x) => x * tempo), LOCK = 1.05 * tempo;
+    const stops = [pos(0), pos(Math.min(n - 1, 3)), pos(Math.min(n - 1, 1)), pos(target)];
+    let si = 0;
+    while (si < hunt.length && s > hunt[si]) si++;
+    const from = stops[Math.max(0, si - 1)], to = stops[si];
+    const segK = si === 0 ? 1 : ease(clamp((s - (si < hunt.length ? hunt[si - 1] : hunt[hunt.length - 1])) / 0.25));
+    const sx = from.x + (to.x - from.x) * segK + cw / 2, sy = from.y + (to.y - from.y) * segK + ch / 2;
+    const on = s < 0.12 ? (s < 0.06 ? 1 : 0.5) : 1;
+    items.forEach((it, i) => {
+      const p = pos(i);
+      const rise0 = i === target ? easeBack(clamp((s - LOCK - 0.1) / 0.35)) : 0;
+      const bob = i === target && s > LOCK + 0.45 ? Math.sin((s - LOCK) * 3) * 4 : 0;
+      const y = p.y - rise0 * 24 + bob;
+      card(p.x, y, cw, ch, 26, 1);
+      tile(p.x + 24, y + 24, 60, it.icon, 1);
+      text(plain(it.label), p.x + 24, y + 140, 34, F.black, ink, 1, "left", cw - 48);
+      if (it.sub || it.number) text(plain(it.sub || it.number), p.x + 24, y + 178, 24, F.medium, soft, 1, "left", cw - 48);
+    });
+    // the dark: everything outside the light pool
+    const lockK = ease(clamp((s - LOCK) / 0.3));
+    const rad = 260 - 60 * lockK;
+    const dark = c.createRadialGradient(sx, sy, rad * 0.55, sx, sy, rad);
+    dark.addColorStop(0, "rgba(0,0,0,0)");
+    dark.addColorStop(1, `rgba(0,0,0,${(0.72 + 0.12 * lockK) * on})`);
+    c.fillStyle = dark;
+    c.fillRect(-50, -50, W + 100, H + 100);
+    if (lockK > 0) {
+      const p = pos(target);
+      const lap = clamp((s - LOCK - 0.3) / 0.9);
+      if (lap > 0 && lap < 1) {
+        c.save();
+        c.strokeStyle = "#e9c77b";
+        c.lineWidth = 4;
+        c.shadowColor = "#e9c77b";
+        c.shadowBlur = 18;
+        const per = 2 * (cw + ch);
+        c.setLineDash([per * 0.22, per]);
+        c.lineDashOffset = -per * lap * 2;
+        c.beginPath();
+        c.roundRect(p.x, p.y - 24, cw, ch, 26);
+        c.stroke();
+        c.restore();
+      }
+      const L = lay(mainOf(l), 76, F.black, W - 2 * M, 2, "center");
+      drawLaid(L, M, H * 0.78, W - 2 * M, ink, rise(s - LOCK, 0.4));
+    }
+  }
+
+  /** crash-zoom-punch: a finder hops across a wall of tiles, crash-zooms into the key one, and the screen shakes */
+  function crashZoom(l: Line, s: number) {
+    const items = l.items.slice(0, 6);
+    const n = Math.max(1, items.length);
+    const key = plain(keyWordOf(mainOf(l))).toLowerCase();
+    let target = items.findIndex((x) => plain(x.label).toLowerCase().includes(key));
+    if (target < 0) target = Math.min(n - 1, 3);
+    const cols = 2, tw = (W - 2 * M - 24) / 2, th = 210, top = H * 0.22;
+    const pos = (i: number) => ({ x: M + (i % cols) * (tw + 24), y: top + Math.floor(i / cols) * (th + 24) });
+    const HIT = 1.0 * tempo;
+    const zk = s < HIT - 0.25 ? 0 : ease(clamp((s - (HIT - 0.25)) / 0.25));
+    const tp0 = pos(target);
+    const z = 1 + zk * ((W - 60) / tw - 1);
+    const shake = s > HIT ? 14 * Math.exp(-(s - HIT) / 0.06) * Math.sin((s - HIT) * 90) : 0;
+    const tcx = tp0.x + tw / 2, tcy = tp0.y + th / 2;
+    c.save();
+    c.translate(0, shake);
+    c.translate(tcx + (W / 2 - tcx) * zk, tcy + (H * 0.4 - tcy) * zk);
+    c.scale(z, z);
+    c.translate(-tcx, -tcy);
+    // a faint grid floor
+    c.fillStyle = rgba(ink, 0.05);
+    for (let x = 0; x < W; x += 48) c.fillRect(x, 0, 1, H);
+    items.forEach((it, i) => {
+      const p = pos(i);
+      card(p.x, p.y, tw, th, 22, i === target ? 1 : 1 - 0.6 * zk);
+      tile(p.x + 20, p.y + 20, 56, it.icon, 1);
+      text(plain(it.label), p.x + 20, p.y + 140, 32, F.black, ink, 1, "left", tw - 40);
+      if (it.sub || it.number) text(plain(it.sub || it.number), p.x + 20, p.y + 178, 22, F.medium, soft, 1, "left", tw - 40);
+    });
+    // the scanning finder, hopping before it locks
+    if (zk === 0) {
+      const hops = [0, Math.min(n - 1, 4), target];
+      const hi = Math.min(hops.length - 1, Math.floor((s / (HIT - 0.25)) * hops.length));
+      const p = pos(hops[hi]);
+      c.strokeStyle = LIME;
+      c.lineWidth = 4;
+      for (const [cx0, cy0, dx, dy] of [[p.x, p.y, 1, 1], [p.x + tw, p.y, -1, 1], [p.x, p.y + th, 1, -1], [p.x + tw, p.y + th, -1, -1]]) {
+        c.beginPath();
+        c.moveTo(cx0 + dx * 30, cy0);
+        c.lineTo(cx0, cy0);
+        c.lineTo(cx0, cy0 + dy * 30);
+        c.stroke();
+      }
+    }
+    c.restore();
+    if (s > HIT && s < HIT + 0.1) {
+      c.fillStyle = rgba(LIME, 0.55 * (1 - (s - HIT) / 0.1));
+      c.fillRect(-50, -50, W + 100, H + 100);
+    }
+    if (s > HIT) {
+      for (let j = 0; j < 2; j++) {
+        const k = clamp((s - HIT - j * 0.08) / 0.5);
+        if (k <= 0 || k >= 1) continue;
+        c.strokeStyle = rgba(LIME, 0.6 * (1 - k));
+        c.lineWidth = 4;
+        c.beginPath();
+        c.roundRect(30 - k * 60, H * 0.4 - (th * z) / 2 - k * 60, W - 60 + k * 120, th * z + k * 120, 26);
+        c.stroke();
+      }
+      const L = lay(mainOf(l), 70, F.black, W - 2 * M, 2, "center");
+      drawLaid(L, M, H * 0.78, W - 2 * M, ink, rise(s - HIT, 0.25));
+    }
+  }
+
+  /** grain-dissolve: the line boils into grain, then condenses into a crisp glowing sign-off */
+  let grainText: OffscreenCanvas | null = null;
+  let grainKey = "";
+  function grainDissolve(l: Line, s: number) {
+    const line = plain(mainOf(l));
+    const size = Math.min(110, fit(line, F.black, 110, W - 2 * M));
+    const cy = H * 0.46;
+    if (!grainText || grainKey !== line + size) {
+      grainKey = line + size;
+      grainText = new OffscreenCanvas(W, Math.ceil(size * 1.6));
+      const g = grainText.getContext("2d")!;
+      g.font = font(F.black, size);
+      g.textAlign = "center";
+      g.fillStyle = ink;
+      g.fillText(line, W / 2, size * 1.1);
+    }
+    // displacement: rises, boils, then collapses to zero as it condenses
+    const boil = s < 1.2 * tempo ? ease(clamp(s / 0.5)) : 1 - ease(clamp((s - 1.2 * tempo) / 0.6));
+    const cell = 6, gh = grainText.height, top = cy - size * 1.1;
+    const frame = Math.floor(s * 20);
+    const condense = s > 1.2 * tempo ? 1 + 0.06 * (1 - ease(clamp((s - 1.2 * tempo) / 0.6))) : 1;
+    c.save();
+    c.translate(W / 2, cy);
+    c.scale(condense, condense);
+    c.translate(-W / 2, -cy);
+    c.shadowColor = rgba(ink, 0.5);
+    c.shadowBlur = 6 + 18 * boil;
+    if (boil < 0.02) c.drawImage(grainText, 0, top);
+    else
+      for (let y = 0; y < gh; y += cell)
+        for (let x = 0; x < W; x += cell) {
+          const i = (y / cell) * 997 + x / cell;
+          const dx = (rnd(i, frame) - 0.5) * 2 * 26 * boil, dy = (rnd(i, frame + 3) - 0.5) * 2 * 26 * boil;
+          c.drawImage(grainText, x, y, cell, cell, x + dx, top + y + dy, cell, cell);
+        }
+    c.restore();
+    // a dashed selection box while it boils, HUD corners always
+    if (s < 1.2 * tempo) {
+      c.setLineDash([8, 6]);
+      c.strokeStyle = rgba(ink, 0.4 * boil);
+      c.lineWidth = 2;
+      c.strokeRect(M - 10, top - 10, W - 2 * M + 20, gh + 20);
+      c.setLineDash([]);
+    }
+    c.strokeStyle = rgba(ink, 0.35);
+    c.lineWidth = 3;
+    for (const [x, y, dx, dy] of [[40, 160, 1, 1], [W - 40, 160, -1, 1], [40, H - 160, 1, -1], [W - 40, H - 160, -1, -1]]) {
+      c.beginPath();
+      c.moveTo(x + dx * 36, y);
+      c.lineTo(x, y);
+      c.lineTo(x, y + dy * 36);
+      c.stroke();
+    }
+    if (l.sub) text(l.sub, W / 2, cy + size * 0.9, 38, F.medium, soft, rise(s - 1.6 * tempo, 0), "center", W - 2 * M);
+  }
+
+  /** neon-triple-marquee: three rows of neon words scroll on a brick wall, taking turns to light up */
+  function neonMarquee(l: Line, s: number) {
+    const words = (l.items.length ? l.items.map((x) => plain(x.label)) : plain(mainOf(l)).split(/\s+/)).filter(Boolean).slice(0, 3);
+    while (words.length < 3) words.push(words[words.length - 1] ?? "GO");
+    const cols = [mix(accent, "#00e5ff", 0.4), mix(accent2, "#ff2bd6", 0.4), "#ffb347"];
+    // brick wall
+    c.fillStyle = rgba(ink, 0.04);
+    for (let y = 0, r0 = 0; y < H; y += 44, r0++) for (let x = r0 % 2 ? -50 : 0; x < W; x += 100) c.fillRect(x + 2, y + 2, 96, 40);
+    for (let i = 0; i < 3; i++) {
+      const y = H * 0.27 + i * 190;
+      const ph = ((s / (1.4 * tempo) + i / 3) % 1);
+      const on = s > i * 0.17 ? Math.max(0, Math.cos((ph - 0.17) * Math.PI * 2)) ** 2 : 0;
+      const dir = i % 2 ? 1 : -1;
+      const unit = `${words[i].toUpperCase()}  ◇  `;
+      c.save();
+      c.font = font(F.black, 120);
+      c.letterSpacing = "0px";
+      const uw = c.measureText(unit).width;
+      const off = (((s * 70 * dir) % uw) + uw) % uw;
+      c.lineWidth = 5;
+      c.lineJoin = "round";
+      for (let x = off - 2 * uw; x < W + uw; x += uw) {
+        c.strokeStyle = rgba(cols[i], 0.18);
+        c.shadowBlur = 0;
+        c.strokeText(unit, x, y);
+        if (on > 0.05) {
+          c.shadowColor = cols[i];
+          c.shadowBlur = 30 * on;
+          c.strokeStyle = rgba(cols[i], on);
+          c.strokeText(unit, x, y);
+          c.shadowBlur = 0;
+          c.lineWidth = 1.5;
+          c.strokeStyle = `rgba(255,255,255,${0.85 * on})`;
+          c.strokeText(unit, x, y);
+          c.lineWidth = 5;
+        }
+      }
+      c.restore();
+    }
+    // a wet floor reflection glow
+    const fl = c.createLinearGradient(0, H * 0.78, 0, H);
+    fl.addColorStop(0, rgba(accent, 0.12));
+    fl.addColorStop(1, rgba(accent, 0));
+    c.fillStyle = fl;
+    c.fillRect(0, H * 0.78, W, H * 0.22);
+    const cta = plain(l.sub || l.kicker || mainOf(l));
+    const k = rise(s, 0.6);
+    c.font = font(F.bold, 44);
+    const tw = Math.min(W - 2 * M, c.measureText(cta).width + 90);
+    card((W - tw) / 2, H * 0.85 - 52, tw, 104, 52, k);
+    text(cta, W / 2, H * 0.85 + 15, 44, F.bold, ink, k, "center", tw - 60);
+  }
+
   function scene(l: Line, s: number) {
     switch (l.template) {
       case "statement": return statement(l, s);
@@ -2888,6 +3308,13 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       case "word_roll": return wordRoll(l, s);
       case "text_mask": return textMask(l, s);
       case "freeze_frame": return freezeFrame(l, s);
+      case "letterspace": return letterspace(l, s);
+      case "orbit_ring": return orbitRing(l, s);
+      case "neon_build": return neonBuild(l, s);
+      case "spotlight_card": return spotlightCard(l, s);
+      case "crash_zoom": return crashZoom(l, s);
+      case "grain_dissolve": return grainDissolve(l, s);
+      case "neon_marquee": return neonMarquee(l, s);
       case "illustration": return l.image ? illustration(l, s) : statement(l, s);
       default: return quote(l, s);
     }
@@ -3052,6 +3479,76 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
             c.rect(0, 0, W, ease(clamp(local / 0.45)) * (H + 20));
             c.clip();
           }
+          fade = clamp(exit / 0.15);
+          break;
+        // page-turn-transitions (barn door): the scene shows through a gap that opens from the centre
+        case 9:
+          if (local < 0.5) {
+            const g = (W / 2 + 20) * clamp(local / 0.45) ** 2;
+            c.beginPath();
+            c.rect(W / 2 - g, 0, g * 2, H);
+            c.clip();
+          }
+          fade = clamp(exit / 0.15);
+          break;
+        // mosaic-reframe: tiles pop in along a diagonal
+        case 10:
+          if (local < 0.6) {
+            const cols = 5, rows = 9, tw = W / cols, th = H / rows;
+            c.beginPath();
+            for (let r0 = 0; r0 < rows; r0++)
+              for (let c0 = 0; c0 < cols; c0++) {
+                const k = easeBack(clamp((local - (r0 + c0) * 0.025) / 0.18));
+                if (k <= 0) continue;
+                const w = tw * Math.min(1.02, k), h = th * Math.min(1.02, k);
+                c.rect(c0 * tw + (tw - w) / 2, r0 * th + (th - h) / 2, w, h);
+              }
+            c.clip();
+          }
+          fade = clamp(exit / 0.15);
+          break;
+        // print-texture-transitions (ink bleed): a ragged ink blot spreads from a drop point
+        case 11:
+          if (local < 0.7) {
+            const rad = (H * 1.25) * ease(clamp((local - 0.05) / 0.6));
+            c.beginPath();
+            for (let a = 0; a <= 64; a++) {
+              const ang = (a / 64) * Math.PI * 2;
+              const wob = 1 + 0.08 * Math.sin(ang * 5 + local * 9) + 0.05 * Math.sin(ang * 11 - local * 7);
+              const x = W * 0.45 + Math.cos(ang) * rad * wob, y = H * 0.4 + Math.sin(ang) * rad * wob;
+              if (a === 0) c.moveTo(x, y);
+              else c.lineTo(x, y);
+            }
+            c.clip();
+          }
+          fade = clamp(exit / 0.15);
+          break;
+        // gradient-transition: a coloured gradient band sweeps diagonally, the scene behind it
+        case 12:
+          if (local < 0.55) {
+            const x = -W * 0.6 + ease(clamp(local / 0.5)) * W * 2.2;
+            c.beginPath();
+            c.moveTo(-W, 0);
+            c.lineTo(x, 0);
+            c.lineTo(x - W * 0.6, H);
+            c.lineTo(-W, H);
+            c.clip();
+          }
+          fade = clamp(exit / 0.15);
+          break;
+        // white-flash cut: a punch in on the new scene under a flash of light
+        case 13: {
+          const k = clamp(local / 0.5);
+          const z = 1 + 0.08 * (1 - ease(k));
+          c.translate(W / 2, H / 2);
+          c.scale(z, z);
+          c.translate(-W / 2, -H / 2);
+          fade = clamp(exit / 0.12);
+          break;
+        }
+        // bottom-push-stack-wipe: the new scene pushes up from the bottom edge with a heavy ease-out
+        case 14:
+          if (local < 0.6) c.translate(0, H * (1 - easeOut3(clamp(local / 0.55))));
           fade = clamp(exit / 0.15);
           break;
       }

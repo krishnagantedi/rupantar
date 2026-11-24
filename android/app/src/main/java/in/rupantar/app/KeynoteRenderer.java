@@ -246,7 +246,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         vOrg = pickV(vj, "org", 4, vr);
         vTimeline = pickV(vj, "timeline", 4, vr);
         vHub = pickV(vj, "hub", 3, vr);
-        vTransition = pickV(vj, "transition", 9, vr);
+        vTransition = pickV(vj, "transition", 15, vr);
         vCamera = pickV(vj, "camera", 4, vr);
         vOrnament = pickV(vj, "ornament", 6, vr);
         vEntry = pickV(vj, "entry", 4, vr);
@@ -428,6 +428,66 @@ final class KeynoteRenderer extends BitmapOverlay {
                 fade = clamp(exit / 0.15f);
                 break;
             }
+            // page-turn-transitions (barn door): the scene shows through a gap opening from the centre
+            case 9: {
+                if (local < 0.5f) {
+                    float g = (W / 2f + 20) * (float) Math.pow(clamp(local / 0.45f), 2);
+                    c.clipRect(W / 2f - g, 0, W / 2f + g, H);
+                }
+                fade = clamp(exit / 0.15f);
+                break;
+            }
+            // mosaic-reframe: tiles pop in along a diagonal
+            case 10: {
+                if (local < 0.6f) {
+                    Path tiles = new Path();
+                    int cols = 5, rows = 9;
+                    float tw = W / (float) cols, th = H / (float) rows;
+                    for (int r0 = 0; r0 < rows; r0++) for (int c0 = 0; c0 < cols; c0++) {
+                        float k = easeBack(clamp((local - (r0 + c0) * 0.025f) / 0.18f));
+                        if (k <= 0) continue;
+                        float w = tw * Math.min(1.02f, k), h = th * Math.min(1.02f, k);
+                        tiles.addRect(c0 * tw + (tw - w) / 2, r0 * th + (th - h) / 2, c0 * tw + (tw + w) / 2, r0 * th + (th + h) / 2, Path.Direction.CW);
+                    }
+                    c.clipPath(tiles);
+                }
+                fade = clamp(exit / 0.15f);
+                break;
+            }
+            // print-texture-transitions (ink bleed): a ragged blot spreads from a drop point
+            case 11: {
+                if (local < 0.7f) c.clipPath(inkBlot(local, 0));
+                fade = clamp(exit / 0.15f);
+                break;
+            }
+            // gradient-transition: a coloured band sweeps diagonally, the scene behind it
+            case 12: {
+                if (local < 0.55f) {
+                    float x = -W * 0.6f + ease(clamp(local / 0.5f)) * W * 2.2f;
+                    Path d = new Path();
+                    d.moveTo(-W, 0);
+                    d.lineTo(x, 0);
+                    d.lineTo(x - W * 0.6f, H);
+                    d.lineTo(-W, H);
+                    d.close();
+                    c.clipPath(d);
+                }
+                fade = clamp(exit / 0.15f);
+                break;
+            }
+            // white-flash cut: a punch in on the new scene under a flash
+            case 13: {
+                float z = 1 + 0.08f * (1 - ease(clamp(local / 0.5f)));
+                c.scale(z, z, W / 2f, H / 2f);
+                fade = clamp(exit / 0.12f);
+                break;
+            }
+            // bottom-push-stack-wipe: the new scene pushes up from the bottom edge
+            case 14: {
+                if (local < 0.6f) c.translate(0, H * (1 - easeOut3(clamp(local / 0.55f))));
+                fade = clamp(exit / 0.15f);
+                break;
+            }
             default:
         }
         int layer = fade < 1 ? c.saveLayerAlpha(0, 0, W, H, (int) (255 * fade)) : -1;
@@ -510,6 +570,13 @@ final class KeynoteRenderer extends BitmapOverlay {
             case "word_roll": wordRoll(c, l, s); break;
             case "text_mask": textMask(c, l, s); break;
             case "freeze_frame": freezeFrame(c, l, s); break;
+            case "letterspace": letterspace(c, l, s); break;
+            case "orbit_ring": orbitRing(c, l, s); break;
+            case "neon_build": neonBuild(c, l, s); break;
+            case "spotlight_card": spotlightCard(c, l, s); break;
+            case "crash_zoom": crashZoom(c, l, s); break;
+            case "grain_dissolve": grainDissolve(c, l, s); break;
+            case "neon_marquee": neonMarquee(c, l, s); break;
             default: quote(c, l, s);
         }
     }
@@ -1958,6 +2025,39 @@ final class KeynoteRenderer extends BitmapOverlay {
                 y += h;
                 i++;
             }
+        } else if (vTransition == 9 && local < 0.5f) {
+            float g = (W / 2f + 20) * (float) Math.pow(clamp(local / 0.45f), 2);
+            p.setColor(withAlpha(accent, 0.9f * (1 - clamp(local / 0.5f))));
+            c.drawRect(W / 2f - g - 3, 0, W / 2f - g + 1, H, p);
+            c.drawRect(W / 2f + g - 1, 0, W / 2f + g + 3, H, p);
+        } else if (vTransition == 11 && local < 0.75f) {
+            Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+            rim.setStyle(Paint.Style.STROKE);
+            rim.setStrokeWidth(26);
+            rim.setColor(withAlpha(mix(accent, 0xFF000000, 0.5f), 0.5f * (1 - clamp(local / 0.75f))));
+            c.drawPath(inkBlot(local, 14), rim);
+        } else if (vTransition == 12 && local < 0.55f) {
+            float x = -W * 0.6f + ease(clamp(local / 0.5f)) * W * 2.2f;
+            Path band = new Path();
+            band.moveTo(x, 0);
+            band.lineTo(x + 260, 0);
+            band.lineTo(x + 260 - W * 0.6f, H);
+            band.lineTo(x - W * 0.6f, H);
+            band.close();
+            p.setShader(new LinearGradient(x - W * 0.3f, 0, x + 260 - W * 0.3f, 0, new int[]{accent, accent2, accent2 & 0x00FFFFFF}, new float[]{0, 0.5f, 1}, Shader.TileMode.CLAMP));
+            c.drawPath(band, p);
+            p.setShader(null);
+        } else if (vTransition == 13 && local < 0.6f) {
+            float k = clamp(local / 0.6f);
+            p.setColor(withAlpha(0xFFFFFFFF, (float) Math.pow(1 - k, 4) * 0.95f));
+            c.drawRect(-50, -50, W + 50, H + 50, p);
+        } else if (vTransition == 14 && local < 0.6f) {
+            float y = H * (1 - easeOut3(clamp(local / 0.55f)));
+            p.setShader(new LinearGradient(0, y - 56, 0, y, 0x00000000, 0x59000000, Shader.TileMode.CLAMP));
+            c.drawRect(0, y - 56, W, y, p);
+            p.setShader(null);
+            p.setColor(withAlpha(ink, 0.3f));
+            c.drawRect(0, y, W, y + 2, p);
         } else if (vTransition == 8 && local < 0.5f) {
             float y = ease(clamp(local / 0.45f)) * (H + 20), a = 1 - clamp((local - 0.4f) / 0.1f);
             p.setColor(withAlpha(accent, a));
@@ -2364,6 +2464,394 @@ final class KeynoteRenderer extends BitmapOverlay {
             wrap(c, plainOf(mainOrSay(l)), M, y + ch + 260, 64, black, ink, rise(s - FREEZE, 0.9f), Layout.Alignment.ALIGN_CENTER, W - 2 * M, 2);
         }
         if (!l.kicker.isEmpty()) text(c, plainOf(l.kicker), W / 2f, y - 60, 32, medium, soft, rise(s, 0), Paint.Align.CENTER, W - 2 * M);
+    }
+
+    private static float easeOut3(float x) {
+        return 1 - (1 - x) * (1 - x) * (1 - x);
+    }
+
+    /** The ragged ink blot of the ink-bleed transition; grow pushes the edge outwards */
+    private Path inkBlot(float local, float grow) {
+        float rad = H * 1.25f * ease(clamp((local - 0.05f) / 0.6f)) + grow;
+        Path b = new Path();
+        for (int a = 0; a <= 64; a++) {
+            double ang = a / 64.0 * Math.PI * 2;
+            float wob = 1 + 0.08f * (float) Math.sin(ang * 5 + local * 9) + 0.05f * (float) Math.sin(ang * 11 - local * 7);
+            float x = W * 0.45f + (float) Math.cos(ang) * rad * wob, y = H * 0.4f + (float) Math.sin(ang) * rad * wob;
+            if (a == 0) b.moveTo(x, y);
+            else b.lineTo(x, y);
+        }
+        b.close();
+        return b;
+    }
+
+    /* ---------- video-shotcraft ports, batch 2: openings and outros ---------- */
+
+    /** letterspace-materialize: the word draws itself in thin strokes, wide-spaced, closing in as it fills */
+    private void letterspace(Canvas c, Line l, float s) {
+        String word = plainOf(keyWord(mainOrSay(l)));
+        float k = ease(clamp(s / 1.4f));
+        float size = Math.min(150, fit(word, black, 150, W - 2 * M - 60)), cy = H * 0.46f, base = cy + size * 0.36f;
+        tp.setTypeface(black);
+        tp.setTextSize(size);
+        tp.setLetterSpacing((1 - k) * 0.5f);
+        tp.setTextAlign(Paint.Align.CENTER);
+        tp.setStyle(Paint.Style.STROKE);
+        tp.setStrokeWidth(2);
+        tp.setPathEffect(new android.graphics.DashPathEffect(new float[]{Math.max(0.1f, size * 6 * k), size * 6}, 0));
+        tp.setColor(withAlpha(ink, 0.9f));
+        c.drawText(word, W / 2f, base, tp);
+        tp.setPathEffect(null);
+        tp.setStyle(Paint.Style.FILL);
+        tp.setColor(withAlpha(ink, ease(clamp((s - 1.1f) / 0.5f))));
+        c.drawText(word, W / 2f, base, tp);
+        int sv = c.save();
+        c.translate(0, 2 * (base + 10));
+        c.scale(1, -1);
+        tp.setShader(new LinearGradient(0, base - size * 0.8f, 0, base, withAlpha(ink, 0), withAlpha(ink, 0.14f * k), Shader.TileMode.CLAMP));
+        c.drawText(word, W / 2f, base, tp);
+        tp.setShader(null);
+        c.restoreToCount(sv);
+        tp.setLetterSpacing(0);
+        tp.setTextAlign(Paint.Align.LEFT);
+        if (!l.kicker.isEmpty()) text(c, plainOf(l.kicker), W / 2f, cy - size * 0.7f, 30, medium, soft, rise(s, 0.6f), Paint.Align.CENTER, W - 2 * M);
+        String rest = plainOf(!l.sub.isEmpty() ? l.sub : mainOrSay(l).replaceAll("\\*[^*]+\\*", "")).trim();
+        if (!rest.isEmpty()) text(c, rest, W / 2f, base + size + 40, 42, medium, soft, rise(s, 1.3f), Paint.Align.CENTER, W - 2 * M);
+    }
+
+    /** orbit-ring-title-open: cards circle an ellipse behind the title; a highlighter sweeps the key word */
+    private void orbitRing(Canvas c, Line l, float s) {
+        List<Item> items = new ArrayList<>();
+        for (Item it : l.items) if (items.size() < 8) items.add(it);
+        if (items.isEmpty()) for (String w : plainOf(mainOrSay(l)).split("\\s+")) {
+            Item it = new Item();
+            it.icon = "sparkle";
+            it.label = w;
+            it.sub = "";
+            it.number = "";
+            items.add(it);
+        }
+        int n = Math.max(6, items.size());
+        float cx = W / 2f, cy = H * 0.47f, rx = 290, ry = 470, open = ease(clamp(s / 0.8f));
+        Integer[] order = new Integer[n];
+        float[] th = new float[n];
+        for (int i = 0; i < n; i++) {
+            order[i] = i;
+            th[i] = (float) (i / (double) n * Math.PI * 2 + s * 0.35);
+        }
+        java.util.Arrays.sort(order, (a, b) -> Float.compare((float) Math.sin(th[a]), (float) Math.sin(th[b])));
+        stroke.setColor(withAlpha(ink, 0.12f * open));
+        stroke.setStrokeWidth(1.5f);
+        r.set(cx - rx * open, cy - ry * open, cx + rx * open, cy + ry * open);
+        c.drawOval(r, stroke);
+        for (int oi : order) {
+            Item it = items.get(oi % items.size());
+            float depth = (float) Math.sin(th[oi]);
+            float x = cx + (float) Math.cos(th[oi]) * rx * open, y = cy + depth * ry * open * 0.92f;
+            float sc = 0.88f + 0.12f * depth, a = open * (0.45f + 0.55f * (depth + 1) / 2), w = 230 * sc, h = 150 * sc;
+            cardBox(c, x - w / 2, y - h / 2, w, h, 22, a);
+            tile(c, x - w / 2 + 18, y - h / 2 + 18, 46 * sc, it.icon == null || it.icon.isEmpty() ? "sparkle" : it.icon, a);
+            text(c, plainOf(it.label), x - w / 2 + 18, y + h / 2 - 22, 26 * sc, bold, ink, a, Paint.Align.LEFT, w - 36);
+        }
+        p.setShader(new RadialGradient(cx, cy, 330, new int[]{withAlpha(bg, 0.92f), withAlpha(bg, 0.92f), withAlpha(bg, 0)}, new float[]{0, 0.12f, 1}, Shader.TileMode.CLAMP));
+        c.drawRect(0, cy - 330, W, cy + 330, p);
+        p.setShader(null);
+        String raw = mainOrSay(l), key = plainOf(keyWord(raw)), lead = plainOf(raw.replaceAll("\\*[^*]+\\*", "")).trim();
+        if (!lead.isEmpty()) text(c, lead, cx, cy - 70, 44, bold, soft, rise(s, 0.3f), Paint.Align.CENTER, W - 2 * M);
+        float ks = Math.min(140, fit(key, black, 140, W - 2 * M));
+        tp.setTypeface(black);
+        tp.setTextSize(ks);
+        tp.setLetterSpacing(-0.045f);
+        float kw = Math.min(W - 2 * M, tp.measureText(key));
+        tp.setLetterSpacing(0);
+        float sweep = ease(clamp((s - 0.9f) / 0.4f));
+        p.setColor(LIME);
+        c.drawRect(cx - kw / 2 - 16, cy + 20, cx - kw / 2 - 16 + (kw + 32) * sweep, cy + 20 + ks * 0.95f, p);
+        text(c, key, cx, cy + 20 + ks * 0.8f, ks, black, ink, rise(s, 0.5f), Paint.Align.CENTER, W - 2 * M);
+        int sv = c.save();
+        c.clipRect(cx - kw / 2 - 16, 0, cx - kw / 2 - 16 + (kw + 32) * sweep, H);
+        text(c, key, cx, cy + 20 + ks * 0.8f, ks, black, 0xFF111316, 1, Paint.Align.CENTER, W - 2 * M);
+        c.restoreToCount(sv);
+        if (!l.sub.isEmpty()) text(c, l.sub, cx, cy + ks + 110, 32, mono, soft, rise(s, 1.3f), Paint.Align.CENTER, W - 2 * M);
+    }
+
+    /** stroke-segment-build: the word is a neon sign whose tubes light one by one, then the sign surges */
+    private void neonBuild(Canvas c, Line l, float s) {
+        String word = plainOf(keyWord(mainOrSay(l))).toUpperCase(Locale.US);
+        float size = Math.min(220, fit(word, black, 220, W - 2 * M)), cy = H * 0.44f, base = cy + size * 0.36f;
+        int segs = 14;
+        float seg = size * 0.9f;
+        float[] lit = new float[segs];
+        for (int i = 0; i < segs; i++) lit[i] = 0.15f + 1.4f * (1 - (float) Math.pow(1 - i / (float) segs, 1.6)) * sTempo;
+        float all = lit[segs - 1] + 0.25f;
+        float surge = s > all ? 1 + 0.4f * (float) Math.exp(-(s - all) * 5) : 1;
+        int lit2 = 0;
+        for (float t0 : lit) if (s > t0) lit2++;
+        glow(c, W / 2f, cy, 520, withAlpha(accent, 0.05f + 0.18f * (lit2 / (float) segs) * surge));
+        tp.setTypeface(black);
+        tp.setTextSize(size);
+        tp.setLetterSpacing(0);
+        tp.setTextAlign(Paint.Align.CENTER);
+        tp.setStyle(Paint.Style.STROKE);
+        tp.setStrokeJoin(Paint.Join.ROUND);
+        tp.setStrokeCap(Paint.Cap.ROUND);
+        tp.setStrokeWidth(9);
+        tp.setColor(withAlpha(accent, 0.12f));
+        c.drawText(word, W / 2f, base, tp);
+        float[] flick = {1, 0, 1, 0.4f, 1, 0.2f, 1};
+        for (int i = 0; i < segs; i++) {
+            if (s < lit[i]) continue;
+            float fl = s - lit[i] < 0.23f ? flick[((int) ((s - lit[i]) * 30)) % 7] : 0.58f * surge + (surge > 1 ? 0.3f : 0.42f);
+            tp.setPathEffect(new android.graphics.DashPathEffect(new float[]{seg * 0.8f, seg * (segs - 0.8f)}, i * seg));
+            tp.setStrokeWidth(8);
+            tp.setColor(withAlpha(accent, Math.min(1, fl)));
+            if (fl > 0) tp.setShadowLayer(28 * fl, 0, 0, accent);
+            c.drawText(word, W / 2f, base, tp);
+            tp.clearShadowLayer();
+            tp.setStrokeWidth(2.5f);
+            tp.setColor(withAlpha(0xFFFFFFFF, 0.8f * Math.min(1, fl)));
+            c.drawText(word, W / 2f, base, tp);
+        }
+        tp.setPathEffect(null);
+        tp.setStyle(Paint.Style.FILL);
+        tp.setStrokeJoin(Paint.Join.MITER);
+        tp.setStrokeCap(Paint.Cap.BUTT);
+        tp.setTextAlign(Paint.Align.LEFT);
+        float after = rise(s - all, 0.2f);
+        String rest = plainOf(!l.sub.isEmpty() ? l.sub : mainOrSay(l).replaceAll("\\*[^*]+\\*", "")).trim();
+        if (!rest.isEmpty()) text(c, rest, W / 2f, base + 120, 44, bold, ink, after, Paint.Align.CENTER, W - 2 * M);
+        if (!l.kicker.isEmpty()) text(c, plainOf(l.kicker).toUpperCase(Locale.US), W / 2f, cy - size * 0.7f, 26, mono, soft, after, Paint.Align.CENTER, W - 2 * M);
+    }
+
+    private int targetOf(List<Item> items, Line l, int fallback) {
+        String key = plainOf(keyWord(mainOrSay(l))).toLowerCase(Locale.US);
+        for (int i = 0; i < items.size(); i++) if (plainOf(items.get(i).label).toLowerCase(Locale.US).contains(key)) return i;
+        return Math.min(items.size() - 1, fallback);
+    }
+
+    /** spotlight-hero-card: a spotlight hunts across a dark page, locks on the key card and lifts it */
+    private void spotlightCard(Canvas c, Line l, float s) {
+        List<Item> items = new ArrayList<>();
+        for (Item it : l.items) if (items.size() < 6) items.add(it);
+        int n = items.size();
+        if (n == 0) return;
+        int target = targetOf(items, l, 2);
+        float cw = (W - 2 * M - 30) / 2f, ch = 200, top = H * 0.2f;
+        float[] hunt = {0.3f * sTempo, 0.55f * sTempo, 0.8f * sTempo};
+        float LOCK = 1.05f * sTempo;
+        int[] stops = {0, Math.min(n - 1, 3), Math.min(n - 1, 1), target};
+        int si = 0;
+        while (si < hunt.length && s > hunt[si]) si++;
+        int from = stops[Math.max(0, si - 1)], to = stops[si];
+        float segK = si == 0 ? 1 : ease(clamp((s - hunt[Math.min(si, hunt.length) - 1]) / 0.25f));
+        float fx = M + (from % 2) * (cw + 30), fy = top + (from / 2) * (ch + 30), tx = M + (to % 2) * (cw + 30), ty = top + (to / 2) * (ch + 30);
+        float sx = fx + (tx - fx) * segK + cw / 2, sy = fy + (ty - fy) * segK + ch / 2;
+        float on = s < 0.12f ? (s < 0.06f ? 1 : 0.5f) : 1;
+        for (int i = 0; i < n; i++) {
+            Item it = items.get(i);
+            float px = M + (i % 2) * (cw + 30), py = top + (i / 2) * (ch + 30);
+            float rise0 = i == target ? easeBack(clamp((s - LOCK - 0.1f) / 0.35f)) : 0;
+            float bob = i == target && s > LOCK + 0.45f ? (float) Math.sin((s - LOCK) * 3) * 4 : 0;
+            float y = py - rise0 * 24 + bob;
+            cardBox(c, px, y, cw, ch, 26, 1);
+            tile(c, px + 24, y + 24, 60, it.icon == null || it.icon.isEmpty() ? "sparkle" : it.icon, 1);
+            text(c, plainOf(it.label), px + 24, y + 140, 34, black, ink, 1, Paint.Align.LEFT, cw - 48);
+            String sub = plainOf(it.sub != null && !it.sub.isEmpty() ? it.sub : it.number);
+            if (!sub.isEmpty()) text(c, sub, px + 24, y + 178, 24, medium, soft, 1, Paint.Align.LEFT, cw - 48);
+        }
+        float lockK = ease(clamp((s - LOCK) / 0.3f)), rad = 260 - 60 * lockK;
+        p.setShader(new RadialGradient(sx, sy, rad, new int[]{0, 0, withAlpha(0xFF000000, (0.72f + 0.12f * lockK) * on)}, new float[]{0, 0.55f, 1}, Shader.TileMode.CLAMP));
+        c.drawRect(-50, -50, W + 50, H + 50, p);
+        p.setShader(null);
+        if (lockK > 0) {
+            float px = M + (target % 2) * (cw + 30), py = top + (target / 2) * (ch + 30);
+            float lap = clamp((s - LOCK - 0.3f) / 0.9f);
+            if (lap > 0 && lap < 1) {
+                Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+                rim.setStyle(Paint.Style.STROKE);
+                rim.setStrokeWidth(4);
+                rim.setColor(0xFFE9C77B);
+                rim.setShadowLayer(18, 0, 0, 0xFFE9C77B);
+                float per = 2 * (cw + ch);
+                rim.setPathEffect(new android.graphics.DashPathEffect(new float[]{per * 0.22f, per}, -per * lap * 2));
+                r.set(px, py - 24, px + cw, py - 24 + ch);
+                c.drawRoundRect(r, 26, 26, rim);
+            }
+            List<KWord> ws = new ArrayList<>();
+            float size = layWords(mainOrSay(l), 76, 2, W - 2 * M, ws);
+            centreRows(ws, W - 2 * M);
+            drawWords(c, ws, M, H * 0.78f, size, ink, rise(s - LOCK, 0.4f), -1);
+        }
+    }
+
+    /** crash-zoom-punch: a finder hops across a wall of tiles, crash-zooms into the key one, the screen shakes */
+    private void crashZoom(Canvas c, Line l, float s) {
+        List<Item> items = new ArrayList<>();
+        for (Item it : l.items) if (items.size() < 6) items.add(it);
+        int n = items.size();
+        if (n == 0) return;
+        int target = targetOf(items, l, 3);
+        float tw = (W - 2 * M - 24) / 2f, th = 210, top = H * 0.22f, HIT = 1.0f * sTempo;
+        float zk = s < HIT - 0.25f ? 0 : ease(clamp((s - (HIT - 0.25f)) / 0.25f));
+        float tcx = M + (target % 2) * (tw + 24) + tw / 2, tcy = top + (target / 2) * (th + 24) + th / 2;
+        float z = 1 + zk * ((W - 60) / tw - 1);
+        float shake = s > HIT ? 14 * (float) Math.exp(-(s - HIT) / 0.06f) * (float) Math.sin((s - HIT) * 90) : 0;
+        int sv = c.save();
+        c.translate(0, shake);
+        c.translate(tcx + (W / 2f - tcx) * zk, tcy + (H * 0.4f - tcy) * zk);
+        c.scale(z, z);
+        c.translate(-tcx, -tcy);
+        p.setColor(withAlpha(ink, 0.05f));
+        for (float x = 0; x < W; x += 48) c.drawRect(x, 0, x + 1, H, p);
+        for (int i = 0; i < n; i++) {
+            Item it = items.get(i);
+            float px = M + (i % 2) * (tw + 24), py = top + (i / 2) * (th + 24);
+            cardBox(c, px, py, tw, th, 22, i == target ? 1 : 1 - 0.6f * zk);
+            tile(c, px + 20, py + 20, 56, it.icon == null || it.icon.isEmpty() ? "sparkle" : it.icon, 1);
+            text(c, plainOf(it.label), px + 20, py + 140, 32, black, ink, 1, Paint.Align.LEFT, tw - 40);
+            String sub = plainOf(it.sub != null && !it.sub.isEmpty() ? it.sub : it.number);
+            if (!sub.isEmpty()) text(c, sub, px + 20, py + 178, 22, medium, soft, 1, Paint.Align.LEFT, tw - 40);
+        }
+        if (zk == 0) {
+            int[] hops = {0, Math.min(n - 1, 4), target};
+            int hi = Math.min(hops.length - 1, (int) (s / (HIT - 0.25f) * hops.length));
+            float px = M + (hops[hi] % 2) * (tw + 24), py = top + (hops[hi] / 2) * (th + 24);
+            stroke.setColor(LIME);
+            stroke.setStrokeWidth(4);
+            float[][] cs = {{px, py, 1, 1}, {px + tw, py, -1, 1}, {px, py + th, 1, -1}, {px + tw, py + th, -1, -1}};
+            for (float[] q : cs) {
+                c.drawLine(q[0] + q[2] * 30, q[1], q[0], q[1], stroke);
+                c.drawLine(q[0], q[1], q[0], q[1] + q[3] * 30, stroke);
+            }
+        }
+        c.restoreToCount(sv);
+        if (s > HIT && s < HIT + 0.1f) {
+            p.setColor(withAlpha(LIME, 0.55f * (1 - (s - HIT) / 0.1f)));
+            c.drawRect(-50, -50, W + 50, H + 50, p);
+        }
+        if (s > HIT) {
+            for (int j = 0; j < 2; j++) {
+                float k = clamp((s - HIT - j * 0.08f) / 0.5f);
+                if (k <= 0 || k >= 1) continue;
+                stroke.setColor(withAlpha(LIME, 0.6f * (1 - k)));
+                stroke.setStrokeWidth(4);
+                r.set(30 - k * 60, H * 0.4f - th * z / 2 - k * 60, W - 30 + k * 60, H * 0.4f + th * z / 2 + k * 60);
+                c.drawRoundRect(r, 26, 26, stroke);
+            }
+            List<KWord> ws = new ArrayList<>();
+            float size = layWords(mainOrSay(l), 70, 2, W - 2 * M, ws);
+            centreRows(ws, W - 2 * M);
+            drawWords(c, ws, M, H * 0.78f, size, ink, rise(s - HIT, 0.25f), -1);
+        }
+    }
+
+    private Bitmap grainText;
+    private String grainKey = "";
+
+    /** grain-dissolve: the line boils into grain, then condenses into a crisp glowing sign-off */
+    private void grainDissolve(Canvas c, Line l, float s) {
+        String line = plainOf(mainOrSay(l));
+        float size = Math.min(110, fit(line, black, 110, W - 2 * M)), cy = H * 0.46f;
+        int gh = (int) Math.ceil(size * 1.6f);
+        if (grainText == null || !grainKey.equals(line + size)) {
+            grainKey = line + size;
+            grainText = Bitmap.createBitmap((int) W, gh, Bitmap.Config.ARGB_8888);
+            Canvas g = new Canvas(grainText);
+            tp.setTypeface(black);
+            tp.setTextSize(size);
+            tp.setLetterSpacing(-0.045f);
+            tp.setTextAlign(Paint.Align.CENTER);
+            tp.setColor(ink);
+            g.drawText(line, W / 2f, size * 1.1f, tp);
+            tp.setTextAlign(Paint.Align.LEFT);
+            tp.setLetterSpacing(0);
+        }
+        float t1 = 1.2f * sTempo;
+        float boil = s < t1 ? ease(clamp(s / 0.5f)) : 1 - ease(clamp((s - t1) / 0.6f));
+        float top = cy - size * 1.1f;
+        int frame = (int) (s * 20), cell = 6;
+        float condense = s > t1 ? 1 + 0.06f * (1 - ease(clamp((s - t1) / 0.6f))) : 1;
+        int sv = c.save();
+        c.scale(condense, condense, W / 2f, cy);
+        if (boil < 0.02f) c.drawBitmap(grainText, 0, top, null);
+        else {
+            android.graphics.Rect src = new android.graphics.Rect();
+            for (int y = 0; y < gh; y += cell) for (int x = 0; x < W; x += cell) {
+                int i = (y / cell) * 997 + x / cell;
+                float dx = (rnd(i, frame) - 0.5f) * 2 * 26 * boil, dy = (rnd(i, frame + 3) - 0.5f) * 2 * 26 * boil;
+                src.set(x, y, x + cell, Math.min(gh, y + cell));
+                r.set(x + dx, top + y + dy, x + dx + cell, top + y + dy + cell);
+                c.drawBitmap(grainText, src, r, null);
+            }
+        }
+        c.restoreToCount(sv);
+        if (s < t1) {
+            Paint box = new Paint(Paint.ANTI_ALIAS_FLAG);
+            box.setStyle(Paint.Style.STROKE);
+            box.setStrokeWidth(2);
+            box.setColor(withAlpha(ink, 0.4f * boil));
+            box.setPathEffect(new android.graphics.DashPathEffect(new float[]{8, 6}, 0));
+            c.drawRect(M - 10, top - 10, W - M + 10, top + gh + 10, box);
+        }
+        stroke.setColor(withAlpha(ink, 0.35f));
+        stroke.setStrokeWidth(3);
+        float[][] cs = {{40, 160, 1, 1}, {W - 40, 160, -1, 1}, {40, H - 160, 1, -1}, {W - 40, H - 160, -1, -1}};
+        for (float[] q : cs) {
+            c.drawLine(q[0] + q[2] * 36, q[1], q[0], q[1], stroke);
+            c.drawLine(q[0], q[1], q[0], q[1] + q[3] * 36, stroke);
+        }
+        if (!l.sub.isEmpty()) text(c, l.sub, W / 2f, cy + size * 0.9f, 38, medium, soft, rise(s - 1.6f * sTempo, 0), Paint.Align.CENTER, W - 2 * M);
+    }
+
+    /** neon-triple-marquee: three rows of neon words scroll on a brick wall, taking turns to light up */
+    private void neonMarquee(Canvas c, Line l, float s) {
+        List<String> words = new ArrayList<>();
+        if (!l.items.isEmpty()) for (Item it : l.items) { if (it.label != null && !it.label.isEmpty() && words.size() < 3) words.add(plainOf(it.label)); }
+        else for (String w : plainOf(mainOrSay(l)).split("\\s+")) if (!w.isEmpty() && words.size() < 3) words.add(w);
+        if (words.isEmpty()) words.add("GO");
+        while (words.size() < 3) words.add(words.get(words.size() - 1));
+        int[] cols = {mix(accent, 0xFF00E5FF, 0.4f), mix(accent2, 0xFFFF2BD6, 0.4f), 0xFFFFB347};
+        p.setColor(withAlpha(ink, 0.04f));
+        int row = 0;
+        for (float y = 0; y < H; y += 44, row++) for (float x = row % 2 == 1 ? -50 : 0; x < W; x += 100) c.drawRect(x + 2, y + 2, x + 98, y + 42, p);
+        Paint tube = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tube.setTypeface(black);
+        tube.setTextSize(120);
+        tube.setStyle(Paint.Style.STROKE);
+        tube.setStrokeJoin(Paint.Join.ROUND);
+        for (int i = 0; i < 3; i++) {
+            float y = H * 0.27f + i * 190;
+            float ph = (s / (1.4f * sTempo) + i / 3f) % 1f;
+            float on = s > i * 0.17f ? (float) Math.pow(Math.max(0, Math.cos((ph - 0.17f) * Math.PI * 2)), 2) : 0;
+            int dir = i % 2 == 1 ? 1 : -1;
+            String unit = words.get(i).toUpperCase(Locale.US) + "  ◇  ";
+            float uw = Math.max(1, tube.measureText(unit));
+            float off = (((s * 70 * dir) % uw) + uw) % uw;
+            for (float x = off - 2 * uw; x < W + uw; x += uw) {
+                tube.setStrokeWidth(5);
+                tube.setColor(withAlpha(cols[i], 0.18f));
+                c.drawText(unit, x, y, tube);
+                if (on > 0.05f) {
+                    tube.setShadowLayer(30 * on, 0, 0, cols[i]);
+                    tube.setColor(withAlpha(cols[i], on));
+                    c.drawText(unit, x, y, tube);
+                    tube.clearShadowLayer();
+                    tube.setStrokeWidth(1.5f);
+                    tube.setColor(withAlpha(0xFFFFFFFF, 0.85f * on));
+                    c.drawText(unit, x, y, tube);
+                }
+            }
+        }
+        p.setShader(new LinearGradient(0, H * 0.78f, 0, H, withAlpha(accent, 0.12f), withAlpha(accent, 0), Shader.TileMode.CLAMP));
+        c.drawRect(0, H * 0.78f, W, H, p);
+        p.setShader(null);
+        String cta = plainOf(!l.sub.isEmpty() ? l.sub : !l.kicker.isEmpty() ? l.kicker : mainOrSay(l));
+        float k = rise(s, 0.6f);
+        tp.setTypeface(bold);
+        tp.setTextSize(44);
+        float tw = Math.min(W - 2 * M, tp.measureText(cta) + 90);
+        cardBox(c, (W - tw) / 2, H * 0.85f - 52, tw, 104, 52, k);
+        text(c, cta, W / 2f, H * 0.85f + 15, 44, bold, ink, k, Paint.Align.CENTER, tw - 60);
     }
 
     /* ---------- background ---------- */
