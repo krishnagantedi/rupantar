@@ -339,22 +339,22 @@ const PHOTO_LAYOUTS = ["illustration", "photo_mask", "photo_split", "photo_strip
 
 // Layouts that can show each kind of content, best first
 const POOLS: Record<string, string[]> = {
-  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight", "burst", "shapes", "character", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "text_mask", "letterspace", "neon_build"],
-  number: ["big_number", "dots", "gauge", "tiles", "big_number", "burst", "notifications", "pulse_rings", "character", "text_mask"],
-  percent: ["donut", "gauge", "bento", "big_number", "waffle", "pulse_rings"],
-  compare: ["bars", "bento", "donut", "numbered", "bar_race", "venn"],
-  trend: ["area_chart", "line_chart", "bars", "bar_race"],
-  list: ["numbered", "checklist", "hub", "radial", "rules", "bento", "search", "notifications", "venn", "character_board", "glitch_cycle", "freeze_frame", "orbit_ring", "spotlight_card", "crash_zoom"],
-  process: ["timeline", "steps", "journey", "numbered", "flow", "glitch_cycle"],
+  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight", "burst", "shapes", "character", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "text_mask", "letterspace", "neon_build", "marker_underline", "blur_slide", "flying_words", "brace_expand", "radial_wave"],
+  number: ["big_number", "dots", "gauge", "tiles", "big_number", "burst", "notifications", "pulse_rings", "character", "text_mask", "countdown_arc", "radial_wave"],
+  percent: ["donut", "gauge", "bento", "big_number", "waffle", "pulse_rings", "gauge_trio"],
+  compare: ["bars", "bento", "donut", "numbered", "bar_race", "venn", "before_after", "gauge_trio"],
+  trend: ["area_chart", "line_chart", "bars", "bar_race", "chart_burst"],
+  list: ["numbered", "checklist", "hub", "radial", "rules", "bento", "search", "notifications", "venn", "character_board", "glitch_cycle", "freeze_frame", "orbit_ring", "spotlight_card", "crash_zoom", "deck_deal", "list_press", "pill_slot", "doc_typewriter"],
+  process: ["timeline", "steps", "journey", "numbered", "flow", "glitch_cycle", "timeline_travel", "list_press"],
   hierarchy: ["org", "hub", "radial"],
-  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes", "character", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "word_roll", "letterspace", "neon_build"],
+  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes", "character", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "word_roll", "letterspace", "neon_build", "marker_underline", "blur_slide", "paper_title", "brace_expand", "pill_slot", "doc_typewriter"],
   question: ["quote", "editorial", "glow", "frame", "typewriter", "highlight", "phone_chat", "search", "character", "character_duo"],
   code: ["code", "terminal", "diff"],
   cta: ["cta", "grain_dissolve", "neon_marquee"],
 };
 // Layouts that need items or a number to look right
-const NEEDS_ITEMS = new Set(["spotlight_card", "crash_zoom", "glitch_cycle", "freeze_frame", "character_board", "bar_race", "venn", "flow", "phone_chat", "notifications", "search", "numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
-const NEEDS_NUMBER = new Set(["big_number", "dots", "gauge", "donut", "waffle", "pulse_rings"]);
+const NEEDS_ITEMS = new Set(["gauge_trio", "before_after", "timeline_travel", "chart_burst", "pill_slot", "deck_deal", "list_press", "spotlight_card", "crash_zoom", "glitch_cycle", "freeze_frame", "character_board", "bar_race", "venn", "flow", "phone_chat", "notifications", "search", "numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
+const NEEDS_NUMBER = new Set(["countdown_arc", "big_number", "dots", "gauge", "donut", "waffle", "pulse_rings"]);
 
 // Recently used layouts on this server instance, so back-to-back videos differ too
 const recent: string[] = [];
@@ -385,6 +385,7 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
       // the duo: one mascot asks the line's question, the other answers with its supporting line
       (t !== "character_duo" || !!l.sub.trim()) &&
       (!["freeze_frame", "spotlight_card", "crash_zoom"].includes(t) || items.length >= 3) &&
+      (!["gauge_trio", "chart_burst"].includes(t) || items.every((x) => /\d/.test(x.number || x.label))) &&
       (t !== "beat_words" || (l.main || l.say).split(/\s+/).length <= 6) &&
       (t !== "tiles" || /\b(\d{1,2})\s*(day|week|step|month)/i.test(`${l.number} ${l.label} ${l.say}`));
     // Code lines: the planner says which window fits (editor, terminal, or a before/after change)

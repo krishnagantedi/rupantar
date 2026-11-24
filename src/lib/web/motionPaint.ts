@@ -3244,6 +3244,643 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     text(cta, W / 2, H * 0.85 + 15, 44, F.bold, ink, k, "center", tw - 60);
   }
 
+  /* ---------- video-shotcraft ports, batch 3: data, typography and UI ---------- */
+
+  const itemsOf = (l: Line, n: number) => (l.items.length ? l.items.slice(0, n) : plain(mainOf(l)).split(/\s+/).filter((w) => w.length > 2).slice(0, n).map((w) => ({ icon: "sparkle", label: w, sub: "", number: "" })));
+
+  /** gauge-readout-moves: three dials self-test, needles flinging to full and settling on their values */
+  function gaugeTrio(l: Line, s: number) {
+    const top = header(l, s);
+    const items = l.items.slice(0, 3);
+    const n = Math.max(1, items.length);
+    const vals = items.map((x) => Math.max(0, Math.min(100, numberOf(x.number || x.label))));
+    const max = Math.max(100, ...vals);
+    const R = n === 1 ? 200 : n === 2 ? 140 : 88;
+    const gap = (W - 2 * M) / n;
+    const ok = s > 1.6;
+    text(ok ? "● All systems normal" : "● Running self-test…", M, top - 10, 26, F.mono, ok ? accentInk : soft, 1, "left", W - 2 * M);
+    items.forEach((it, i) => {
+      const cx = M + gap * (i + 0.5), cy = top + 60 + R;
+      const t0 = 0.4 + i * 0.13;
+      const out = ease(clamp((s - t0) / 0.4));
+      const back = clamp((s - t0 - 0.4) / 0.66);
+      const target = vals[i] / max;
+      const over = Math.sin(back * Math.PI) * 0.06 * (1 - back);
+      const v = back > 0 ? 1 + (target - 1) * ease(back) - over : out;
+      const a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+      c.lineCap = "round";
+      c.strokeStyle = rgba(ink, 0.1);
+      c.lineWidth = 16;
+      c.beginPath();
+      c.arc(cx, cy, R, a0, a0 + span);
+      c.stroke();
+      c.strokeStyle = accent;
+      c.beginPath();
+      c.arc(cx, cy, R, a0, a0 + span * Math.max(0.001, v));
+      c.stroke();
+      for (let k = 0; k <= 10; k++) {
+        const a = a0 + (span * k) / 10;
+        c.strokeStyle = rgba(ink, 0.3);
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a) * (R - 26), cy + Math.sin(a) * (R - 26));
+        c.lineTo(cx + Math.cos(a) * (R - 36), cy + Math.sin(a) * (R - 36));
+        c.stroke();
+      }
+      const na = a0 + span * v;
+      c.strokeStyle = ink;
+      c.lineWidth = 5;
+      c.beginPath();
+      c.moveTo(cx, cy);
+      c.lineTo(cx + Math.cos(na) * (R - 30), cy + Math.sin(na) * (R - 30));
+      c.stroke();
+      c.fillStyle = ink;
+      c.beginPath();
+      c.arc(cx, cy, 10, 0, Math.PI * 2);
+      c.fill();
+      c.lineCap = "butt";
+      const shown = back >= 1;
+      text(shown ? plain(it.number || String(vals[i])) : "", cx, cy + R * 0.75, Math.min(56, R * 0.42), F.black, accentInk, shown ? easeBack(clamp((s - t0 - 1.06) / 0.25)) : 0, "center", gap);
+      text(plain(it.label), cx, cy + R + 30, 26, F.bold, soft, rise(s, 0.2 + i * 0.1), "center", gap - 10);
+    });
+  }
+
+  /** before-after-slider-scrub: a divider flings across and back, wiping the dull "before" into a crisp "after" */
+  function beforeAfter(l: Line, s: number) {
+    const top = header(l, s);
+    const a = l.items[0], b = l.items[1];
+    const bw = W - 2 * M, bh = Math.min(H * 0.86 - top, 620);
+    const f1 = clamp((s - 0.3) / 0.35), f2 = clamp((s - 0.65) / 0.7);
+    let x = 0.08 + 0.68 * ease(f1);
+    if (f1 >= 1) x = 0.76 - 0.36 * ease(f2);
+    const sx = M + bw * x;
+    const panel = (after: boolean) => {
+      const it = after ? b : a;
+      c.fillStyle = after ? mix(accent, bg, 0.82) : mix(ink, bg, 0.9);
+      c.beginPath();
+      c.roundRect(M, top, bw, bh, 28);
+      c.fill();
+      tile(M + 40, top + 40, 90, it?.icon || (after ? "check" : "close"), after ? 1 : 0.5);
+      text(plain(it?.label || (after ? mainOf(l) : l.kicker || "Before")), M + 40, top + 220, 56, F.black, after ? ink : soft, after ? 1 : 0.6, "left", bw - 80);
+      if (it?.sub || it?.number) text(plain(it.sub || it.number), M + 40, top + 290, 36, F.medium, soft, after ? 1 : 0.5, "left", bw - 80);
+      text(after ? "AFTER" : "BEFORE", after ? M + bw - 40 : M + 40, top + bh - 40, 26, F.mono, after ? accentInk : soft, 1, after ? "right" : "left", 200);
+    };
+    panel(false);
+    c.save();
+    c.beginPath();
+    c.rect(sx, 0, W, H);
+    c.clip();
+    panel(true);
+    c.restore();
+    c.fillStyle = "#ffffff";
+    c.fillRect(sx - 1.5, top - 20, 3, bh + 40);
+    c.beginPath();
+    c.arc(sx, top + bh / 2, 30, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#111316";
+    c.font = font(F.black, 26);
+    c.textAlign = "center";
+    c.fillText("‹ ›", sx, top + bh / 2 + 9);
+    c.textAlign = "left";
+  }
+
+  /** timeline-travel: the camera glides along a time axis, milestone cards springing up as it passes */
+  function timelineTravel(l: Line, s: number) {
+    const items = l.items.slice(0, 5);
+    const n = Math.max(1, items.length);
+    const step = 460, axisY = H * 0.62;
+    const travel = s < 0.3 ? 0 : Math.min(1, (s - 0.3) / (1.7 * tempo));
+    const cam = (n - 1) * step * (travel < 0.85 ? travel / 0.85 * 0.97 : 0.97 + 0.03 * ease((travel - 0.85) / 0.15));
+    const push = 1 + 0.18 * ease(clamp((s - 0.3 - 1.7 * tempo) / 0.4));
+    if (l.kicker || l.main) {
+      const L = lay(mainOf(l), 70, F.black, W - 2 * M, 2);
+      drawLaid(L, M, 150, W - 2 * M, ink, rise(s, 0));
+    }
+    c.save();
+    c.translate(W / 2, axisY);
+    c.scale(push, push);
+    c.translate(-W / 2 - cam, -axisY);
+    c.fillStyle = rgba(ink, 0.25);
+    c.fillRect(-200, axisY, n * step + 400, 3);
+    for (let k = -2; k < n * 4 + 4; k++) c.fillRect(W / 2 + k * (step / 4), axisY - (k % 4 === 0 ? 18 : 8), 2, k % 4 === 0 ? 36 : 16);
+    items.forEach((it, i) => {
+      const x = W / 2 + i * step;
+      const passed = cam + 120 >= i * step;
+      const pk = passed ? easeBack(clamp((s - 0.3 - (i * step / ((n - 1) * step || 1)) * 1.7 * tempo * 0.85 + 0.1) / 0.35)) : 0;
+      const last = i === n - 1;
+      c.fillStyle = last ? accent : ink;
+      c.beginPath();
+      c.arc(x, axisY, 12, 0, Math.PI * 2);
+      c.fill();
+      text(plain(it.number || it.sub || ""), x, axisY + 60, 30, F.mono, soft, 1, "center", 300);
+      if (pk <= 0) return;
+      const cw = 360, chh = 230, cy = axisY - 60 - chh * pk;
+      if (last) {
+        c.save();
+        c.globalAlpha = clamp(pk);
+        c.fillStyle = accent;
+        c.beginPath();
+        c.roundRect(x - cw / 2, cy, cw, chh * pk, 26);
+        c.fill();
+        c.restore();
+      } else card(x - cw / 2, cy, cw, chh * pk, 26, clamp(pk));
+      c.save();
+      c.beginPath();
+      c.rect(x - cw / 2, cy, cw, chh * pk);
+      c.clip();
+      tile(x - cw / 2 + 24, cy + 24, 56, it.icon, 1);
+      text(plain(it.label), x - cw / 2 + 24, cy + 150, 36, F.black, last ? onAccent : ink, 1, "left", cw - 48);
+      c.restore();
+    });
+    c.restore();
+    if (l.sub) text(l.sub, W / 2, H * 0.88, 38, F.medium, soft, rise(s - 2.1 * tempo, 0), "center", W - 2 * M);
+  }
+
+  /** chart-live-moves: a line climbs, the last value smashes through the ceiling, and the axis rescales */
+  function chartBurst(l: Line, s: number) {
+    const top = header(l, s);
+    const items = l.items.slice(0, 8);
+    const vals = items.map((x) => numberOf(x.number || x.label));
+    if (vals.length < 2) return statement(l, s);
+    const n = vals.length;
+    const oldMax = Math.max(...vals.slice(0, -1)) * 1.15 || 1, newMax = Math.max(...vals) * 1.1 || 1;
+    const x0 = M, x1 = W - M, y0 = H * 0.8, y1 = top + 80;
+    const grow = ease(clamp((s - 0.2) / 1.0));
+    const shock = ease(clamp((s - 1.45 * tempo) / 0.4));
+    const scaleMax = oldMax + (newMax - oldMax) * shock;
+    const px = (i: number) => x0 + ((x1 - x0) * i) / (n - 1);
+    // values above the ceiling poke through it, but never into the headline
+    const py = (v: number) => Math.max(top - 30, y0 - ((y0 - y1) * v) / scaleMax);
+    c.fillStyle = rgba(ink, 0.08);
+    for (let g = 0; g <= 4 + 4 * shock; g++) c.fillRect(x0, y0 - ((y0 - y1) * g) / (4 + 4 * shock), x1 - x0, 1.5);
+    c.fillStyle = ink;
+    c.fillRect(x0, y0, x1 - x0, 3);
+    c.fillStyle = rgba(ink, 1 - shock);
+    c.fillRect(x0, y1, x1 - x0, 3);
+    const shown = Math.min(n - 1, grow * (n - 1));
+    c.strokeStyle = ink;
+    c.lineWidth = 5;
+    c.lineJoin = "round";
+    c.beginPath();
+    for (let i = 0; i <= Math.floor(shown); i++) {
+      const y = i === n - 1 ? py(vals[i]) : py(vals[i]);
+      if (i === 0) c.moveTo(px(i), y);
+      else c.lineTo(px(i), y);
+    }
+    const fi = Math.floor(shown), fr = shown - fi;
+    if (fi < n - 1) c.lineTo(px(fi) + (px(fi + 1) - px(fi)) * fr, py(vals[fi]) + (py(vals[fi + 1]) - py(vals[fi])) * fr);
+    c.stroke();
+    if (grow >= 1) {
+      const ly = py(vals[n - 1]) - (1 - shock) * 40;
+      c.fillStyle = accent;
+      c.beginPath();
+      c.arc(px(n - 1), ly, 14, 0, Math.PI * 2);
+      c.fill();
+      const tag = plain(items[n - 1].number || String(vals[n - 1]));
+      text(tag, px(n - 1) - 20, ly - 36, 56, F.black, accentInk, easeBack(clamp((s - 1.85 * tempo) / 0.3)), "right", W);
+    }
+    items.forEach((it, i) => {
+      if (i % Math.ceil(n / 6) === 0 || i === n - 1) text(plain(it.label), px(i), y0 + 46, 24, F.mono, soft, 1, "center", 160);
+    });
+    if (l.sub) text(l.sub, M, H * 0.92, 36, F.medium, soft, rise(s - 2 * tempo, 0), "left", W - 2 * M);
+  }
+
+  /** marker-underline-title: the title settles, then a marker stroke draws under the key word */
+  function markerUnderline(l: Line, s: number) {
+    const raw = withKey(mainOf(l));
+    const L = lay(raw, 110, F.black, W - 2 * M, 4, "left");
+    const top = H * 0.44 - L.height / 2;
+    const a = rise(s, 0);
+    if (l.kicker) text(plain(l.kicker), M, top - 44, 30, F.medium, soft, a, "left", W - 2 * M);
+    c.save();
+    c.filter = a < 0.98 ? `blur(${(1 - a) * 10}px)` : "none";
+    drawLaid(L, M, top + (1 - a) * 30, W - 2 * M, ink, a);
+    c.restore();
+    c.font = font(L.base, L.size);
+    const sp = c.measureText(" ").width;
+    const k = ease(clamp((s - 0.55) / 0.5));
+    L.rows.forEach((r0, i) => {
+      let x = M;
+      for (const w of r0.words) {
+        if (w.acc >= 0 && k > 0) {
+          const y = top + i * L.lh + L.size * 1.02;
+          c.strokeStyle = accent;
+          c.lineCap = "round";
+          c.beginPath();
+          const steps = 24;
+          for (let j = 0; j <= steps * k; j++) {
+            const t = j / steps;
+            const xx = x - 6 + (w.w + 12) * t, yy = y + Math.sin(t * 3.2) * 4 - t * 6;
+            c.lineWidth = 10 + 6 * Math.sin(t * Math.PI);
+            if (j === 0) c.moveTo(xx, yy);
+            else c.lineTo(xx, yy);
+          }
+          c.stroke();
+          c.lineCap = "butt";
+        }
+        x += w.w + sp;
+      }
+    });
+    if (l.sub) text(l.sub, M, top + L.height + 90, 40, F.medium, soft, rise(s, 0.8), "left", W - 2 * M);
+  }
+
+  /** blur-slide: each word rises out of blur in step, the subtitle overlapping the end */
+  function blurSlide(l: Line, s: number) {
+    const raw = mainOf(l);
+    const L = lay(raw, 104, F.serif, W - 2 * M, 4, "left");
+    const top = H * 0.42 - L.height / 2;
+    if (l.kicker) text(plain(l.kicker).toUpperCase(), M, top - 50, 26, F.mono, accentInk, rise(s, 0), "left", W - 2 * M);
+    c.font = font(L.base, L.size);
+    const sp = c.measureText(" ").width;
+    let wi = 0;
+    L.rows.forEach((r0, i) => {
+      let x = M;
+      for (const w of r0.words) {
+        const p = ease(clamp((s - 0.1 - wi * 0.09) / 0.45));
+        wi++;
+        if (p > 0) {
+          c.save();
+          c.filter = p < 0.98 ? `blur(${(1 - p) * 14}px)` : "none";
+          const one: Laid = { ...L, rows: [{ words: [{ ...w }], w: w.w }], height: L.lh };
+          drawLaid(one, x, top + i * L.lh + (1 - p) * 40, W, ink, p);
+          c.restore();
+        }
+        x += w.w + sp;
+      }
+    });
+    if (l.sub) text(l.sub, M, top + L.height + 80, 40, F.medium, soft, rise(s, 0.1 + wi * 0.09), "left", W - 2 * M);
+  }
+
+  /** flying-words: words rush out of a tunnel of rings and speed lines towards the camera */
+  function flyingWords(l: Line, s: number) {
+    const words = itemsOf(l, 6).map((x) => plain(x.label));
+    const cx = W / 2, cy = H * 0.46, P = 900;
+    for (let k = 0; k < 8; k++) {
+      const z = ((k / 8 + s * 0.35) % 1) * 3000 - 2600;
+      const sc = P / (P - z);
+      c.strokeStyle = rgba(accent, Math.min(0.35, 0.05 + sc * 0.12));
+      c.lineWidth = 1 + sc;
+      c.beginPath();
+      c.ellipse(cx, cy, 300 * sc, 520 * sc, 0, 0, Math.PI * 2);
+      c.stroke();
+    }
+    for (let i = 0; i < 50; i++) {
+      const ang = rnd(i, 61) * Math.PI * 2;
+      const z = ((rnd(i, 62) + s * 0.6) % 1) * 3000 - 2600;
+      const sc = P / (P - z), sc2 = P / (P - z + 140);
+      const r0 = 160 + rnd(i, 63) * 400;
+      c.strokeStyle = rgba(ink, Math.min(0.7, sc * 0.25));
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(cx + Math.cos(ang) * r0 * sc2, cy + Math.sin(ang) * r0 * sc2 * 1.6);
+      c.lineTo(cx + Math.cos(ang) * r0 * sc, cy + Math.sin(ang) * r0 * sc * 1.6);
+      c.stroke();
+    }
+    const per = 0.42 * tempo;
+    words.forEach((w, i) => {
+      const t = (s - i * per) / (per * 2.4);
+      if (t < 0 || t > 1) return;
+      const z = -2600 + t * 3300;
+      const sc = P / (P - z);
+      const life = t < 0.2 ? t / 0.2 : t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+      const ang = rnd(i, 64) * Math.PI * 2, off = 120 * (1 - t);
+      c.save();
+      c.translate(cx + Math.cos(ang) * off * sc, cy + Math.sin(ang) * off * sc);
+      c.scale(sc, sc);
+      text(w, 0, 30, 80, F.black, i === words.length - 1 ? accentInk : ink, clamp(life), "center", 900);
+      c.restore();
+    });
+    const end = words.length * per + per;
+    if (s > end) {
+      const L = lay(mainOf(l), 96, F.black, W - 2 * M, 3, "center");
+      drawLaid(L, M, cy - L.height / 2, W - 2 * M, ink, rise(s - end, 0));
+    }
+  }
+
+  /** brace-expand: a pair of braces springs apart and the word is revealed between them like a curtain */
+  function braceExpand(l: Line, s: number) {
+    const word = plain(keyWordOf(mainOf(l)));
+    const size = Math.min(120, fit(word, F.black, 120, W - 2 * M - 160));
+    c.font = font(F.black, size);
+    c.letterSpacing = "0px";
+    const tw = c.measureText(word).width;
+    const cy = H * 0.46;
+    const k = easeBack(clamp((s - 0.2) / 0.5));
+    const half = (tw / 2 + 30) * Math.max(0, k);
+    const bs = 60 + 120 * clamp(k);
+    // dotted editor grid
+    c.fillStyle = rgba(ink, 0.08);
+    for (let y = 40; y < H; y += 40) for (let x = 20; x < W; x += 40) c.fillRect(x, y, 2, 2);
+    c.save();
+    c.beginPath();
+    c.rect(W / 2 - half, 0, half * 2, H);
+    c.clip();
+    text(word, W / 2, cy + size * 0.36, size, F.black, ink, 1, "center", W);
+    c.restore();
+    c.save();
+    c.shadowColor = accent;
+    c.shadowBlur = 24;
+    text("{", W / 2 - half - bs * 0.2, cy + bs * 0.34, bs, F.mono, accent, rise(s, 0), "right", 300);
+    text("}", W / 2 + half + bs * 0.2, cy + bs * 0.34, bs, F.mono, accent, rise(s, 0), "left", 300);
+    c.restore();
+    if (l.kicker) text(`// ${plain(l.kicker)}`, W / 2, cy - 160, 28, F.mono, soft, rise(s, 0.6), "center", W - 2 * M);
+    const rest = plain(l.sub || mainOf(l).replace(/\*[^*]+\*/, "")).trim();
+    if (rest) text(rest, W / 2, cy + 170, 40, F.medium, soft, rise(s, 0.8), "center", W - 2 * M);
+  }
+
+  /** countdown-arc-scatter: numbers ride a big dial arc, the dial stops and the key number lands as the title */
+  function countdownArc(l: Line, s: number) {
+    const big = plain(l.number || keyWordOf(mainOf(l)));
+    const cx = W / 2, cy = H * 1.05, R = 760;
+    const spin = ease(clamp(s / 1.1));
+    const stopped = s > 1.1;
+    const scatter = ease(clamp((s - 1.2) / 0.4));
+    const digits = ["9", "8", "7", "6", big, "4", "3", "2", "1"];
+    c.strokeStyle = rgba(ink, 0.12);
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.arc(cx, cy, R + 90, Math.PI * 1.1, Math.PI * 1.9);
+    c.stroke();
+    digits.forEach((d, i) => {
+      const ang = -Math.PI / 2 + (i - 4) * 0.2 + (1 - spin) * 1.68;
+      const x = cx + Math.cos(ang) * R, y = cy + Math.sin(ang) * R;
+      if (i === 4) return;
+      c.save();
+      c.translate(x, y - scatter * 60 * (i % 2 ? 1 : -1));
+      c.rotate(ang + Math.PI / 2);
+      c.filter = scatter > 0.05 ? `blur(${scatter * 10}px)` : "none";
+      text(d, 0, 30, 90, F.black, soft, 1 - scatter, "center", 200);
+      c.restore();
+    });
+    const angK = -Math.PI / 2 + (1 - spin) * 1.68;
+    const kx = cx + Math.cos(angK) * R, ky = cy + Math.sin(angK) * R;
+    const land = ease(clamp((s - 1.15) / 0.45));
+    const tx = kx + (W / 2 - kx) * land, ty = ky + (H * 0.4 - ky) * land;
+    const size = 90 + (Math.min(200, fit(big, F.black, 200, W - 2 * M)) - 90) * land;
+    c.save();
+    c.translate(tx, ty);
+    c.rotate((angK + Math.PI / 2) * (1 - land));
+    text(big, 0, size * 0.36, size, F.black, accentInk, 1, "center", W);
+    c.restore();
+    if (stopped) {
+      const label = plain(l.label || l.sub || mainOf(l).replace(/\*[^*]+\*/, ""));
+      const L = lay(label, 56, F.bold, W - 2 * M, 3, "center");
+      drawLaid(L, M, H * 0.4 + 140, W - 2 * M, ink, rise(s - 1.4, 0));
+    }
+    if (l.kicker) text(plain(l.kicker), W / 2, H * 0.18, 30, F.medium, soft, rise(s, 0), "center", W - 2 * M);
+  }
+
+  /** pill-slot-cycle: a sentence with a pill at the end that flips through options like a slot, then resolves */
+  function pillSlot(l: Line, s: number) {
+    const lead = plain(l.main ? l.main.replace(/\*[^*]+\*\s*$/, "") || l.main : l.say).trim();
+    const opts = itemsOf(l, 6);
+    const per = 0.45 * tempo, n = opts.length;
+    const idx = Math.min(n - 1, Math.floor(s / per));
+    const k = clamp((s - idx * per) / 0.22);
+    const resolve = ease(clamp((s - n * per - 0.2) / 0.4));
+    const ls = fit(lead, F.black, 84, W - 2 * M);
+    const cy = H * 0.42;
+    const resolve0 = ease(clamp((s - opts.length * per - 0.2) / 0.4));
+    text(lead, W / 2, cy, ls, F.black, ink, rise(s, 0) * (1 - resolve0), "center", W - 2 * M);
+    if (l.kicker) text(plain(l.kicker), W / 2, cy - ls - 30, 30, F.medium, soft, rise(s, 0), "center", W - 2 * M);
+    const py = cy + 90;
+    const pill = (it: (typeof opts)[number], y: number, a: number, rot: number) => {
+      const label = plain(it.label);
+      c.font = font(F.bold, 52);
+      const pw = c.measureText(label).width + 140;
+      c.save();
+      c.translate(W / 2, y + 46);
+      c.scale(1, Math.max(0.05, Math.cos(rot)));
+      c.translate(-W / 2, -(y + 46));
+      card(W / 2 - pw / 2, y, pw, 92, 46, a);
+      c.fillStyle = surface;
+      c.globalAlpha = a;
+      c.beginPath();
+      c.roundRect(W / 2 - pw / 2, y, pw, 92, 46);
+      c.fill();
+      c.globalAlpha = 1;
+      tile(W / 2 - pw / 2 + 18, y + 16, 60, it.icon, a);
+      text(label, W / 2 - pw / 2 + 96, y + 64, 52, F.bold, dark ? "#111316" : ink, a, "left", pw);
+      c.restore();
+    };
+    if (resolve < 1) {
+      c.save();
+      c.beginPath();
+      c.rect(0, py - 40, W, 172);
+      c.clip();
+      if (idx > 0 && k < 1) pill(opts[idx - 1], py - ease(k) * 110, (1 - k) * (1 - resolve), ease(k) * 0.6);
+      pill(opts[idx], py + (1 - easeBack(k)) * 110, (idx === 0 ? clamp(s / 0.2) : 1) * (1 - resolve), (1 - k) * 0.66);
+      c.restore();
+    }
+    if (resolve > 0) {
+      const L = lay(withKey(mainOf(l)), 76, F.black, W - 2 * M, 3, "center");
+      drawLaid(L, M, cy - ls + 10, W - 2 * M, ink, resolve);
+    }
+  }
+
+  /** paper-title-card: each word is pressed onto the page, the key word in accent italic with an underline */
+  function paperTitle(l: Line, s: number) {
+    const raw = withKey(mainOf(l));
+    const L = lay(raw, 96, F.serif, W - 2 * M, 4, "center");
+    const top = H * 0.44 - L.height / 2;
+    c.font = font(L.base, L.size);
+    const sp = c.measureText(" ").width;
+    let wi = 0;
+    const keyBox: number[] = [];
+    L.rows.forEach((r0, i) => {
+      let x = M + (W - 2 * M - r0.w) / 2;
+      for (const w of r0.words) {
+        const p = ease(clamp((s - 0.1 - wi * 0.13) / 0.3));
+        wi++;
+        if (p > 0) {
+          const sc = 1 + 0.6 * (1 - p);
+          const one: Laid = { ...L, align: "left", rows: [{ words: [{ ...w }], w: w.w }], height: L.lh };
+          c.save();
+          c.translate(x + w.w / 2, top + i * L.lh + L.size / 2);
+          c.scale(sc, sc);
+          c.translate(-(x + w.w / 2), -(top + i * L.lh + L.size / 2));
+          c.filter = p < 0.98 ? `blur(${(1 - p) * 8}px)` : "none";
+          drawLaid(one, x, top + i * L.lh, W, ink, p);
+          c.restore();
+        }
+        if (w.acc >= 0 && !keyBox.length) keyBox.push(x, top + i * L.lh + L.size * 1.05, w.w);
+        x += w.w + sp;
+      }
+    });
+    if (keyBox.length) {
+      const [kx, ky, kw] = keyBox;
+      const u = ease(clamp((s - 0.15 - wi * 0.13) / 0.35));
+      c.fillStyle = accent;
+      c.fillRect(kx + kw / 2 - (kw / 2) * u, ky, kw * u, 6);
+    }
+    if (l.sub) text(l.sub, W / 2, top + L.height + 90, 40, F.medium, soft, rise(s, 0.3 + wi * 0.13), "center", W - 2 * M);
+  }
+
+  /** deck-deal-flyin: a deck sits ready, then its cards are dealt into a grid, faster and faster */
+  function deckDeal(l: Line, s: number) {
+    const top = header(l, s);
+    const items = itemsOf(l, 6);
+    const n = items.length;
+    const cols = 2, cw = (W - 2 * M - 24) / 2, ch = 190;
+    const deckX = W / 2 - cw / 2, deckY = H * 0.82;
+    items.forEach((it, i) => {
+      const t0 = 0.5 + 0.22 * (1 - (1 - i / n) ** 1.5) * n * 0.6;
+      const k = ease(clamp((s - t0) / 0.3));
+      const gx = M + (i % cols) * (cw + 24), gy = top + Math.floor(i / cols) * (ch + 24);
+      const x = deckX + (gx - deckX) * k, y = deckY - i * 4 + (gy - deckY + i * 4) * k;
+      const rot = (1 - k) * (0.18 * (i % 2 ? 1 : -1));
+      c.save();
+      c.translate(x + cw / 2, y + ch / 2);
+      c.rotate(rot);
+      c.translate(-(x + cw / 2), -(y + ch / 2));
+      card(x, y, cw, ch, 22, 1);
+      if (k > 0.5) {
+        tile(x + 20, y + 20, 56, it.icon, k);
+        text(plain(it.label), x + 20, y + 130, 34, F.black, ink, k, "left", cw - 40);
+        if (it.sub || it.number) text(plain(it.sub || it.number), x + 20, y + 166, 24, F.medium, soft, k, "left", cw - 40);
+      }
+      c.restore();
+    });
+  }
+
+  /** list-stack-press: cards fly up and stack; each landing presses the stack down, and a counter ticks */
+  function listPress(l: Line, s: number) {
+    const items = itemsOf(l, 5);
+    const n = items.length;
+    const beat = 0.4 * tempo, cw = W - 2 * M, ch = 130;
+    const base = H * 0.78;
+    let landed = 0;
+    items.forEach((_, i) => {
+      if (s > 0.3 + i * beat + 0.3) landed = i + 1;
+    });
+    const lastLand = 0.3 + (landed - 1) * beat + 0.3;
+    const press = landed > 0 ? Math.sin(clamp((s - lastLand) / 0.27) * Math.PI) * 6 * (1 - clamp((s - lastLand) / 0.27)) : 0;
+    items.forEach((it, i) => {
+      const t0 = 0.3 + i * beat;
+      const k = ease(clamp((s - t0) / 0.3));
+      if (k <= 0) return;
+      const y = base - (i + 1) * (ch + 16) + (1 - k) * 600 + (i < landed - 1 ? press : 0);
+      const rot = (1 - k) * (i % 2 ? 0.035 : -0.035);
+      c.save();
+      c.translate(W / 2, y + ch / 2);
+      c.rotate(rot);
+      c.scale(1 + 0.06 * (1 - k), 1 + 0.06 * (1 - k));
+      c.translate(-W / 2, -(y + ch / 2));
+      card(M, y, cw, ch, 24, 1);
+      tile(M + 24, y + 30, 70, it.icon, 1);
+      text(plain(it.label), M + 120, y + 78, 40, F.black, ink, 1, "left", cw - 260);
+      const hl = ease(clamp((s - t0 - 0.35) / 0.3));
+      c.fillStyle = accent;
+      c.fillRect(M, y + ch - 8, cw * hl, 6);
+      c.restore();
+    });
+    // the counter rolls up one per card
+    text(String(landed), W - M, 210, 140, F.black, accentInk, rise(s, 0), "right", 300);
+    text(plain(l.kicker || "done"), W - M, 250, 28, F.mono, soft, rise(s, 0), "right", 400);
+    const L = lay(mainOf(l), 70, F.black, W - 2 * M - 220, 3);
+    drawLaid(L, M, 140, W - 2 * M - 220, ink, rise(s, 0));
+    if (n && s > 0.3 + n * beat + 0.4) {
+      const gx = ((s - 0.3 - n * beat - 0.4) / 0.6) * (W + 400) - 200;
+      const g = c.createLinearGradient(gx - 120, 0, gx + 120, 0);
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(0.5, "rgba(255,255,255,.12)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = g;
+      c.fillRect(0, base - n * (ch + 16), W, n * (ch + 16));
+    }
+  }
+
+  /** radial-wave: a grid of dots ripples out from the centre, leaving the number or idea in the middle */
+  function radialWave(l: Line, s: number) {
+    const cols = 11, rows = 19, gx = W / (cols + 1), gy = H / (rows + 1);
+    const cx = W / 2, cy = H * 0.46;
+    for (let r0 = 1; r0 <= rows; r0++)
+      for (let c0 = 1; c0 <= cols; c0++) {
+        const x = c0 * gx, y = r0 * gy;
+        const d = Math.hypot(x - cx, y - cy) / 900;
+        const t1 = s - 0.1 - d * 1.1;
+        const t2 = s - 1.6 - (1.3 - d) * 0.9;
+        const p1 = clamp(t1 / 0.35), p2 = clamp(t2 / 0.35);
+        const pulse = Math.sin(p1 * Math.PI) * 0.5 + Math.sin(p2 * Math.PI) * 0.4;
+        const sc = p1 > 0 ? 1 + pulse : 0;
+        if (sc <= 0) continue;
+        c.fillStyle = rgba(pulse > 0.15 ? accent : ink, 0.25 + 0.6 * pulse);
+        c.beginPath();
+        c.arc(x, y, 5 * sc, 0, Math.PI * 2);
+        c.fill();
+      }
+    const pad = c.createRadialGradient(cx, cy, 30, cx, cy, 300);
+    pad.addColorStop(0, rgba(bg, 0.95));
+    pad.addColorStop(1, rgba(bg, 0));
+    c.fillStyle = pad;
+    c.fillRect(0, cy - 300, W, 600);
+    const big = l.number ? plain(l.number) : "";
+    if (big) {
+      const size = Math.min(190, fit(big, F.black, 190, W - 2 * M));
+      text(countUp(big, ease(clamp((s - 0.4) / 0.9))), cx, cy + size * 0.36, size, F.black, accentInk, rise(s, 0.3), "center", W);
+      const label = plain(l.label || mainOf(l));
+      const L = lay(label, 48, F.bold, W - 2 * M, 2, "center");
+      drawLaid(L, M, cy + size * 0.6, W - 2 * M, ink, rise(s, 0.7));
+    } else {
+      const L = lay(mainOf(l), 88, F.black, W - 2 * M, 3, "center");
+      drawLaid(L, M, cy - L.height / 2, W - 2 * M, ink, rise(s, 0.4));
+    }
+    if (l.kicker) text(plain(l.kicker), W / 2, cy - 250, 30, F.medium, soft, rise(s, 0), "center", W - 2 * M);
+  }
+
+  /** document-typewriter-reveal: a document window writes itself behind a single accent pen tip */
+  function docTypewriter(l: Line, s: number) {
+    const lines = itemsOf(l, 6);
+    const wx = M - 10, wy = H * 0.2, ww = W - 2 * M + 20, wh = H * 0.62;
+    const a = rise(s, 0);
+    c.save();
+    c.globalAlpha = a;
+    c.shadowColor = rgba(accent, 0.4);
+    c.shadowBlur = 60;
+    c.fillStyle = "#f7f5ef";
+    c.beginPath();
+    c.roundRect(wx, wy, ww, wh, 26);
+    c.fill();
+    c.shadowColor = "transparent";
+    c.fillStyle = "#ebe7dd";
+    c.beginPath();
+    c.roundRect(wx, wy, ww, 56, [26, 26, 0, 0]);
+    c.fill();
+    ["#ff5f57", "#febc2e", "#28c840"].forEach((col, i) => {
+      c.fillStyle = col;
+      c.beginPath();
+      c.arc(wx + 30 + i * 24, wy + 28, 7, 0, Math.PI * 2);
+      c.fill();
+    });
+    c.restore();
+    // title then lines, each revealed left to right behind a pen tip
+    const blocks = [{ t: plain(mainOf(l)), size: 52, font: F.black }, ...lines.map((x) => ({ t: plain(x.label + (x.sub ? ` — ${x.sub}` : "")), size: 32, font: F.medium }))];
+    let y = wy + 130;
+    const per = 0.32 * tempo;
+    blocks.forEach((b, i) => {
+      const k = clamp((s - 0.3 - i * per) / per);
+      if (k <= 0) return;
+      c.save();
+      c.font = font(b.font, b.size);
+      const tw = Math.min(ww - 80, c.measureText(b.t).width);
+      c.beginPath();
+      c.rect(wx + 40, y - b.size, tw * k + 4, b.size * 1.4);
+      c.clip();
+      text(b.t, wx + 40, y, b.size, b.font, i === 0 ? "#15161a" : "#3b3d44", 1, "left", ww - 80);
+      c.restore();
+      if (k < 1) {
+        c.fillStyle = accent;
+        c.fillRect(wx + 40 + tw * k + 2, y - b.size * 0.85, 4, b.size);
+      }
+      if (i === 0 && k >= 1) {
+        c.fillStyle = rgba(accent, 0.25 * ease(clamp((s - 0.3 - per) / 0.3)));
+        c.fillRect(wx + 36, y - b.size * 0.85, tw + 8, b.size * 1.1);
+      }
+      y += b.size * 1.9;
+    });
+    if (l.kicker) text(plain(l.kicker), wx + ww / 2, wy + 37, 22, F.medium, "rgba(20,20,20,.55)", a, "center", ww - 200);
+  }
+
   function scene(l: Line, s: number) {
     switch (l.template) {
       case "statement": return statement(l, s);
@@ -3315,6 +3952,21 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       case "crash_zoom": return crashZoom(l, s);
       case "grain_dissolve": return grainDissolve(l, s);
       case "neon_marquee": return neonMarquee(l, s);
+      case "gauge_trio": return gaugeTrio(l, s);
+      case "before_after": return beforeAfter(l, s);
+      case "timeline_travel": return timelineTravel(l, s);
+      case "chart_burst": return chartBurst(l, s);
+      case "marker_underline": return markerUnderline(l, s);
+      case "blur_slide": return blurSlide(l, s);
+      case "flying_words": return flyingWords(l, s);
+      case "brace_expand": return braceExpand(l, s);
+      case "countdown_arc": return countdownArc(l, s);
+      case "pill_slot": return pillSlot(l, s);
+      case "paper_title": return paperTitle(l, s);
+      case "deck_deal": return deckDeal(l, s);
+      case "list_press": return listPress(l, s);
+      case "radial_wave": return radialWave(l, s);
+      case "doc_typewriter": return docTypewriter(l, s);
       case "illustration": return l.image ? illustration(l, s) : statement(l, s);
       default: return quote(l, s);
     }
