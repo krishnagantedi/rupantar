@@ -38,14 +38,19 @@ export function musicReady() {
 export async function musicFor(mood: string): Promise<Buffer | null> {
   if (!musicReady()) return null;
   const m = MOODS[mood] ? mood : "calm";
-  const { blobs } = await list({ prefix: `music/${m}/` });
+  const { blobs } = await list({ prefix: `music/${m}/` }).catch(() => ({ blobs: [] as { pathname: string }[] }));
   const stored = blobs.filter((b) => b.pathname.endsWith(".pcm"));
   // Grow the library to a few tracks per mood, then only reuse; a stored track is always the fallback
   if (stored.length < PER_MOOD) {
-    const made = await compose(m).catch((e) => {
+    // Store first with a placeholder check so a track is only paid for when it can be kept and reused
+    const canStore = await put(`music/${m}/.probe`, "ok", { access: "private", contentType: "text/plain", addRandomSuffix: false, allowOverwrite: true }).then(() => true, (e) => {
+      console.warn("music library can't be saved, not making new music", e);
+      return false;
+    });
+    const made = canStore ? await compose(m).catch((e) => {
       console.warn("music generation failed", e);
       return null;
-    });
+    }) : null;
     if (made) {
       await put(`music/${m}/${Date.now().toString(36)}.pcm`, made, { access: "private", contentType: "application/octet-stream", addRandomSuffix: false }).catch((e) => console.warn("music store failed", e));
       return made;
@@ -55,7 +60,8 @@ export async function musicFor(mood: string): Promise<Buffer | null> {
   const pick = stored[Math.floor(Math.random() * stored.length)];
   const file = await get(pick.pathname, { access: "private", useCache: false });
   if (!file || file.statusCode !== 200 || !file.stream) return null;
-  return Buffer.from(await new Response(file.stream).arrayBuffer());
+  const buf = Buffer.from(await new Response(file.stream).arrayBuffer());
+  return notPcm(buf) ? null : buf;
 }
 
 async function compose(mood: string): Promise<Buffer> {
@@ -69,6 +75,8 @@ async function compose(mood: string): Promise<Buffer> {
   if (/mpeg|mp3/.test(res.headers.get("content-type") ?? "")) throw new Error("music came back as MP3, not PCM");
   const pcm = Buffer.from(await res.arrayBuffer());
   if (pcm.length < RATE * 2 * 5) throw new Error("music too short");
+  const why = notPcm(pcm);
+  if (why) throw new Error(`music is not plain audio: ${why}`);
   // Pay-as-you-go music is about $0.80 a minute (estimate; set MUSIC_USD_PER_MIN to the real rate)
   charge((TRACK_MS / 60000) * Number(process.env.MUSIC_USD_PER_MIN || 0.8), "music");
   return pcm;
@@ -111,7 +119,7 @@ export function mixUnder(voice: Buffer, music: Buffer, level = 1): Buffer {
     r = on[f] ? 1 : Math.max(0, r - 1 / 20); // rises back over ~400 ms after a word
     duck[f] = Math.max(duck[f], r);
   }
-  const low = 0.063 * level, high = 0.14 * level; // about -24 dB under speech, -17 dB in pauses
+  const low = 0.04 * level, high = 0.085 * level; // about -28 dB under speech, -21 dB in pauses
   const fadeIn = RATE * 0.6, fadeOut = RATE * 1.2, xfade = Math.round(RATE * 0.8);
   // Music with a seamless loop: the end of each pass crossfades into the start of the next
   const loopLen = Math.max(1, m - xfade);
@@ -132,7 +140,7 @@ export function mixUnder(voice: Buffer, music: Buffer, level = 1): Buffer {
     g += (target - g) * 0.0015; // per-sample smoothing
     const env = Math.min(1, i / fadeIn) * Math.min(1, (n - i) / fadeOut);
     const v = voice.readInt16LE(i * 2) / 32768 + musicAt(i) * g * env;
-    out.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), i * 2);
+    out.writeInt16LE(Math.round(soft(v) * 32767), i * 2);
   }
   return out;
 }
@@ -151,4 +159,29 @@ export function mixWav(wavBase64: string, music: Buffer, level = 1): string {
 /** Waits for a promise, but not longer than ms; null when it takes too long or fails */
 export function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+}
+
+/** Gentle limiter: untouched below 0.8, rounds off smoothly above so peaks never crackle */
+export function soft(v: number) {
+  const a = Math.abs(v);
+  return a <= 0.8 ? v : Math.sign(v) * (0.8 + 0.19 * Math.tanh((a - 0.8) / 0.19));
+}
+
+/**
+ * Why a buffer isn't raw 16-bit PCM (an MP3 or WAV file, or noise), or "" when it looks like real audio.
+ * Encoded bytes read as samples sound like loud static, so this guards against that.
+ */
+export function notPcm(b: Buffer): string {
+  const head = b.subarray(0, 4).toString("latin1");
+  if (head.startsWith("ID3") || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return "mp3";
+  if (head === "RIFF" || head === "OggS" || head === "fLaC") return head;
+  // Real audio moves smoothly from sample to sample; static jumps all over
+  let diff = 0, level = 0;
+  const n = Math.min(Math.floor(b.length / 2) - 1, RATE * 20);
+  for (let i = 0; i < n; i++) {
+    const x = b.readInt16LE(i * 2), y = b.readInt16LE(i * 2 + 2);
+    diff += Math.abs(y - x);
+    level += Math.abs(x);
+  }
+  return level > 0 && diff / level > 1.2 ? "sounds like static" : "";
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { get, list, put } from "@vercel/blob";
 import { charge } from "@/lib/server/meter";
+import { notPcm, soft } from "@/lib/server/music";
 
 // Subtle sound effects on scene changes, made once with ElevenLabs Sound Effects and reused.
 // Docs: https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert
@@ -9,7 +10,7 @@ const RATE = 24000;
 const PER_KIND = 2;
 
 const KINDS = {
-  open: { text: "A soft, deep, short cinematic low hit, gentle and warm, clean, subtle, no reverb tail", seconds: 1.2 },
+  open: { text: "A very soft, warm, muffled low swell, gentle and smooth, quiet, no sharp attack", seconds: 1.2 },
   whoosh: { text: "A very soft, short, airy whoosh transition, gentle and subtle, clean, quick fade out", seconds: 0.8 },
   pop: { text: "A soft, gentle UI pop, subtle bubbly click, clean and quiet", seconds: 0.5 },
   close: { text: "A soft, gentle bright chime, single warm note, subtle and clean, short fade out", seconds: 1.4 },
@@ -17,10 +18,11 @@ const KINDS = {
 type Kind = keyof typeof KINDS;
 
 async function one(kind: Kind): Promise<Int16Array | null> {
-  const { blobs } = await list({ prefix: `sfx/${kind}/` });
+  const { blobs } = await list({ prefix: `sfx/${kind}/` }).catch(() => ({ blobs: [] as { pathname: string }[] }));
   const stored = blobs.filter((b) => b.pathname.endsWith(".pcm"));
   if (stored.length < PER_KIND) {
-    const made = await make(kind).catch((e) => {
+    const canStore = await put(`sfx/${kind}/.probe`, "ok", { access: "private", contentType: "text/plain", addRandomSuffix: false, allowOverwrite: true }).then(() => true, () => false);
+    const made = !canStore ? null : await make(kind).catch((e) => {
       console.warn("sound effect failed", kind, e);
       return null;
     });
@@ -32,7 +34,8 @@ async function one(kind: Kind): Promise<Int16Array | null> {
   if (!stored.length) return null;
   const file = await get(stored[Math.floor(Math.random() * stored.length)].pathname, { access: "private", useCache: false });
   if (!file || file.statusCode !== 200 || !file.stream) return null;
-  return pcm16(Buffer.from(await new Response(file.stream).arrayBuffer()));
+  const buf = Buffer.from(await new Response(file.stream).arrayBuffer());
+  return notPcm(buf) ? null : pcm16(buf);
 }
 
 function pcm16(b: Buffer) {
@@ -50,6 +53,8 @@ async function make(kind: Kind): Promise<Buffer> {
   if (!res.ok) throw new Error(`sfx ${res.status} ${(await res.text().catch(() => "")).slice(0, 300)}`);
   const pcm = Buffer.from(await res.arrayBuffer());
   if (pcm.length < RATE * 0.2) throw new Error("sfx too short");
+  const why = notPcm(pcm);
+  if (why) throw new Error(`sfx is not plain audio: ${why}`);
   // About 40 credits a second (estimate; set SFX_USD_PER_SEC to the real rate)
   charge(k.seconds * Number(process.env.SFX_USD_PER_SEC || 0.006), "sfx");
   return pcm;
@@ -65,7 +70,7 @@ export async function sfxSet(): Promise<Partial<Record<Kind, Int16Array>>> {
 
 /**
  * Lays effects into a 24 kHz mono WAV (base64) at the scene changes: a low hit as the video opens, a soft whoosh
- * (or pop on list scenes) just before each new line, a chime on the last line. Kept about 14 dB below the voice.
+ * (or pop on list scenes) just before each new line, a chime on the last line. Kept about 20 dB below the voice.
  */
 export function addSfx(wavBase64: string, starts: number[], set: Partial<Record<Kind, Int16Array>>, pops: boolean[] = []): string {
   if (!Object.keys(set).length || !starts.length) return wavBase64;
@@ -86,11 +91,11 @@ export function addSfx(wavBase64: string, starts: number[], set: Partial<Record<
     }
   };
   starts.forEach((ms, i) => {
-    if (i === 0) place(set.open, 0, 0.22);
-    else if (i === starts.length - 1 && set.close) place(set.close, ms - 120, 0.16);
-    else place(pops[i] && set.pop ? set.pop : set.whoosh, ms - 260, 0.14);
+    if (i === 0) place(set.open, 0, 0.12);
+    else if (i === starts.length - 1 && set.close) place(set.close, ms - 120, 0.08);
+    else place(pops[i] && set.pop ? set.pop : set.whoosh, ms - 260, 0.07);
   });
   const out = Buffer.from(wav);
-  for (let i = 0; i < n; i++) out.writeInt16LE(Math.round(Math.max(-1, Math.min(1, mix[i])) * 32767), 44 + i * 2);
+  for (let i = 0; i < n; i++) out.writeInt16LE(Math.round(soft(mix[i]) * 32767), 44 + i * 2);
   return out.toString("base64");
 }
