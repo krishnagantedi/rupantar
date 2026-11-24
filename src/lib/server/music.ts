@@ -9,7 +9,7 @@ import { charge } from "@/lib/server/meter";
 
 const RATE = 24000;
 const TRACK_MS = 50_000;
-const PER_MOOD = 3;
+const PER_MOOD = 1;
 
 const STYLE = "Instrumental background music for a short narrated video. No vocals, no lyrics. Subtle and steady, never busy: it sits under a voice. Clean mix, soft transients, no sudden drops or big builds, no long silence, constant energy from start to end so it can loop.";
 
@@ -137,7 +137,7 @@ export function mixUnder(voice: Buffer, music: Buffer, level = 1): Buffer {
     r = on[f] ? 1 : Math.max(0, r - 1 / 20); // rises back over ~400 ms after a word
     duck[f] = Math.max(duck[f], r);
   }
-  const low = 0.045 * level, high = 0.095 * level; // music evened to about -18 dB, then about -27 dB under speech and -20 dB in pauses
+  const low = 0.16 * level, high = 0.28 * level; // music evened to about -18 dB, then about -32 dB under speech and -28 dB in pauses: under a voice that peaks near -3 dB
   const fadeIn = RATE * 0.6, fadeOut = RATE * 1.2, xfade = Math.round(RATE * 0.8);
   // Even loudness: a track can open loud and settle down, so each half second is brought to the same level
   const block = RATE / 2, blocks = Math.ceil(m / block);

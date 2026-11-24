@@ -69,7 +69,7 @@ export async function sfxSet(): Promise<Partial<Record<Kind, Int16Array>>> {
 
 /**
  * Lays effects into a 24 kHz mono WAV (base64) at the scene changes: a low hit as the video opens, a soft whoosh
- * (or pop on list scenes) just before each new line, a chime on the last line. Kept about 20 dB below the voice.
+ * (or pop on list scenes) just before each new line, a chime on the last line. Peaks about 10 dB below the voice, mostly in the gap before a line.
  */
 export function addSfx(wavBase64: string, starts: number[], set: Partial<Record<Kind, Int16Array>>, pops: boolean[] = []): string {
   if (!Object.keys(set).length || !starts.length) return wavBase64;
@@ -90,9 +90,9 @@ export function addSfx(wavBase64: string, starts: number[], set: Partial<Record<
     }
   };
   starts.forEach((ms, i) => {
-    if (i === 0) place(set.open, 0, 0.12);
-    else if (i === starts.length - 1 && set.close) place(set.close, ms - 120, 0.08);
-    else place(pops[i] && set.pop ? set.pop : set.whoosh, ms - 260, 0.07);
+    if (i === 0) place(set.open, 0, 0.3);
+    else if (i === starts.length - 1 && set.close) place(set.close, ms - 120, 0.25);
+    else place(pops[i] && set.pop ? set.pop : set.whoosh, ms - 260, 0.22);
   });
   const out = Buffer.from(wav);
   for (let i = 0; i < n; i++) out.writeInt16LE(Math.round(soft(mix[i]) * 32767), 44 + i * 2);
