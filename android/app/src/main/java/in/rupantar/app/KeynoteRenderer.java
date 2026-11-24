@@ -7955,7 +7955,9 @@ final class KeynoteRenderer extends BitmapOverlay {
         if (after > 0 && after < 0.1f) {
             Paint inv = new Paint();
             inv.setColor(0xFFFFFFFF);
-            inv.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DIFFERENCE));
+            // a negative of the frame where the system can blend that way; a white flash otherwise
+            if (Build.VERSION.SDK_INT >= 29) inv.setBlendMode(android.graphics.BlendMode.DIFFERENCE);
+            else inv.setColor(0x99FFFFFF);
             c.drawRect(0, 0, W, H, inv);
             stroke.setColor(0xD9000000);
             for (int i = 0; i < 60; i++) {
