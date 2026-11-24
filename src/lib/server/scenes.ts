@@ -88,7 +88,7 @@ export async function planScenes(o: { phrases: Phrase[]; clipMs: number; brief?:
       const res = await complete({
         system: "You are a short-form video editor who storyboards motion graphics. Reply with one JSON object only.",
         user: scenesPrompt(beats.map((b) => ({ i: b.i, at: b.startMs / 1000, text: b.text })), o.brief ?? "", shotMenu(POOLS)),
-        maxTokens: 5000,
+        maxTokens: 9000,
         task: "plan",
       });
       reply = Reply.parse(parseLoose(res.text));

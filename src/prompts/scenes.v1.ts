@@ -44,6 +44,6 @@ Plan the edit:
 THE SHOT LIST (id: when to use it (moods)), grouped by the kind of line it suits:
 ${menu}
 
-Return ONLY JSON:
+Return ONLY compact JSON (leave out empty fields), covering the WHOLE speech to the end:
 {"moods":[""],"graphics":[{"from":0,"to":0,"place":"person","look":"","main":"","label":"","number":"","query":"","icon":"","items":[{"icon":"","label":"","number":""}]},{"from":0,"to":0,"place":"screen","kind":"","shots":["","",""],"icon":"","kicker":"","main":"","sub":"","number":"","label":"","items":[{"icon":"","label":"","sub":"","number":""}]}],"badges":[{"at":0,"brand":"","icon":"","label":""}]}`;
 }

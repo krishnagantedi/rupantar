@@ -27,7 +27,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: me } = await supabase.auth.getClaims();
   const meter = startMeter();
   const plan = await planScenes({ phrases, clipMs, brief: [body?.brief, project.idea].filter(Boolean).join("\n"), language: project.content_language ?? "en", preset: body?.preset, type: body?.type });
-  if (me?.claims?.sub && meter.usd > 0) await record({ userId: me.claims.sub as string, projectId: id, video: null, kind: "scenes", usd: meter.usd, detail: { short: body?.index ?? 0, graphics: plan.lines.length, badges: plan.badges.length, parts: meter.parts } });
+  if (me?.claims?.sub && meter.usd > 0) await record({ userId: me.claims.sub as string, projectId: id, video: null, kind: "scenes", usd: meter.usd, detail: { short: body?.index ?? 0, graphics: plan.lines.length, around: plan.person.length, badges: plan.badges.length, parts: meter.parts } });
   return NextResponse.json(plan);
 }
 
