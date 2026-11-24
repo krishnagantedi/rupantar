@@ -56,6 +56,7 @@ RULES:
 - Safe zone: text at least 80 px from the sides, 160 px from the top, 320 px from the bottom. Big and bold: headlines 96-180 px, labels 44-64 px, at most ~6 words on screen.
 - SHOW what is said: numbers count up (about 1 s), lists build item by item, comparisons split the screen, A→B moves along a drawn path, growth draws a chart.
 - Motion: enter with a small overshoot (ease "back.out(1.6)" or "power4.out"), staggered about 0.2 s apart; first element by t0+0.15; nothing new after t0+${Math.max(0.5, dur - 0.5).toFixed(2)}; key visuals stay at least 1.5 s. Don't animate exits or a camera move: that is done for you.
+- To rotate or scale anything inside an <svg>, give GSAP svgOrigin:"x y" in viewBox units (e.g. a clock hand turns around the clock's centre); a CSS transform-origin is ignored there.
 - Accent only on the key word and the focal shape. Panels: rounded corners 24-40 px, soft shadow.`;
 }
 
@@ -107,6 +108,7 @@ export function assemble(r: Render, scenes: Scene[]) {
   const indic = (fonts.indic as Record<string, unknown> | undefined) ?? {};
   const face = (name: string, file: string) => (file ? `@font-face{font-family:"${name}";src:url("assets/fonts/${file}");font-weight:100 900;font-display:block}` : "");
   // Each section runs from its line's start to the next line's start, so there are no gaps
+  const ind = fontFile(indic.display) ? `,"Indic"` : "";
   const at = lines.map((l, i) => ({ from: i === 0 ? 0 : sec(l.startMs), to: i === lines.length - 1 ? total : sec(lines[i + 1].startMs) }));
   const css = [
     face("Display", fontFile(fonts.display) || "InterTight.ttf"),
@@ -114,10 +116,10 @@ export function assemble(r: Render, scenes: Scene[]) {
     face("Indic", fontFile(indic.display)),
     `:root{--bg:${pal.bg};--surface:${pal.surface};--ink:${pal.ink};--soft:${pal.soft};--a1:${pal.a1};--a2:${pal.a2}}`,
     `*{box-sizing:border-box;margin:0;padding:0}html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg)}`,
-    `#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Body","Indic",sans-serif}`,
+    `#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Body"${ind},sans-serif}`,
     `.clip{position:absolute;inset:0;overflow:hidden}.cam{position:absolute;inset:0}`,
     `.wipe{position:absolute;left:0;top:0;width:1080px;height:1920px;background:var(--a1);z-index:50}`,
-    `h1,h2,h3,.display{font-family:"Display","Indic",sans-serif}`,
+    `h1,h2,h3,.display{font-family:"Display"${ind},sans-serif}`,
     ...scenes.map((s, i) => s.css.replace(/#S\b/g, `#s${i}`)),
   ].join("\n");
   const sections = scenes
