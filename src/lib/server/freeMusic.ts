@@ -17,7 +17,9 @@ const SEARCHES: Record<string, string[]> = {
   techy: ["synth", "electronic minimal", "technology", "synthwave"],
 };
 // Songs with singing would fight the voiceover
-const VOCAL = /\b(vocal|vocals|voice|sing|singing|singer|song with|lyrics|rap|choir|spoken|speech|podcast|remix|cover)\b/i;
+const VOCAL = /\b(vocals?|voices?|sing|singing|singer|song with|lyrics|rap|choir|spoken|speech|podcast|remix|cover)\b/i;
+// Field recordings and effects, not music
+const NOISE = /\b(rain|river|stream|water|waves?|birds?|wind|forest|ocean|beach|field.?recording|nature|crowd|traffic|sfx|fx|drone|noise|horror|scary)\b/i;
 
 type Hit = { id: string; title: string; creator: string; url: string; license: string; source: string; seconds: number; landing: string };
 
@@ -54,7 +56,7 @@ export async function findFree(mood: string): Promise<Hit[]> {
       const license = String(r.license ?? "");
       if (!id || seen.has(id) || (license !== "cc0" && license !== "by")) continue;
       if (seconds < pass.min || seconds > 420 || (ext && !/^mp3/.test(ext))) continue;
-      if (VOCAL.test(`${r.title} ${tags}`)) continue;
+      if (VOCAL.test(`${r.title} ${tags}`) || NOISE.test(`${r.title} ${tags}`)) continue;
       // Jamendo marks instrumentals; anything without the tag may have singing
       if (license === "by" && !/instrumental/i.test(tags)) continue;
       seen.add(id);
