@@ -107,3 +107,33 @@ redesigned for Rupantar's content and colours, without the original copy, brandi
 | ui-entrance/cloner-depth-echo | layout `cloner_echo` |
 | ui-entrance/product-card-progressive-assemble | layout `product_assemble` |
 | outro/outro-group-photo-launch | layout `group_photo` |
+| camera/basic-3d-scene | layout `space_steps` |
+| camera/cursor-flyover | layout `cursor_tour` |
+| camera/depth-layer-moves (MultiplaneReal) | layout `parallax_layers` |
+| camera/overhead-camera-moves (TiltReveal) | layout `tilt_reveal` |
+| camera/space-camera-moves (ExplodedView) | layout `exploded_view` |
+| camera/tension-camera-moves (PullBackIsolation) | layout `pull_back` |
+| camera/terminal-3d | layout `terminal_hop` |
+| effects/assemble-then-type-flyin | layout `skeleton_type` |
+| effects/brand-frame-snap | layout `brand_frame` |
+| effects/scanline-annotate-focus | layout `scan_annotate` |
+| interaction/canvas-materialize-moves (PanelToCanvasMaterialize) | layout `panel_to_canvas` |
+| opening/crane-rise-reveal | layout `crane_rise` |
+| opening/dataviz-landscape-open | layout `dataviz_landscape` |
+| outro/ui-to-brand-morph (IconFlipBloomLogo) | layout `icon_bloom` |
+| outro/ui-to-brand-morph (InputMorphsIntoLogo) | layout `input_morph` |
+| rhythm/trailer-grammar-moves (TrailerBumper) | layout `trailer_bumper` |
+| transition/card-flock-tumble | layout `card_tumble` |
+| transition/page-turn-transitions (BarnDoorSplit) | layout `barn_door` |
+| transition/print-texture-transitions (InkBleedReveal) | layout `ink_bleed` |
+| transition/shot-transitions (PortalWipeV2) | layout `portal_wipe` |
+| transition/shot-transitions (WhipBrakeReal) | layout `whip_brake` |
+| transition/transition-hidden-cut (LightLeakBurn) | layout `light_leak` |
+| ui-entrance/doc-park-left-pill-deal | layout `doc_park` |
+| ui-entrance/research-card-stack-scroll | layout `research_stack` |
+| ui-entrance/row-embed | layout `row_embed` |
+| ui-entrance/value-stagger-gradient | layout `value_bars` |
+| ui-entrance/integration-hub-map | layout `hub_map` |
+| ui-entrance/neon-frame-forerun | layout `neon_forerun` |
+| ui-entrance/page-waterfall-wall (PageWaterfallWall) | layout `waterfall_wall` |
+| ui-entrance/list-reveal | layout `list_drift` |

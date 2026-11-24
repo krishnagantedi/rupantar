@@ -3320,7 +3320,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       c.beginPath();
       c.roundRect(M, top, bw, bh, 28);
       c.fill();
-      tile(M + 40, top + 40, 90, it?.icon || (after ? "check" : "close"), after ? 1 : 0.5);
+      tile(M + 40, top + 40, 90, it?.icon || (after ? "check" : "cross"), after ? 1 : 0.5);
       text(plain(it?.label || (after ? mainOf(l) : l.kicker || "Before")), M + 40, top + 220, 56, F.black, after ? ink : soft, after ? 1 : 0.6, "left", bw - 80);
       if (it?.sub || it?.number) text(plain(it.sub || it.number), M + 40, top + 290, 36, F.medium, soft, after ? 1 : 0.5, "left", bw - 80);
       text(after ? "AFTER" : "BEFORE", after ? M + bw - 40 : M + 40, top + bh - 40, 26, F.mono, after ? accentInk : soft, 1, after ? "right" : "left", 200);
@@ -7018,7 +7018,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       c.clip();
       const it = left ? a : b;
       const x = left ? M : W / 2 + 40, y = left ? H * 0.32 : H * 0.6, w = W / 2 - 80;
-      tile(x, y - 150, 90, it?.icon || (left ? "close" : "check"), 1);
+      tile(x, y - 150, 90, it?.icon || (left ? "cross" : "check"), 1);
       const L2 = lay(plain(it?.label || (left ? "Before" : "After")), 54, F.black, w, 3);
       drawLaid(L2, x, y, w, ink, 1);
       if (it?.sub || it?.number) text(plain(it.sub || it.number), x, y + L2.height + 40, 28, F.medium, soft, 1, "left", w);
@@ -7382,6 +7382,1357 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     }
   }
 
+  /* ---------- video-shotcraft ports, batch 8: camera moves and building pages ---------- */
+
+  /** A plain mock page: header bar, a hero block and rows, used by the camera shots */
+  function mockPage(x: number, y: number, w: number, h: number, l: Line, a: number, hi = -1) {
+    c.save();
+    c.globalAlpha = a;
+    c.fillStyle = panelFill;
+    c.beginPath();
+    c.roundRect(x, y, w, h, 24);
+    c.fill();
+    c.fillStyle = rgba(ink, 0.06);
+    c.fillRect(x, y + 56, w, 1.5);
+    ["#ff5f57", "#febc2e", "#28c840"].forEach((d, i) => {
+      c.fillStyle = d;
+      c.beginPath();
+      c.arc(x + 26 + i * 18, y + 28, 6, 0, Math.PI * 2);
+      c.fill();
+    });
+    c.restore();
+    const items = itemsOf(l, 4);
+    const L = lay(mainOf(l), Math.min(54, w / 10), F.black, w - 60, 2);
+    drawLaid(L, x + 30, y + 90, w - 60, ink, a);
+    const bw = (w - 60 - 16) / 2, bh = Math.min(150, (h - 140 - L.height) / 2 - 16);
+    items.forEach((it, i) => {
+      const bx = x + 30 + (i % 2) * (bw + 16), by = y + 120 + L.height + Math.floor(i / 2) * (bh + 16);
+      c.save();
+      c.globalAlpha = a;
+      c.fillStyle = i === hi ? rgba(accent, 0.22) : rgba(ink, 0.05);
+      c.beginPath();
+      c.roundRect(bx, by, bw, bh, 16);
+      c.fill();
+      c.restore();
+      icon(it.icon, bx + 18, by + 18, 36, i === hi ? accent : rgba(ink, 0.5 * a));
+      text(plain(it.label), bx + 18, by + bh - 22, 26, F.bold, ink, a, "left", bw - 36);
+    });
+    return { rows: items, bw, bh, top: y + 120 + L.height };
+  }
+
+  /** basic-3d-scene: cards float at different depths and angles; the camera flies to face each one in turn */
+  function spaceSteps(l: Line, s: number) {
+    const items = itemsOf(l, 4);
+    const n = items.length;
+    const poses = items.map((_, i) => ({ x: (i % 2 ? 1 : -1) * 260 + i * 40, y: i * 520 - 200, z: 1 - (i % 3) * 0.18, r: (i % 2 ? -1 : 1) * 0.25 }));
+    const per = 0.75 * tempo, start = 0.3;
+    const st = Math.max(0, Math.min(n - 1, (s - start) / per));
+    const si = Math.floor(st), fr = st - si;
+    const k = fr < 0.35 ? 0 : ease(clamp((fr - 0.35) / 0.55));
+    const a0 = poses[si], a1 = poses[Math.min(n - 1, si + 1)];
+    const cam = { x: a0.x + (a1.x - a0.x) * k, y: a0.y + (a1.y - a0.y) * k, z: a0.z + (a1.z - a0.z) * k, r: a0.r + (a1.r - a0.r) * k };
+    const pull = 1 - 0.25 * Math.sin(k * Math.PI);
+    c.save();
+    c.translate(W / 2, H * 0.5);
+    c.scale((pull / cam.z) * 1, (pull / cam.z) * 1);
+    c.rotate(-cam.r);
+    c.translate(-cam.x, -cam.y);
+    items.forEach((it, i) => {
+      const p = poses[i];
+      const cw = 520, ch = 420;
+      c.save();
+      c.translate(p.x, p.y);
+      c.rotate(p.r);
+      c.scale(p.z, p.z);
+      const near = 1 - Math.min(1, Math.abs(i - (si + k)));
+      c.globalAlpha = rise(s, 0.05 * i) * (0.35 + 0.65 * near);
+      c.fillStyle = near > 0.5 ? mix(panelFill, accent, 0.1) : panelFill;
+      c.beginPath();
+      c.roundRect(-cw / 2, -ch / 2, cw, ch, 28);
+      c.fill();
+      c.strokeStyle = rgba(accent, near);
+      c.lineWidth = 3;
+      c.stroke();
+      c.globalAlpha = 1;
+      text(String(i + 1).padStart(2, "0"), -cw / 2 + 36, -ch / 2 + 60, 26, F.mono, accentInk, 0.35 + 0.65 * near, "left", 100);
+      tile(-cw / 2 + 36, -ch / 2 + 90, 90, it.icon, 0.35 + 0.65 * near);
+      const L = lay(plain(it.label), 52, F.black, cw - 72, 2);
+      drawLaid(L, -cw / 2 + 36, ch / 2 - 60 - L.height - (it.sub ? 40 : 0), cw - 72, ink, 0.35 + 0.65 * near);
+      if (it.sub) text(plain(it.sub), -cw / 2 + 36, ch / 2 - 50, 28, F.medium, soft, 0.35 + 0.65 * near, "left", cw - 72);
+      c.restore();
+    });
+    c.restore();
+    if (l.main) {
+      const L = lay(mainOf(l), 56, F.black, W - 2 * M, 2);
+      drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0));
+    }
+  }
+
+  /** cursor-flyover: the whole page from above, then the camera flies to each area as a cursor points and clicks */
+  function cursorTour(l: Line, s: number) {
+    const pw = W - 80, ph = H - 300, px = 40, py = 200;
+    const per = 0.7 * tempo, start = 0.6;
+    const items = itemsOf(l, 4);
+    const n = items.length;
+    const L0 = lay(mainOf(l), Math.min(54, pw / 10), F.black, pw - 60, 2);
+    const bw = (pw - 76) / 2, bh = Math.min(150, (ph - 140 - L0.height) / 2 - 16);
+    const centre = (i: number) => [px + 30 + (i % 2) * (bw + 16) + bw / 2, py + 120 + L0.height + Math.floor(i / 2) * (bh + 16) + bh / 2] as const;
+    const st = Math.max(-1, Math.min(n - 1, (s - start) / per));
+    const si = Math.floor(st), fr = st - si;
+    const k = st < 0 ? 0 : fr < 0.45 ? ease(fr / 0.45) : 1;
+    const from = si <= 0 ? [W / 2, H / 2] : centre(si - 1), to = si < 0 ? [W / 2, H / 2] : centre(si);
+    const fz = si <= 0 ? 1 : 1.9, tz = si < 0 ? 1 : 1.9;
+    const fx = from[0] + (to[0] - from[0]) * k, fy = from[1] + (to[1] - from[1]) * k;
+    const z = fz + (tz - fz) * k - 0.25 * Math.sin(k * Math.PI) * (si > 0 ? 1 : 0);
+    c.save();
+    c.translate(W / 2, H / 2);
+    c.scale(z, z);
+    c.translate(-fx, -fy);
+    mockPage(px, py, pw, ph, l, rise(s, 0), si >= 0 && fr > 0.55 ? si : -1);
+    c.restore();
+    if (si >= 0) {
+      const cx = W / 2 + 40, cy = H / 2 + 30;
+      const click = fr > 0.55 && fr < 0.75;
+      if (fr > 0.55) {
+        const rp = clamp((fr - 0.55) / 0.35);
+        c.strokeStyle = rgba(accent, 1 - rp);
+        c.lineWidth = 4;
+        c.beginPath();
+        c.arc(cx, cy, 10 + rp * 60, 0, Math.PI * 2);
+        c.stroke();
+      }
+      c.save();
+      c.translate(cx, cy);
+      c.scale(click ? 0.85 : 1, click ? 0.85 : 1);
+      c.fillStyle = "#ffffff";
+      c.strokeStyle = darkInk;
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(0, 46);
+      c.lineTo(12, 34);
+      c.lineTo(22, 54);
+      c.lineTo(30, 50);
+      c.lineTo(20, 31);
+      c.lineTo(36, 31);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.restore();
+      if (items[si].sub && fr > 0.6) text(plain(items[si].sub), W / 2, H * 0.86, 36, F.bold, ink, clamp((fr - 0.6) / 0.15), "center", W - 2 * M);
+    }
+  }
+
+  /** multiplane parallax: the page split into three depth layers that slide past at different speeds */
+  function parallaxLayers(l: Line, s: number) {
+    const drive = (ease(clamp(s / (2.2 * tempo))) - 0.5) * 600;
+    const items = itemsOf(l, 6);
+    // far layer: big soft shapes
+    for (let i = 0; i < 5; i++) {
+      const x = ((i * 260 - drive * 0.35) % (W + 400) + W + 400) % (W + 400) - 200;
+      const g = c.createRadialGradient(x, 300 + i * 220, 10, x, 300 + i * 220, 220);
+      g.addColorStop(0, rgba(i % 2 ? accent : accent2, 0.25));
+      g.addColorStop(1, rgba(accent, 0));
+      c.fillStyle = g;
+      c.fillRect(0, 0, W, H);
+    }
+    // middle layer: the headline
+    const L = lay(mainOf(l), 96, F.black, W - 2 * M, 3, "center");
+    drawLaid(L, M - drive * 0.7 * 0.3, H * 0.42 - L.height / 2, W - 2 * M, ink, rise(s, 0));
+    if (l.sub) text(l.sub, W / 2 - drive * 0.2, H * 0.42 + L.height / 2 + 60, 36, F.medium, soft, rise(s, 0.2), "center", W - 2 * M);
+    // near layer: chips sliding fast
+    items.forEach((it, i) => {
+      const x = W / 2 + (i - (items.length - 1) / 2) * 260 - drive * 1.4;
+      const y = i % 2 ? H * 0.16 : H * 0.8;
+      const label = plain(it.label);
+      c.font = font(F.bold, 30);
+      const w = c.measureText(label).width + 90;
+      c.save();
+      c.shadowColor = "rgba(0,0,0,.4)";
+      c.shadowBlur = 24;
+      c.fillStyle = panelFill;
+      c.beginPath();
+      c.roundRect(x - w / 2, y, w, 70, 35);
+      c.fill();
+      c.restore();
+      icon(it.icon, x - w / 2 + 20, y + 17, 36, accent);
+      text(label, x - w / 2 + 66, y + 46, 30, F.bold, ink, 1, "left", w);
+    });
+  }
+
+  /** tilt-reveal: the page starts lying flat, a thin strip in perspective; the camera tilts up and rows pour into view */
+  function tiltReveal(l: Line, s: number) {
+    const k = ease(clamp((s - 0.15) / (1.0 * tempo)));
+    const items = itemsOf(l, 5);
+    const top = 140, rowH = 170;
+    const L = lay(mainOf(l), 80, F.black, W - 2 * M, 2);
+    const total = L.height + 60 + items.length * rowH;
+    // each row is squeezed by how far it is from the hinge at the top, which reads as the page lying back
+    const flat = 1 - k;
+    let y = top;
+    const sq = (yy: number) => 1 - flat * 0.85 * clamp((yy - top) / total + 0.15);
+    const hy = (yy: number) => top + (yy - top) * (0.15 + 0.85 * k);
+    c.save();
+    c.translate(W / 2, hy(top));
+    c.scale(sq(top), (0.15 + 0.85 * k));
+    c.translate(-W / 2, -top);
+    drawLaid(L, M, top, W - 2 * M, ink, rise(s, 0));
+    c.restore();
+    y += L.height + 60;
+    items.forEach((it, i) => {
+      const yy = hy(y), sc = sq(y);
+      const a = clamp(k * 1.4 - i * 0.12);
+      c.save();
+      c.translate(W / 2, yy);
+      c.scale(sc, 0.15 + 0.85 * k);
+      c.translate(-W / 2, -y);
+      card(M, y, W - 2 * M, rowH - 20, 24, a);
+      tile(M + 24, y + 24, 70, it.icon, a);
+      text(plain(it.label), M + 120, y + 70, 38, F.black, ink, a, "left", W - 2 * M - 300);
+      text(plain(it.number || it.sub || ""), W - M - 24, y + 70, 30, F.mono, accentInk, a, "right", 200);
+      c.restore();
+      y += rowH;
+    });
+  }
+
+  /** exploded-view: a card's layers fly apart in depth, hang for a beat so the depth reads, then slam back together */
+  function explodedView(l: Line, s: number) {
+    const items = itemsOf(l, 4);
+    const out = ease(clamp((s - 0.3) / 0.5)), back = easeBack(clamp((s - 1.7 * tempo) / 0.4));
+    const sep = out * (1 - back);
+    const cw = W - 2 * M - 40, ch = 560, cx = W / 2, cy = H * 0.52;
+    const layers = [
+      () => {
+        c.fillStyle = panelFill;
+        c.beginPath();
+        c.roundRect(-cw / 2, -ch / 2, cw, ch, 30);
+        c.fill();
+      },
+      () => {
+        c.fillStyle = rgba(accent, 0.18);
+        c.beginPath();
+        c.roundRect(-cw / 2 + 30, -ch / 2 + 30, cw - 60, 200, 20);
+        c.fill();
+        icon(items[0].icon, -50, -ch / 2 + 80, 100, accent);
+      },
+      () => {
+        const L = lay(mainOf(l), 54, F.black, cw - 60, 2);
+        drawLaid(L, -cw / 2 + 30, -ch / 2 + 260, cw - 60, ink, 1);
+      },
+      () => {
+        items.slice(1).forEach((it, i) => {
+          c.fillStyle = rgba(ink, 0.06);
+          c.beginPath();
+          c.roundRect(-cw / 2 + 30 + i * ((cw - 60) / 3), ch / 2 - 130, (cw - 60) / 3 - 12, 100, 16);
+          c.fill();
+          text(plain(it.label), -cw / 2 + 46 + i * ((cw - 60) / 3), ch / 2 - 60, 24, F.bold, ink, 1, "left", (cw - 60) / 3 - 40);
+        });
+      },
+    ];
+    layers.forEach((draw, i) => {
+      const d = i - 1.5;
+      c.save();
+      c.translate(cx + d * 80 * sep, cy - d * 240 * sep);
+      c.scale(1 - 0.06 * Math.abs(d) * sep + 0.04 * d * sep, 1 - 0.06 * Math.abs(d) * sep + 0.04 * d * sep);
+      c.transform(1, -0.12 * sep, 0, 1, 0, 0);
+      c.globalAlpha = rise(s, 0);
+      if (sep > 0.05 && i > 0) {
+        c.strokeStyle = rgba(accent, 0.4 * sep);
+        c.setLineDash([6, 8]);
+        c.lineWidth = 2;
+        c.strokeRect(-cw / 2, -ch / 2, cw, ch);
+        c.setLineDash([]);
+      }
+      draw();
+      c.restore();
+    });
+    if (back > 0.5 && l.sub) text(l.sub, W / 2, H * 0.92, 36, F.medium, soft, clamp((back - 0.5) * 2), "center", W - 2 * M);
+    if (l.kicker) text(plain(l.kicker), W / 2, 140, 30, F.mono, accentInk, rise(s, 0), "center", W);
+  }
+
+  /** pull-back-isolation: start pressed up against one card, then pull back until it stands alone among faded others */
+  function pullBack(l: Line, s: number) {
+    const k = easeOut3(clamp(s / (1.5 * tempo)));
+    const z = 2.2 - 1.3 * k;
+    const cols = 3, rows = 5, cw = 300, ch = 230, gap = 30;
+    const tw = cols * cw + (cols - 1) * gap, th = rows * ch + (rows - 1) * gap;
+    const hero = { c: 1, r: 2 };
+    c.save();
+    c.translate(W / 2, H * 0.48);
+    c.scale(z, z);
+    c.translate(-(tw / 2), -(th / 2));
+    for (let r = 0; r < rows; r++)
+      for (let q = 0; q < cols; q++) {
+        const isH = q === hero.c && r === hero.r;
+        const x = q * (cw + gap), y = r * (ch + gap);
+        const a = isH ? 1 : 0.15 + 0.4 * (1 - k);
+        c.save();
+        c.globalAlpha = a;
+        c.fillStyle = isH ? panelFill : rgba(ink, 0.12);
+        c.beginPath();
+        c.roundRect(x, y, cw, ch, 22);
+        c.fill();
+        if (isH) {
+          c.strokeStyle = accent;
+          c.lineWidth = 3;
+          c.stroke();
+        }
+        c.restore();
+        if (isH) {
+          tile(x + 20, y + 20, 56, l.items[0]?.icon || "star", 1);
+          text(plain(l.number || ""), x + cw - 20, y + 64, 44, F.black, accentInk, 1, "right", cw - 100);
+          const L = lay(plain(l.label || keyWordOf(mainOf(l))), 34, F.black, cw - 40, 2);
+          drawLaid(L, x + 20, y + ch - 24 - L.height, cw - 40, ink, 1);
+        } else {
+          c.fillStyle = rgba(ink, 0.12 * a);
+          c.fillRect(x + 20, y + 30, cw * 0.4, 14);
+          c.fillRect(x + 20, y + ch - 50, cw * 0.6, 14);
+        }
+      }
+    c.restore();
+    if (k > 0.7) {
+      const L = lay(mainOf(l), 64, F.black, W - 2 * M, 2, "center");
+      drawLaid(L, M, 120, W - 2 * M, ink, clamp((k - 0.7) / 0.3));
+      if (l.sub) text(l.sub, W / 2, H * 0.9, 36, F.medium, soft, clamp((k - 0.8) / 0.2), "center", W - 2 * M);
+    }
+  }
+
+  /** terminal-3d: three terminal windows hang in space; the camera hops between them as each types and answers */
+  function terminalHop(l: Line, s: number) {
+    const items = itemsOf(l, 3);
+    const n = items.length;
+    const per = 1.0 * tempo;
+    const poses = items.map((_, i) => ({ x: (i % 2 ? 1 : -1) * 180, y: i * 640, r: (i % 2 ? 1 : -1) * 0.08 }));
+    const st = Math.max(0, Math.min(n - 1, s / per));
+    const si = Math.floor(st), fr = st - si;
+    const k = fr < 0.7 ? 0 : ease((fr - 0.7) / 0.3);
+    const a0 = poses[si], a1 = poses[Math.min(n - 1, si + 1)];
+    const cx = a0.x + (a1.x - a0.x) * k, cy = a0.y + (a1.y - a0.y) * k, cr = a0.r + (a1.r - a0.r) * k;
+    const z = 1 - 0.35 * Math.sin(k * Math.PI);
+    c.save();
+    c.translate(W / 2, H * 0.5);
+    c.scale(z, z);
+    c.rotate(-cr);
+    c.translate(-cx, -cy);
+    items.forEach((it, i) => {
+      const p = poses[i];
+      const ww = W - 2 * M + 20, wh = 520;
+      c.save();
+      c.translate(p.x, p.y);
+      c.rotate(p.r);
+      c.translate(-ww / 2, -wh / 2);
+      c.fillStyle = "#0f1013";
+      c.shadowColor = rgba(accent, 0.25);
+      c.shadowBlur = 40;
+      c.beginPath();
+      c.roundRect(0, 0, ww, wh, 22);
+      c.fill();
+      c.shadowColor = "transparent";
+      ["#ff5f57", "#febc2e", "#28c840"].forEach((d, j) => {
+        c.fillStyle = d;
+        c.beginPath();
+        c.arc(26 + j * 20, 28, 7, 0, Math.PI * 2);
+        c.fill();
+      });
+      const local = s - i * per;
+      const cmd = `$ ${plain(it.label)}`;
+      const typed = Math.max(0, Math.min(cmd.length, Math.floor(local / 0.03)));
+      text(cmd.slice(0, typed), 30, 110, 30, F.mono, "#e8e6e1", 1, "left", ww - 60);
+      const outLines = [plain(it.sub || "done"), plain(it.number ? `→ ${it.number}` : "✓ ok")];
+      outLines.forEach((o, j) => {
+        const show = local - cmd.length * 0.03 - 0.1 - j * 0.12;
+        if (show > 0) text(o, 30, 170 + j * 50, 28, F.mono, j === outLines.length - 1 ? accent : "rgba(232,230,225,.65)", 1, "left", ww - 60);
+      });
+      if (typed < cmd.length && Math.floor(s * 3) % 2 === 0) {
+        c.font = font(F.mono, 30);
+        c.fillStyle = accent;
+        c.fillRect(30 + c.measureText(cmd.slice(0, typed)).width + 4, 84, 14, 32);
+      }
+      c.restore();
+    });
+    c.restore();
+    const L = lay(mainOf(l), 56, F.black, W - 2 * M, 2);
+    c.fillStyle = rgba(bg, 0.7);
+    c.fillRect(0, 70, W, L.height + 80);
+    drawLaid(L, M, 100, W - 2 * M, ink, rise(s, 0));
+  }
+
+  /** assemble-then-type-flyin: grey skeleton bars build the page first, then the real words type in over them */
+  function skeletonType(l: Line, s: number) {
+    const items = itemsOf(l, 4);
+    const x = M - 10, w = W - 2 * M + 20;
+    const blocks: [number, number, number, number, string, number][] = [
+      [x, 160, w * 0.8, 70, plain(mainOf(l)), 58],
+      [x, 250, w * 0.55, 40, plain(l.sub || l.kicker || ""), 32],
+    ];
+    items.forEach((it, i) => blocks.push([x, 360 + i * 150, w, 120, plain(it.label + (it.sub ? ` — ${it.sub}` : "")), 32]));
+    blocks.forEach(([bx, by, bw, bh, str, size], i) => {
+      const sk = easeBack(clamp((s - 0.1 - i * 0.08) / 0.35));
+      if (sk <= 0) return;
+      const tStart = 0.8 + i * 0.25 * tempo;
+      const typed = s > tStart ? Math.min(str.length, Math.floor((s - tStart) / 0.025)) : 0;
+      const fadeBar = typed > 0 ? clamp(typed / Math.max(1, str.length)) : 0;
+      c.save();
+      c.translate(bx, by + bh / 2);
+      c.scale(sk, sk);
+      c.translate(-bx, -(by + bh / 2));
+      if (i >= 2) card(bx, by, bw, bh, 22, 1);
+      c.fillStyle = rgba(ink, 0.12 * (1 - fadeBar));
+      const barH = Math.min(bh - 20, size * 0.9);
+      const barY = i >= 2 ? by + bh / 2 - barH / 2 : by + (bh - barH) / 2;
+      c.beginPath();
+      c.roundRect(i >= 2 ? bx + 100 : bx, barY, (i >= 2 ? bw - 140 : bw) * (1 - 0.3 * fadeBar), barH, 10);
+      c.fill();
+      c.restore();
+      if (i >= 2) tile(bx + 22, by + 25, 66, items[i - 2].icon, sk);
+      if (typed > 0) text(str.slice(0, typed), i >= 2 ? bx + 110 : bx, by + bh / 2 + size * 0.36, size, i === 0 ? F.black : i === 1 ? F.medium : F.bold, i === 1 ? soft : ink, 1, "left", i >= 2 ? bw - 140 : w);
+    });
+  }
+
+  /** brand-frame-snap: a thick frame in the brand colour grows around the screen, a window drops in, a switch flips its colour */
+  function brandFrame(l: Line, s: number) {
+    const grow = ease(clamp(s / 0.45));
+    const flip = ease(clamp((s - 1.4 * tempo) / 0.3));
+    const col = mix(accent, accent2, flip);
+    const t = 26;
+    c.fillStyle = col;
+    const gw = W * grow, gh = H * grow;
+    c.fillRect((W - gw) / 2, 0, gw, t);
+    c.fillRect((W - gw) / 2, H - t, gw, t);
+    c.fillRect(0, (H - gh) / 2, t, gh);
+    c.fillRect(W - t, (H - gh) / 2, t, gh);
+    const drop = easeBack(clamp((s - 0.45) / 0.45));
+    const ww = W - 2 * M - 20, wh = H * 0.62, wx = (W - ww) / 2, wy = H * 0.24 - (1 - drop) * 300;
+    if (drop > 0) {
+      c.save();
+      c.globalAlpha = clamp(drop * 2);
+      c.shadowColor = "rgba(0,0,0,.45)";
+      c.shadowBlur = 50;
+      c.shadowOffsetY = 20;
+      c.fillStyle = panelFill;
+      c.beginPath();
+      c.roundRect(wx, wy, ww, wh, 26);
+      c.fill();
+      c.restore();
+      const L = lay(mainOf(l), 60, F.black, ww - 60, 3);
+      drawLaid(L, wx + 30, wy + 120, ww - 60, ink, clamp(drop * 2));
+      itemsOf(l, 3).forEach((it, i) => {
+        const yy = wy + 140 + L.height + 40 + i * 90;
+        icon(it.icon, wx + 30, yy, 40, col);
+        text(plain(it.label), wx + 86, yy + 32, 32, F.bold, ink, clamp(drop * 2), "left", ww - 120);
+      });
+      // the mode switch
+      const sx = wx + ww - 140, sy = wy + 30;
+      c.fillStyle = mix(rgba(ink, 0.15), col, flip);
+      c.beginPath();
+      c.roundRect(sx, sy, 110, 52, 26);
+      c.fill();
+      c.fillStyle = "#ffffff";
+      c.beginPath();
+      c.arc(sx + 26 + 58 * flip, sy + 26, 20, 0, Math.PI * 2);
+      c.fill();
+      if (s > 1.0 * tempo && s < 1.4 * tempo + 0.2) {
+        const pk = ease(clamp((s - 1.0 * tempo) / 0.35));
+        const cx = W - 40 + (sx + 70 - W + 40) * pk, cy = H * 0.7 + (sy + 34 - H * 0.7) * pk;
+        c.fillStyle = "#ffffff";
+        c.strokeStyle = darkInk;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(cx, cy);
+        c.lineTo(cx, cy + 38);
+        c.lineTo(cx + 10, cy + 28);
+        c.lineTo(cx + 26, cy + 27);
+        c.closePath();
+        c.fill();
+        c.stroke();
+      }
+      if (l.kicker) text(plain(l.kicker), wx + 30, wy + 64, 26, F.mono, col, clamp(drop * 2), "left", ww - 200);
+    }
+  }
+
+  /** scanline-annotate-focus: a scanline runs down the page; each block it passes gets brackets and a tag */
+  function scanAnnotate(l: Line, s: number) {
+    const pw = W - 2 * M + 20, ph = H - 260, px = M - 10, py = 150;
+    const m = mockPage(px, py, pw, ph, l, rise(s, 0));
+    const items = m.rows;
+    const scan = clamp((s - 0.3) / (1.6 * tempo));
+    const sy = py + scan * ph;
+    items.forEach((it, i) => {
+      const bx = px + 30 + (i % 2) * (m.bw + 16), by = m.top + Math.floor(i / 2) * (m.bh + 16);
+      if (sy < by + m.bh) return;
+      const k = easeBack(clamp((s - 0.3 - ((by + m.bh - py) / ph) * 1.6 * tempo) / 0.3));
+      corners(bx + m.bw / 2, by + m.bh / 2, (m.bw + 12) * (1.25 - 0.25 * k), (m.bh + 12) * (1.25 - 0.25 * k), 22, accent, 4, clamp(k));
+      const tag = plain(it.number || it.sub || `#${i + 1}`);
+      c.font = font(F.mono, 20);
+      const tw = c.measureText(tag).width + 24;
+      c.globalAlpha = clamp(k);
+      c.fillStyle = accent;
+      c.beginPath();
+      c.roundRect(bx + m.bw - tw, by - 18, tw, 32, 8);
+      c.fill();
+      c.globalAlpha = 1;
+      text(tag, bx + m.bw - tw / 2, by + 4, 20, F.mono, onAccent, clamp(k), "center", tw);
+    });
+    if (scan > 0 && scan < 1) {
+      const g = c.createLinearGradient(0, sy - 80, 0, sy);
+      g.addColorStop(0, rgba(accent, 0));
+      g.addColorStop(1, rgba(accent, 0.2));
+      c.fillStyle = g;
+      c.fillRect(px, sy - 80, pw, 80);
+      c.fillStyle = accent;
+      c.fillRect(px - 10, sy - 1.5, pw + 20, 3);
+    }
+  }
+
+  /** panel-to-canvas-materialize: rows in a side panel get ticked, a button is pressed, and the rows arc up into cards */
+  function panelToCanvas(l: Line, s: number) {
+    const items = itemsOf(l, 3);
+    const n = items.length;
+    const py = H * 0.6, ph = H * 0.36, px = M - 10, pw = W - 2 * M + 20;
+    const L = lay(mainOf(l), 64, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0));
+    c.fillStyle = rgba(ink, 0.05);
+    c.beginPath();
+    c.roundRect(M - 10, 140 + L.height, W - 2 * M + 20, py - 170 - L.height, 24);
+    c.fill();
+    card(px, py, pw, ph, 26, rise(s, 0.05));
+    const press = 0.4 + n * 0.3 * tempo;
+    const fly = (i: number) => clamp((s - press - 0.15 - i * 0.12) / 0.55);
+    items.forEach((it, i) => {
+      const ry = py + 30 + i * 90;
+      const tick = clamp((s - 0.4 - i * 0.3 * tempo) / 0.15);
+      const f = fly(i);
+      if (f < 0.02) {
+        c.strokeStyle = rgba(ink, 0.3);
+        c.lineWidth = 2;
+        c.beginPath();
+        c.roundRect(px + 24, ry + 14, 36, 36, 8);
+        c.stroke();
+        if (tick > 0) {
+          c.fillStyle = accent;
+          c.beginPath();
+          c.roundRect(px + 24, ry + 14, 36, 36, 8);
+          c.fill();
+          icon("check", px + 30, ry + 20, 24, onAccent);
+        }
+        text(plain(it.label), px + 80, ry + 44, 32, F.bold, ink, 1, "left", pw - 120);
+      } else {
+        const e = ease(f);
+        const cw = (W - 2 * M - 40) / 3, ch = 210;
+        const tx = M + i * (cw + 20), ty = 170 + L.height + 40;
+        const x = px + 24 + (tx - px - 24) * e, y = ry + (ty - ry) * e - Math.sin(e * Math.PI) * 180;
+        const w = pw - 48 + (cw - pw + 48) * e, h = 60 + (ch - 60) * e;
+        card(x, y, w, h, 16 + 8 * e, 1);
+        if (e > 0.6) {
+          tile(x + 16, y + 16, 50, it.icon, clamp((e - 0.6) / 0.4));
+          text(plain(it.label), x + 16, y + h - 24, 26, F.black, ink, clamp((e - 0.6) / 0.4), "left", w - 32);
+        } else text(plain(it.label), x + 20, y + h / 2 + 10, 28, F.bold, ink, 1, "left", w - 40);
+      }
+    });
+    const by = py + ph - 100, pressed = s > press && s < press + 0.15;
+    c.save();
+    c.translate(W / 2, by + 36);
+    c.scale(pressed ? 0.94 : 1, pressed ? 0.94 : 1);
+    c.fillStyle = accent;
+    c.beginPath();
+    c.roundRect(-(pw - 48) / 2, -36, pw - 48, 72, 36);
+    c.fill();
+    c.restore();
+    text(plain(l.sub || l.label || "Create cards"), W / 2, by + 48, 30, F.black, onAccent, 1, "center", pw - 80);
+  }
+
+  /** crane-rise-reveal: start close on one detail, then the crane rises and pulls out to show the whole board */
+  function craneRise(l: Line, s: number) {
+    const k = ease(clamp((s - 0.35) / (1.4 * tempo)));
+    const z = 2.6 - 1.6 * k;
+    const items = itemsOf(l, 6);
+    const cols = 2, cw = (W - 2 * M - 24) / 2, ch = 230, top = 330;
+    const hero = 0;
+    const hx = M + cw / 2, hy = top + ch / 2;
+    const fx = hx + (W / 2 - hx) * k, fy = hy + (H * 0.55 - hy) * k;
+    c.save();
+    c.translate(W / 2, H * 0.5);
+    c.scale(z, z);
+    c.translate(-fx, -fy - (1 - k) * 0);
+    const L = lay(mainOf(l), 70, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 130, W - 2 * M, ink, k);
+    items.forEach((it, i) => {
+      const x = M + (i % cols) * (cw + 24), y = top + Math.floor(i / cols) * (ch + 24);
+      const a = i === hero ? 1 : clamp(k * 1.5);
+      card(x, y, cw, ch, 22, a);
+      if (i === hero) {
+        c.strokeStyle = accent;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.roundRect(x, y, cw, ch, 22);
+        c.stroke();
+      }
+      tile(x + 20, y + 20, 60, it.icon, a);
+      text(plain(it.label), x + 20, y + ch - 50, 34, F.black, ink, a, "left", cw - 40);
+      if (it.sub || it.number) text(plain(it.sub || it.number), x + 20, y + ch - 16, 22, F.medium, soft, a, "left", cw - 40);
+    });
+    c.restore();
+  }
+
+  /** dataviz-landscape-open: bars rise from a ground plane that recedes to the horizon as the camera flies in low */
+  function datavizLandscape(l: Line, s: number) {
+    const items = itemsOf(l, 8);
+    const vals = items.map((x) => numberOf(x.number || x.label) || 1);
+    const max = Math.max(...vals);
+    const hor = H * 0.42, cx = W / 2;
+    const fly = ease(clamp(s / (1.6 * tempo)));
+    const camZ = 1400 - fly * 900;
+    c.strokeStyle = rgba(accent, 0.18);
+    c.lineWidth = 1.5;
+    for (let gz = 0; gz < 20; gz++) {
+      const z = gz * 160 + ((s * 120) % 160);
+      const d = camZ - 400 + z;
+      if (d <= 50) continue;
+      const y = hor + 60000 / d;
+      if (y > H) continue;
+      c.beginPath();
+      c.moveTo(0, y);
+      c.lineTo(W, y);
+      c.stroke();
+    }
+    for (let gx = -6; gx <= 6; gx++) {
+      c.beginPath();
+      c.moveTo(cx + gx * 20, hor);
+      c.lineTo(cx + gx * 600, H + 400);
+      c.stroke();
+    }
+    const n = items.length;
+    const order = items.map((_, i) => i).sort((a, b) => b - a);
+    order.forEach((i) => {
+      const z = 400 + i * 260;
+      const d = camZ - 400 + z;
+      if (d <= 60) return;
+      const sc = 600 / d;
+      const x = cx + (i % 2 ? 1 : -1) * (120 + (i % 3) * 60) * sc * 2.2 - (n - i) * 2;
+      const by = hor + 60000 / d;
+      const grow = ease(clamp((s - 0.3 - i * 0.08) / 0.6));
+      const h = (vals[i] / max) * 900 * sc * grow;
+      const w = 160 * sc;
+      const g = c.createLinearGradient(0, by - h, 0, by);
+      g.addColorStop(0, i === n - 1 ? accent : mix(accent, "#ffffff", 0.2));
+      g.addColorStop(1, rgba(accent, 0.15));
+      c.fillStyle = g;
+      c.fillRect(x - w / 2, by - h, w, h);
+      c.fillStyle = rgba("#ffffff", 0.15);
+      c.fillRect(x - w / 2, by - h, w, 3);
+      if (sc > 0.35) text(plain(itemLabel(items[i])), x, by + 34 * sc + 10, Math.max(16, 30 * sc), F.bold, soft, grow, "center", 300);
+    });
+    const L = lay(mainOf(l), 70, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 120, W - 2 * M, ink, rise(s, 0));
+    if (l.sub) text(l.sub, M, 120 + L.height + 50, 34, F.medium, soft, rise(s, 0.2), "left", W - 2 * M);
+  }
+  const itemLabel = (x: { label: string; number?: string }) => `${x.label}${x.number ? ` · ${x.number}` : ""}`;
+
+  /** icon-flip-bloom-logo: an icon wobbles, flips edge-on into a line, and blooms into a petal mark as the name sweeps in */
+  function iconBloom(l: Line, s: number) {
+    const name = plain(l.kicker || keyWordOf(mainOf(l)));
+    const cx = W / 2, cy = H * 0.42;
+    const wob = s < 0.5 ? Math.sin(s * 30) * 0.15 * Math.sin((s / 0.5) * Math.PI) : 0;
+    const flip = clamp((s - 0.5) / 0.25);
+    const bloom = easeBack(clamp((s - 0.75) / 0.5));
+    if (bloom <= 0) {
+      c.save();
+      c.translate(cx, cy);
+      c.rotate(wob);
+      c.scale(Math.max(0.03, Math.cos((flip * Math.PI) / 2)), 1);
+      tile(-80, -80, 160, l.icon || l.items[0]?.icon || "sparkle", 1);
+      c.restore();
+    } else {
+      const petals = 6;
+      for (let i = 0; i < petals; i++) {
+        const a = (i / petals) * Math.PI * 2 + (1 - bloom) * 1.2;
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(a);
+        c.fillStyle = rgba(i % 2 ? accent : mix(accent, accent2, 0.5), 0.9);
+        c.beginPath();
+        c.ellipse(0, -60 * bloom, 26 * bloom, 62 * bloom, 0, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+      c.fillStyle = bg;
+      c.beginPath();
+      c.arc(cx, cy, 22 * bloom, 0, Math.PI * 2);
+      c.fill();
+    }
+    const sweep = clamp((s - 1.0) / 0.5);
+    if (sweep > 0) {
+      const size = Math.min(110, fit(name, F.black, 110, W - 2 * M));
+      c.font = font(F.black, size);
+      const nw = c.measureText(name).width;
+      c.save();
+      c.beginPath();
+      c.rect(cx - nw / 2 - 10, cy + 120, (nw + 20) * ease(sweep), size * 1.4);
+      c.clip();
+      text(name, cx, cy + 150 + size * 0.75, size, F.black, ink, 1, "center", W);
+      c.restore();
+      const tag = plain(l.sub || (l.kicker ? mainOf(l) : ""));
+      if (tag) text(tag, cx, cy + 260 + size * 0.75, 34, F.medium, accentInk, rise(s - 1.4, 0), "center", W - 2 * M);
+    }
+  }
+
+  /** input-morphs-into-logo: a message field with the line typed in shrinks and folds into the logo mark */
+  function inputMorph(l: Line, s: number) {
+    const msg = plain(l.label || mainOf(l));
+    const typed = Math.min(msg.length, Math.max(0, Math.floor((s - 0.15) / (0.9 / Math.max(10, msg.length)))));
+    const morph = ease(clamp((s - 1.25) / 0.45));
+    const name = plain(l.kicker || keyWordOf(mainOf(l)));
+    const fw = W - 2 * M, fh = 110, cx = W / 2, cy = H * 0.48;
+    const w = fw + (130 - fw) * morph, h = fh + (130 - fh) * morph, rad = 24 + 20 * morph;
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(morph * Math.PI * 0.25 * (1 - morph) * 2);
+    c.fillStyle = mix(panelFill, accent, morph);
+    c.shadowColor = "rgba(0,0,0,.35)";
+    c.shadowBlur = 30;
+    c.beginPath();
+    c.roundRect(-w / 2, -h / 2, w, h, rad);
+    c.fill();
+    c.restore();
+    if (morph < 0.4) {
+      text(msg.slice(0, typed), cx - fw / 2 + 30, cy + 12, 32, F.medium, dark ? ink : darkInk, 1 - morph / 0.4, "left", fw - 120);
+      c.fillStyle = rgba(accent, 1 - morph / 0.4);
+      c.beginPath();
+      c.arc(cx + fw / 2 - 50, cy, 30, 0, Math.PI * 2);
+      c.fill();
+      icon("share", cx + fw / 2 - 66, cy - 16, 32, onAccent);
+    } else icon(l.icon || "sparkle", cx - 40, cy - 40, 80, onAccent);
+    if (morph > 0.6) {
+      const size = Math.min(100, fit(name, F.black, 100, W - 2 * M));
+      text(name, cx, cy + 160, size, F.black, ink, clamp((morph - 0.6) / 0.4), "center", W - 2 * M);
+      if (l.sub) text(l.sub, cx, cy + 230, 34, F.medium, soft, rise(s - 1.9, 0), "center", W - 2 * M);
+    }
+  }
+
+  /** trailer-bumper: three lightning-fast cuts, a breath of black, then the title slams in */
+  function trailerBumper(l: Line, s: number) {
+    const items = itemsOf(l, 3);
+    const cut = 0.3 * tempo;
+    const idx = Math.floor(s / cut);
+    if (idx < items.length) {
+      const it = items[idx];
+      const t = s - idx * cut;
+      const z = 1.15 - 0.15 * (t / cut);
+      c.fillStyle = idx % 2 ? mix(bg, accent, 0.3) : mix(bg, accent2, 0.25);
+      c.fillRect(0, 0, W, H);
+      c.save();
+      c.translate(W / 2, H / 2);
+      c.scale(z, z);
+      tile(-110, -260, 220, it.icon, 1);
+      const L = lay(plain(it.label), 90, F.black, W - 2 * M, 2, "center");
+      drawLaid(L, -W / 2 + M, 20, W - 2 * M, ink, 1);
+      c.restore();
+      return;
+    }
+    const after = s - items.length * cut;
+    if (after < 0.2) {
+      c.fillStyle = "#000";
+      c.fillRect(0, 0, W, H);
+      return;
+    }
+    const k = clamp((after - 0.2) / 0.12);
+    const sc = 1.6 - 0.6 * (1 - (1 - k) ** 3);
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, W, H);
+    c.save();
+    c.translate(W / 2, H / 2);
+    c.scale(sc, sc);
+    const L = lay(plain(mainOf(l)).toUpperCase(), 110, F.black, W - 2 * M, 3, "center");
+    drawLaid(L, -W / 2 + M, -L.height / 2, W - 2 * M, "#ffffff", k);
+    c.restore();
+    if (l.sub) text(l.sub.toUpperCase(), W / 2, H * 0.7, 28, F.mono, accent, rise(after - 0.6, 0), "center", W - 2 * M);
+  }
+
+  /* ---------- video-shotcraft ports, batch 9: transitions, stacks and walls ---------- */
+
+  /** card-flock-tumble: cards tumble in edge-first along a curve into a staircase, spin, then get sucked into a puff of smoke */
+  function cardTumble(l: Line, s: number) {
+    const items = itemsOf(l, 3);
+    const n = items.length;
+    const cw = 380, ch = 260;
+    const suck = clamp((s - 2.0 * tempo) / 0.3);
+    const ring = clamp((s - 2.0 * tempo - 0.3) / 0.7);
+    items.forEach((it, i) => {
+      const k = clamp((s - 0.2 - i * 0.18) / 0.75);
+      if (k <= 0) return;
+      const e = 1 - (1 - k) ** 3;
+      const tx = W / 2 + (i - (n - 1) / 2) * 120, ty = H * 0.62 - i * 170;
+      const sx = -300, sy = H + 200;
+      const mx = W * 0.2, my = H * 0.3;
+      const u = 1 - e;
+      let x = u * u * sx + 2 * u * e * mx + e * e * tx, y = u * u * sy + 2 * u * e * my + e * e * ty;
+      const spin = (1 - e) * Math.PI * 3 + Math.sin(s * 1.2 + i) * 0.15 * e;
+      let sc = 1;
+      if (suck > 0) {
+        x += (W / 2 - x) * ease(suck);
+        y += (H * 0.45 - y) * ease(suck);
+        sc = 1 - suck;
+      }
+      if (sc <= 0.01) return;
+      c.save();
+      c.translate(x, y);
+      c.scale(Math.cos(spin) * sc, sc);
+      c.rotate((1 - e) * 0.8 - 0.05 * i);
+      c.fillStyle = i === n - 1 ? mix(panelFill, accent, 0.15) : panelFill;
+      c.shadowColor = "rgba(0,0,0,.4)";
+      c.shadowBlur = 30;
+      c.beginPath();
+      c.roundRect(-cw / 2, -ch / 2, cw, ch, 22);
+      c.fill();
+      c.shadowColor = "transparent";
+      if (Math.cos(spin) > 0) {
+        tile(-cw / 2 + 24, -ch / 2 + 24, 64, it.icon, 1);
+        text(plain(it.label), -cw / 2 + 24, ch / 2 - 30, 36, F.black, ink, 1, "left", cw - 48);
+      }
+      c.restore();
+    });
+    if (ring > 0 && ring < 1) {
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2;
+        const r = 40 + easeOut3(ring) * 300 + rnd(i, 151) * 30;
+        const g = c.createRadialGradient(W / 2 + Math.cos(a) * r, H * 0.45 + Math.sin(a) * r * 0.6, 0, W / 2 + Math.cos(a) * r, H * 0.45 + Math.sin(a) * r * 0.6, 70);
+        g.addColorStop(0, rgba(ink, 0.25 * (1 - ring)));
+        g.addColorStop(1, rgba(ink, 0));
+        c.fillStyle = g;
+        c.fillRect(0, 0, W, H);
+      }
+    }
+    if (ring > 0.3) {
+      const L = lay(mainOf(l), 84, F.black, W - 2 * M, 3, "center");
+      drawLaid(L, M, H * 0.45 - L.height / 2, W - 2 * M, ink, clamp((ring - 0.3) / 0.4));
+    } else if (s < 2.0 * tempo) {
+      const L = lay(mainOf(l), 60, F.black, W - 2 * M, 2);
+      drawLaid(L, M, 120, W - 2 * M, ink, rise(s, 0));
+    }
+  }
+
+  /** barn-door-split: the old page splits down the middle into two doors that swing out, the new page rises from the gap */
+  function barnDoor(l: Line, s: number) {
+    const open = clamp((s - 0.5) / 0.55);
+    const e = open * open * (3 - 2 * open);
+    const rise2 = easeOut3(clamp((s - 0.65) / 0.6));
+    // new page behind
+    c.save();
+    c.translate(W / 2, H / 2);
+    c.scale(0.9 + 0.1 * rise2, 0.9 + 0.1 * rise2);
+    c.translate(-W / 2, -H / 2 + (1 - rise2) * 80);
+    c.fillStyle = mix(bg, accent, 0.15);
+    c.fillRect(0, 0, W, H);
+    const L = lay(mainOf(l), 96, F.black, W - 2 * M, 4);
+    drawLaid(L, M, H * 0.36, W - 2 * M, ink, rise2);
+    if (l.sub) text(l.sub, M, H * 0.36 + L.height + 70, 38, F.medium, soft, rise2, "left", W - 2 * M);
+    c.restore();
+    if (open >= 1) return;
+    const old = plain(l.kicker || "Before");
+    for (const side of [-1, 1]) {
+      c.save();
+      c.translate(side * e * (W / 2 + 40), 0);
+      c.beginPath();
+      if (side < 0) c.rect(0, 0, W / 2, H);
+      else c.rect(W / 2, 0, W / 2, H);
+      c.clip();
+      c.fillStyle = mix(bg, "#000000", 0.2);
+      c.fillRect(0, 0, W, H);
+      const size = Math.min(160, fit(old, F.black, 160, W - 2 * M));
+      text(old, W / 2, H / 2 + size * 0.36, size, F.black, rgba(ink, 0.9), 1, "center", W);
+      c.fillStyle = `rgba(0,0,0,${0.35 * e})`;
+      c.fillRect(0, 0, W, H);
+      c.restore();
+    }
+    c.fillStyle = rgba("#ffffff", 0.5 * Math.sin(e * Math.PI));
+    c.fillRect(W / 2 - 2, 0, 4, H);
+  }
+
+  /** ink-bleed-reveal: blots of ink spread across the page and the new scene shows through them */
+  function inkBleed(l: Line, s: number) {
+    const k = clamp((s - 0.2) / (1.1 * tempo));
+    const before = plain(l.kicker || "");
+    if (before) {
+      const size = Math.min(120, fit(before, F.serif, 120, W - 2 * M));
+      text(before, W / 2, H * 0.45, size, F.serif, rgba(ink, 0.6), 1 - k, "center", W);
+    }
+    c.save();
+    c.beginPath();
+    for (let i = 0; i < 9; i++) {
+      const bx = rnd(i, 161) * W, by = rnd(i, 162) * H;
+      const r = Math.max(0, (k * 1.6 - rnd(i, 163) * 0.6)) * 520;
+      if (r <= 0) continue;
+      for (let j = 0; j < 14; j++) {
+        const a = (j / 14) * Math.PI * 2;
+        const rr = r * (0.8 + 0.3 * rnd(i * 20 + j, 164));
+        const x = bx + Math.cos(a) * rr, y = by + Math.sin(a) * rr;
+        if (j === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.closePath();
+    }
+    c.clip();
+    c.fillStyle = mix(bg, accent, 0.2);
+    c.fillRect(0, 0, W, H);
+    const L = lay(mainOf(l), 96, F.serif, W - 2 * M, 4, "center");
+    drawLaid(L, M, H * 0.42 - L.height / 2, W - 2 * M, ink, 1);
+    if (l.sub) text(l.sub, W / 2, H * 0.42 + L.height / 2 + 70, 38, F.medium, soft, 1, "center", W - 2 * M);
+    c.restore();
+  }
+
+  /** portal-wipe: one card in a grid swells into a full-screen window, and its world takes over */
+  function portalWipe(l: Line, s: number) {
+    const items = itemsOf(l, 6);
+    const cols = 2, cw = (W - 2 * M - 24) / 2, ch = 220, top = 300;
+    const target = Math.min(items.length - 1, 1);
+    const k = ease(clamp((s - 0.9 * tempo) / 0.7));
+    const L0 = lay(mainOf(l), 60, F.black, W - 2 * M, 2);
+    items.forEach((it, i) => {
+      if (i === target) return;
+      const x = M + (i % cols) * (cw + 24), y = top + Math.floor(i / cols) * (ch + 24);
+      const a = rise(s, 0.05 * i) * (1 - k);
+      card(x, y, cw, ch, 22, a);
+      tile(x + 20, y + 20, 56, it.icon, a);
+      text(plain(it.label), x + 20, y + ch - 30, 30, F.black, ink, a, "left", cw - 40);
+    });
+    drawLaid(L0, M, 130, W - 2 * M, ink, rise(s, 0) * (1 - k));
+    const tx = M + (target % cols) * (cw + 24), ty = top + Math.floor(target / cols) * (ch + 24);
+    const x = tx * (1 - k), y = ty * (1 - k), w = cw + (W - cw) * k, h = ch + (H - ch) * k;
+    const it = items[target];
+    c.save();
+    c.beginPath();
+    c.roundRect(x, y, w, h, 22 * (1 - k));
+    c.clip();
+    c.fillStyle = mix(bg, accent, 0.22);
+    c.fillRect(x, y, w, h);
+    c.translate(x, y);
+    c.scale(w / W, h / H);
+    tile(M, 260, 120 , it.icon, 1);
+    const L = lay(plain(it.label), 100, F.black, W - 2 * M, 3);
+    drawLaid(L, M, 430, W - 2 * M, ink, 1);
+    if (it.sub || l.sub) text(plain(it.sub || l.sub), M, 470 + L.height + 40, 40, F.medium, soft, 1, "left", W - 2 * M);
+    c.restore();
+    if (k < 1) {
+      c.strokeStyle = rgba(accent, 0.8);
+      c.lineWidth = 3;
+      c.beginPath();
+      c.roundRect(x, y, w, h, 22 * (1 - k));
+      c.stroke();
+    }
+  }
+
+  /** whip-brake: a corridor of cards whips past, blurred, then brakes hard on the one that matters */
+  function whipBrake(l: Line, s: number) {
+    const items = itemsOf(l, 6);
+    const n = 9;
+    const target = 7;
+    const cw = 480, gap = 40, ch = 640;
+    const k = clamp((s - 0.15) / (1.0 * tempo));
+    const e = k < 0.7 ? (k / 0.7) * 0.94 : 0.94 + 0.06 * (1 - (1 - (k - 0.7) / 0.3) ** 4);
+    const over = k > 0.7 && k < 1 ? Math.sin(((k - 0.7) / 0.3) * Math.PI) * 24 : 0;
+    const off = target * (cw + gap) * e + over;
+    const blur = k < 0.7 ? 14 * Math.sin((k / 0.7) * Math.PI) : 0;
+    const cy = H * 0.52;
+    for (let i = 0; i < n; i++) {
+      const x = W / 2 - cw / 2 + i * (cw + gap) - off;
+      if (x > W + 50 || x + cw < -50) continue;
+      const it = i === target ? items[0] : items[(i + 1) % items.length];
+      const isT = i === target && k >= 1;
+      c.save();
+      c.filter = blur > 1 ? `blur(${blur}px)` : "none";
+      c.fillStyle = isT ? mix(panelFill, accent, 0.12) : panelFill;
+      c.beginPath();
+      c.roundRect(x, cy - ch / 2, cw, ch, 30);
+      c.fill();
+      if (isT) {
+        c.strokeStyle = accent;
+        c.lineWidth = 4;
+        c.stroke();
+      }
+      c.restore();
+      tile(x + 36, cy - ch / 2 + 36, 100, it.icon, 1);
+      const L = lay(plain(it.label), 60, F.black, cw - 72, 3);
+      drawLaid(L, x + 36, cy + ch / 2 - 60 - L.height - (it.sub ? 40 : 0), cw - 72, ink, 1);
+      if (it.sub) text(plain(it.sub), x + 36, cy + ch / 2 - 50, 30, F.medium, soft, 1, "left", cw - 72);
+    }
+    const L = lay(mainOf(l), 60, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0));
+  }
+
+  /** light-leak-burn: a warm film light leak sweeps in, burns out the old frame, and the new one is there as it fades */
+  function lightLeak(l: Line, s: number) {
+    const k = clamp((s - 0.3) / (0.9 * tempo));
+    const peak = Math.sin(k * Math.PI);
+    const after = k > 0.5;
+    if (!after) {
+      const old = plain(l.kicker || l.label || "");
+      if (old) {
+        const L = lay(old, 90, F.black, W - 2 * M, 3, "center");
+        drawLaid(L, M, H * 0.45 - L.height / 2, W - 2 * M, rgba(ink, 0.8), 1);
+      }
+    } else {
+      const L = lay(mainOf(l), 96, F.black, W - 2 * M, 4);
+      drawLaid(L, M, H * 0.36, W - 2 * M, ink, 1);
+      if (l.sub) text(l.sub, M, H * 0.36 + L.height + 70, 38, F.medium, soft, 1, "left", W - 2 * M);
+    }
+    if (k > 0 && k < 1) {
+      const lx = W * (1.2 - 1.4 * k), ly = H * (-0.2 + 1.4 * k);
+      const g = c.createRadialGradient(lx, ly, 20, lx, ly, 900);
+      g.addColorStop(0, `rgba(255,236,200,${0.95 * peak})`);
+      g.addColorStop(0.3, `rgba(255,150,70,${0.7 * peak})`);
+      g.addColorStop(1, "rgba(255,90,40,0)");
+      c.save();
+      c.globalCompositeOperation = "screen";
+      c.fillStyle = g;
+      c.fillRect(0, 0, W, H);
+      c.restore();
+    }
+  }
+
+  /** doc-park-left-pill-deal: a document slides left to park, mostly off screen, and the takeaways are dealt as pills */
+  function docPark(l: Line, s: number) {
+    const park = ease(clamp((s - 0.6) / 0.5));
+    const dw = W - 2 * M, dh = H * 0.6;
+    const dx = M + (-dw * 0.62 - M + 20) * park, dy = H * 0.2;
+    const sc = 1 - 0.08 * park;
+    c.save();
+    c.translate(dx + dw / 2, dy + dh / 2);
+    c.scale(sc, sc);
+    c.translate(-(dx + dw / 2), -(dy + dh / 2));
+    c.fillStyle = "#f7f5ef";
+    c.shadowColor = "rgba(0,0,0,.4)";
+    c.shadowBlur = 40;
+    c.beginPath();
+    c.roundRect(dx, dy, dw, dh, 20);
+    c.fill();
+    c.shadowColor = "transparent";
+    const L = lay(plain(mainOf(l)), 44, F.black, dw - 60, 3);
+    drawLaid(L, dx + 30, dy + 40, dw - 60, "#16171a", 1);
+    for (let r = 0; r < 12; r++) {
+      c.fillStyle = r % 4 === 2 ? rgba(accent, 0.35) : "rgba(22,23,26,.12)";
+      c.fillRect(dx + 30, dy + 80 + L.height + r * 38, (dw - 60) * (0.6 + 0.4 * rnd(r, 171)), 14);
+    }
+    c.restore();
+    const items = itemsOf(l, 4);
+    const px = W * 0.4, pw = W - px - 30;
+    items.forEach((it, i) => {
+      const k = easeBack(clamp((s - 1.1 - i * 0.35 * tempo) / 0.4));
+      if (k <= 0) return;
+      const y = H * 0.26 + i * 130;
+      c.save();
+      c.translate(px + pw / 2, y + 50);
+      c.scale(k, k);
+      c.rotate((1 - k) * 0.2);
+      c.fillStyle = panelFill;
+      c.shadowColor = "rgba(0,0,0,.35)";
+      c.shadowBlur = 20;
+      c.beginPath();
+      c.roundRect(-pw / 2, -50, pw, 100, 50);
+      c.fill();
+      c.restore();
+      if (k > 0.5) {
+        icon(it.icon, px + 24, y + 32, 36, accent);
+        text(plain(it.label), px + 76, y + 62, 30, F.bold, ink, clamp(k), "left", pw - 100);
+      }
+    });
+    if (l.kicker) text(plain(l.kicker), W - 30, 140, 28, F.mono, accentInk, rise(s - 1, 0), "right", W);
+  }
+
+  /** research-card-stack-scroll: dark cards fly in along a slight diagonal and pile up in the centre */
+  function researchStack(l: Line, s: number) {
+    const items = itemsOf(l, 6);
+    const per = 0.32 * tempo;
+    const cw = W - 2 * M - 40, ch = 300;
+    items.forEach((it, i) => {
+      const k = easeOut3(clamp((s - 0.2 - i * per) / 0.45));
+      if (k <= 0) return;
+      const depth = Math.max(0, (s - 0.2 - i * per) / per) - 1;
+      const d = Math.max(0, Math.min(4, depth));
+      const x = W / 2 - cw / 2 + d * 14, y = H * 0.48 - ch / 2 - 40 * (1 - k) + d * 18;
+      const sc = (0.94 + 0.06 * k) * (1 - d * 0.03);
+      c.save();
+      c.translate(x + cw / 2, y + ch / 2);
+      c.scale(sc, sc);
+      c.translate(-(x + cw / 2), -(y + ch / 2));
+      c.globalAlpha = clamp(k * 2);
+      c.fillStyle = mix("#17181c", "#000000", d * 0.12);
+      c.shadowColor = "rgba(0,0,0,.5)";
+      c.shadowBlur = 30;
+      c.beginPath();
+      c.roundRect(x, y, cw, ch, 22);
+      c.fill();
+      c.shadowColor = "transparent";
+      text(`0${i + 1} · ${plain(it.number || "paper")}`, x + 30, y + 52, 22, F.mono, accent, 1, "left", cw - 60);
+      const L = lay(plain(it.label), 44, F.serif, cw - 60, 2);
+      drawLaid(L, x + 30, y + 80, cw - 60, "#f2f0ea", 1);
+      if (it.sub) text(plain(it.sub), x + 30, y + ch - 40, 26, F.medium, "rgba(242,240,234,.6)", 1, "left", cw - 60);
+      c.restore();
+    });
+    const L = lay(mainOf(l), 60, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 120, W - 2 * M, ink, rise(s, 0));
+  }
+
+  /** row-embed: rows drop out of the air, tilt flat, and snap into the page with a lit seam */
+  function rowEmbed(l: Line, s: number) {
+    const items = itemsOf(l, 5);
+    const L = lay(mainOf(l), 70, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 130, W - 2 * M, ink, rise(s, 0));
+    const top = 160 + L.height + 40, rowH = 140;
+    items.forEach((it, i) => {
+      const y = top + i * (rowH + 14);
+      c.strokeStyle = rgba(ink, 0.15);
+      c.setLineDash([8, 8]);
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.roundRect(M, y, W - 2 * M, rowH, 20);
+      c.stroke();
+      c.setLineDash([]);
+      const k = clamp((s - 0.3 - i * 0.22 * tempo) / 0.4);
+      if (k <= 0) return;
+      const e = easeOut3(k);
+      const lift = (1 - e) * 120, tilt = 0.25 + 0.75 * e;
+      c.save();
+      c.translate(W / 2, y + rowH / 2 - lift);
+      c.scale(1 + 0.08 * (1 - e), tilt);
+      c.translate(-W / 2, -(y + rowH / 2));
+      c.globalAlpha = clamp(k * 2);
+      c.fillStyle = panelFill;
+      c.shadowColor = "rgba(0,0,0,.35)";
+      c.shadowBlur = 30 * (1 - e) + 6;
+      c.shadowOffsetY = 20 * (1 - e);
+      c.beginPath();
+      c.roundRect(M, y, W - 2 * M, rowH, 20);
+      c.fill();
+      c.restore();
+      if (e > 0.6) {
+        tile(M + 24, y + 30, 80, it.icon, 1);
+        text(plain(it.label), M + 130, y + 70, 36, F.black, ink, 1, "left", W - 2 * M - 300);
+        if (it.sub) text(plain(it.sub), M + 130, y + 108, 24, F.medium, soft, 1, "left", W - 2 * M - 300);
+        if (it.number) text(plain(it.number), W - M - 24, y + 84, 40, F.black, accentInk, 1, "right", 200);
+      }
+      if (k >= 1) {
+        const seam = clamp((s - 0.7 - i * 0.22 * tempo) / 0.2);
+        c.fillStyle = rgba(accent, 1 - Math.max(0, seam - 0.5) * 1.2);
+        c.fillRect(M + 20, y + rowH - 4, (W - 2 * M - 40) * Math.min(1, seam * 2), 4);
+      }
+    });
+  }
+
+  /** value-stagger-gradient: bars grow in a stagger whose height and colour also step; then a pulse spreads from the centre */
+  function valueBars(l: Line, s: number) {
+    const n = 16;
+    const bw = (W - 2 * M) / n - 8, base = H * 0.64;
+    for (let i = 0; i < n; i++) {
+      const k = easeBack(clamp((s - 0.2 - i * 0.05) / 0.4));
+      const frac = i / (n - 1);
+      const h0 = 80 + 380 * frac;
+      const pulseT = s - 1.4 * tempo - (Math.abs(i - (n - 1) / 2) / n) * 0.8;
+      const pulse = pulseT > 0 && pulseT < 0.4 ? Math.sin((pulseT / 0.4) * Math.PI) * 0.25 : 0;
+      const h = h0 * k * (1 + pulse);
+      const x = M + i * (bw + 8);
+      const col = mix(accent2, accent, frac);
+      const g = c.createLinearGradient(0, base - h, 0, base);
+      g.addColorStop(0, col);
+      g.addColorStop(1, rgba(col, 0.35));
+      c.fillStyle = g;
+      c.beginPath();
+      c.roundRect(x, base - h, bw, h, [8, 8, 0, 0]);
+      c.fill();
+      c.fillStyle = rgba(col, 0.15 * k);
+      c.fillRect(x, base + 6, bw, h * 0.25);
+    }
+    c.fillStyle = rgba(ink, 0.2);
+    c.fillRect(M, base, W - 2 * M, 2);
+    const L = lay(mainOf(l), 76, F.black, W - 2 * M, 3);
+    drawLaid(L, M, 130, W - 2 * M, ink, rise(s, 0));
+    const code = plain(l.sub || l.label || "");
+    if (code) {
+      c.fillStyle = "#121317";
+      c.beginPath();
+      c.roundRect(M, H * 0.8, W - 2 * M, 90, 18);
+      c.fill();
+      text(code, M + 30, H * 0.8 + 56, 30, F.mono, accent, rise(s, 0.4), "left", W - 2 * M - 60);
+    }
+  }
+
+  /** integration-hub-map: logos around a hub flip in fast, then slow to a stop as the last ones land */
+  function hubMap(l: Line, s: number) {
+    const items = itemsOf(l, 8);
+    const n = items.length;
+    const cx = W / 2, cy = H * 0.52, R = 250;
+    const L = lay(mainOf(l), 70, F.black, W - 2 * M, 2, "center");
+    drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0));
+    items.forEach((it, i) => {
+      const ang = (i / n) * Math.PI * 2 - Math.PI / 2;
+      const x = cx + Math.cos(ang) * R, y = cy + Math.sin(ang) * R * 1.15;
+      // fast at the start, slower toward the end
+      const t0 = 0.3 + 1.4 * tempo * (1 - Math.sqrt(1 - i / n));
+      const k = clamp((s - t0) / 0.35);
+      if (k <= 0) return;
+      c.strokeStyle = rgba(accent, 0.3 * k);
+      c.lineWidth = 2;
+      c.setLineDash([6, 8]);
+      c.lineDashOffset = -s * 30;
+      c.beginPath();
+      c.moveTo(cx, cy);
+      c.lineTo(x, y);
+      c.stroke();
+      c.setLineDash([]);
+      const flip = Math.cos((1 - ease(k)) * Math.PI);
+      c.save();
+      c.translate(x, y);
+      c.scale(Math.max(0.02, Math.abs(flip)), 1);
+      tile(-45, -45, 90, it.icon, 1);
+      c.restore();
+      text(plain(it.label), x, y + 74, 24, F.bold, soft, k, "center", 160);
+    });
+    c.save();
+    c.shadowColor = accent;
+    c.shadowBlur = 40;
+    c.fillStyle = accent;
+    c.beginPath();
+    c.arc(cx, cy, 80, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+    icon(l.icon || "sparkle", cx - 40, cy - 40, 80, onAccent);
+    if (l.sub) text(l.sub, W / 2, H * 0.92, 34, F.medium, soft, rise(s - 1.8 * tempo, 0), "center", W - 2 * M);
+  }
+
+  /** neon-frame-forerun: a neon frame races round from one point to mark the space, the page brightens, parts drop in */
+  function neonForerun(l: Line, s: number) {
+    const x = M - 10, y = 160, w = W - 2 * M + 20, h = H - 320;
+    const per = 2 * (w + h);
+    const k = ease(clamp((s - 0.1) / 0.6));
+    c.save();
+    c.strokeStyle = accent;
+    c.shadowColor = accent;
+    c.shadowBlur = 22 * (1 - 0.6 * clamp((s - 1.6 * tempo) / 0.5));
+    c.lineWidth = 4;
+    // two strokes leave the left middle, one up and one down, meeting on the right
+    const half = (per / 2) * k;
+    c.setLineDash([half, per]);
+    c.lineDashOffset = -(h / 2);
+    c.beginPath();
+    c.moveTo(x, y + h / 2);
+    c.lineTo(x, y);
+    c.lineTo(x + w, y);
+    c.lineTo(x + w, y + h);
+    c.lineTo(x, y + h);
+    c.closePath();
+    c.stroke();
+    c.lineDashOffset = 0;
+    c.beginPath();
+    c.moveTo(x, y + h / 2);
+    c.lineTo(x, y + h);
+    c.lineTo(x + w, y + h);
+    c.lineTo(x + w, y);
+    c.lineTo(x, y);
+    c.closePath();
+    c.stroke();
+    c.restore();
+    const lit = ease(clamp((s - 0.7) / 0.4));
+    c.fillStyle = rgba(dark ? "#ffffff" : "#000000", 0.05 * lit);
+    c.fillRect(x, y, w, h);
+    const parts: (() => void)[] = [];
+    const L = lay(mainOf(l), 64, F.black, w - 60, 3);
+    parts.push(() => drawLaid(L, x + 30, y + 50, w - 60, ink, 1));
+    itemsOf(l, 4).forEach((it, i) =>
+      parts.push(() => {
+        const bw = (w - 76) / 2, bh = 180;
+        const bx = x + 30 + (i % 2) * (bw + 16), by = y + 90 + L.height + Math.floor(i / 2) * (bh + 16);
+        card(bx, by, bw, bh, 18, 1);
+        tile(bx + 18, by + 18, 54, it.icon, 1);
+        text(plain(it.label), bx + 18, by + bh - 26, 28, F.black, ink, 1, "left", bw - 36);
+      }),
+    );
+    parts.forEach((draw, i) => {
+      const d = easeOut3(clamp((s - 0.9 - i * 0.12) / 0.4));
+      if (d <= 0) return;
+      c.save();
+      c.globalAlpha = clamp(d * 1.5);
+      c.translate(W / 2, H / 2);
+      c.scale(1.25 - 0.25 * d, 1.25 - 0.25 * d);
+      c.translate(-W / 2, -H / 2 - (1 - d) * 40);
+      draw();
+      c.restore();
+    });
+  }
+
+  /** page-waterfall-wall: three columns of pages scroll in opposite directions on a wall leaning back */
+  function waterfallWall(l: Line, s: number) {
+    const items = itemsOf(l, 6);
+    const colW = 210, gap = 20;
+    const push = 1 + 0.06 * clamp(s / 3);
+    c.save();
+    c.translate(W / 2, H * 0.55);
+    c.scale(push, push);
+    c.transform(1, 0, 0, 0.9, 0, 0);
+    for (let q = 0; q < 3; q++) {
+      const x = -1.5 * colW - gap + q * (colW + gap);
+      const dir = q % 2 ? -1 : 1;
+      const speed = q === 1 ? 90 : 60;
+      const cardH = 280;
+      const offset = ((s * speed * dir) % (cardH + gap) + (cardH + gap)) % (cardH + gap);
+      for (let r = -4; r < 4; r++) {
+        const y = r * (cardH + gap) + offset - cardH / 2;
+        const it = items[(q * 3 + r + 12) % items.length];
+        c.fillStyle = (q + r) % 2 ? panelFill : mix(panelFill, accent, 0.12);
+        c.beginPath();
+        c.roundRect(x, y, colW, cardH, 18);
+        c.fill();
+        icon(it.icon, x + 20, y + 20, 40, accent);
+        for (let b = 0; b < 4; b++) {
+          c.fillStyle = rgba(ink, 0.1);
+          c.fillRect(x + 20, y + 90 + b * 28, colW - 40 - b * 20, 12);
+        }
+        text(plain(it.label), x + 20, y + cardH - 26, 24, F.bold, ink, 1, "left", colW - 40);
+      }
+    }
+    c.restore();
+    const fade = c.createLinearGradient(0, 0, 0, H);
+    fade.addColorStop(0, rgba(bg, 1));
+    fade.addColorStop(0.17, rgba(bg, 0.97));
+    fade.addColorStop(0.32, rgba(bg, 0));
+    fade.addColorStop(0.75, rgba(bg, 0));
+    fade.addColorStop(1, rgba(bg, 0.95));
+    c.fillStyle = fade;
+    c.fillRect(0, 0, W, H);
+    const L = lay(mainOf(l), 76, F.black, W - 2 * M, 2, "center");
+    drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0));
+    if (l.sub) text(l.sub, W / 2, H * 0.93, 36, F.medium, soft, rise(s, 0.3), "center", W - 2 * M);
+  }
+
+  /** list-reveal: menu items slide to find their places while the whole list drifts slowly on its own */
+  function listDrift(l: Line, s: number) {
+    const items = itemsOf(l, 6);
+    const driftX = Math.sin(s * 0.6) * 18, driftY = -s * 14;
+    const L = lay(mainOf(l), 70, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 140, W - 2 * M, ink, rise(s, 0));
+    const top = 180 + L.height + 50;
+    c.save();
+    c.translate(driftX, driftY);
+    items.forEach((it, i) => {
+      const k = easeOut3(clamp((s - 0.25 - i * 0.1) / 0.5));
+      if (k <= 0) return;
+      const from = (i % 2 ? 1 : -1) * 260;
+      const x = M + from * (1 - k), y = top + i * 112;
+      c.globalAlpha = clamp(k * 1.5);
+      c.fillStyle = i === 0 ? rgba(accent, 0.18) : "transparent";
+      if (i === 0) {
+        c.beginPath();
+        c.roundRect(x - 14, y - 10, W - 2 * M + 28, 92, 20);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+      icon(it.icon, x, y + 16, 44, i === 0 ? accent : soft);
+      text(plain(it.label), x + 70, y + 54, 40, F.bold, ink, clamp(k * 1.5), "left", W - 2 * M - 200);
+      if (it.sub || it.number) text(plain(it.sub || it.number), W - M + (1 - k) * from * -0.3, y + 54, 26, F.mono, soft, clamp(k * 1.5), "right", 200);
+      c.fillStyle = rgba(ink, 0.08 * k);
+      c.fillRect(x, y + 90, W - 2 * M, 1.5);
+    });
+    c.restore();
+  }
+
   function scene(l: Line, s: number) {
     switch (l.template) {
       case "statement": return statement(l, s);
@@ -7528,6 +8879,36 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       case "cloner_echo": return clonerEcho(l, s);
       case "product_assemble": return productAssemble(l, s);
       case "group_photo": return groupPhoto(l, s);
+      case "space_steps": return spaceSteps(l, s);
+      case "cursor_tour": return cursorTour(l, s);
+      case "parallax_layers": return parallaxLayers(l, s);
+      case "tilt_reveal": return tiltReveal(l, s);
+      case "exploded_view": return explodedView(l, s);
+      case "pull_back": return pullBack(l, s);
+      case "terminal_hop": return terminalHop(l, s);
+      case "skeleton_type": return skeletonType(l, s);
+      case "brand_frame": return brandFrame(l, s);
+      case "scan_annotate": return scanAnnotate(l, s);
+      case "panel_to_canvas": return panelToCanvas(l, s);
+      case "crane_rise": return craneRise(l, s);
+      case "dataviz_landscape": return datavizLandscape(l, s);
+      case "icon_bloom": return iconBloom(l, s);
+      case "input_morph": return inputMorph(l, s);
+      case "trailer_bumper": return trailerBumper(l, s);
+      case "card_tumble": return cardTumble(l, s);
+      case "barn_door": return barnDoor(l, s);
+      case "ink_bleed": return inkBleed(l, s);
+      case "portal_wipe": return portalWipe(l, s);
+      case "whip_brake": return whipBrake(l, s);
+      case "light_leak": return lightLeak(l, s);
+      case "doc_park": return docPark(l, s);
+      case "research_stack": return researchStack(l, s);
+      case "row_embed": return rowEmbed(l, s);
+      case "value_bars": return valueBars(l, s);
+      case "hub_map": return hubMap(l, s);
+      case "neon_forerun": return neonForerun(l, s);
+      case "waterfall_wall": return waterfallWall(l, s);
+      case "list_drift": return listDrift(l, s);
       case "illustration": return l.image ? illustration(l, s) : statement(l, s);
       default: return quote(l, s);
     }
