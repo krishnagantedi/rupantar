@@ -22,11 +22,12 @@ const VOCAL = /\b(vocal|vocals|voice|sing|singing|singer|song with|lyrics|rap|ch
 type Hit = { id: string; title: string; creator: string; url: string; license: string; source: string; seconds: number; landing: string };
 
 /** What Openverse returns for one search, trimmed, to see why results are filtered out */
-export async function rawSearch(q: string) {
-  const p = new URLSearchParams({ q, license: "cc0", category: "music", page_size: "10", mature: "false" });
+export async function rawSearch(query: string) {
+  const p = new URLSearchParams(query);
+  p.set("page_size", "10");
   const res = await fetch(`https://api.openverse.org/v1/audio/?${p}`, { headers: { "User-Agent": "Rupantar/1.0 (rupantar.vercel.app)" }, cache: "no-store" });
   const body = (await res.json().catch(() => ({}))) as { result_count?: number; results?: Record<string, unknown>[]; detail?: unknown };
-  return { status: res.status, count: body.result_count, detail: body.detail, results: (body.results ?? []).map((r) => ({ title: r.title, license: r.license, filetype: r.filetype, duration: r.duration, source: r.source, category: r.category, url: String(r.url).slice(0, 80) })) };
+  return { status: res.status, count: body.result_count, detail: body.detail, results: (body.results ?? []).map((r) => ({ title: r.title, tags: ((r.tags as { name: string }[] | undefined) ?? []).slice(0, 6).map((t) => t.name), license: r.license, filetype: r.filetype, duration: r.duration, source: r.source, category: r.category, url: String(r.url).slice(0, 80) })) };
 }
 
 export async function findFree(mood: string): Promise<Hit[]> {
