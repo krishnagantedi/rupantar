@@ -34,6 +34,8 @@ final class PersonGraphics {
     static final class Moment {
         long fromUs, toUs;
         String look = "word", main = "", label = "", number = "", icon = "", query = "";
+        /** Composed from building blocks by the planner; when present it's drawn instead of the look */
+        JSONObject comp;
         final List<Item> items = new ArrayList<>();
     }
 
@@ -53,10 +55,13 @@ final class PersonGraphics {
     private boolean centre;
 
     /** moments: [{ startMs, endMs, look, main, label, number, icon, query, items: [{icon,label,number}] }], times in the finished clip */
-    PersonGraphics(AssetManager assets, JSONArray in, int accent) {
+    private final Composer composer;
+
+    PersonGraphics(AssetManager assets, JSONArray in, int accent, int accent2, java.util.Map<String, Bitmap> logos) {
         this.accent = accent;
         heavy = FormulaOverlays.inter(assets, 900);
         bold = FormulaOverlays.inter(assets, 700);
+        composer = new Composer(FormulaOverlays.inter(assets, 500), bold, heavy, accent, accent2, logos);
         clear.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
@@ -74,6 +79,8 @@ final class PersonGraphics {
             m.number = o.optString("number", "");
             m.icon = o.optString("icon", "");
             m.query = o.optString("query", "");
+            JSONObject comp = o.optJSONObject("comp");
+            if (comp != null && comp.optJSONArray("elements") != null && comp.optJSONArray("elements").length() > 0) m.comp = comp;
             JSONArray its = o.optJSONArray("items");
             for (int k = 0; its != null && k < its.length() && k < 4; k++) {
                 JSONObject it = its.optJSONObject(k);
@@ -101,6 +108,10 @@ final class PersonGraphics {
         for (Moment x : moments) if (t >= x.fromUs && t < x.toUs) { m = x; break; }
         if (m == null) return blank;
         c.drawPaint(clear);
+        if (m.comp != null) {
+            composer.draw(c, m.comp, (t - m.fromUs) / 1e6f, (m.toUs - t) / 1e6f, face);
+            return frame;
+        }
         float fx = face == null ? 0.5f : face[0], fy = face == null ? 0.3f : face[1], fh = face == null || face[2] < 0.04f ? 0.16f : face[2];
         float s = (t - m.fromUs) / 1e6f, left = (m.toUs - t) / 1e6f;
         float out = left < 0.28f ? Math.max(0, left / 0.28f) : 1f;

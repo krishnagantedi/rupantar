@@ -329,8 +329,16 @@ public class ClipsPlugin extends Plugin {
                 // Logos for named brands: official files in the site's /brands folder (a plain icon when there isn't one)
                 java.util.Map<String, Bitmap> logos = new java.util.HashMap<>();
                 org.json.JSONArray badgesIn = scenePlan == null ? null : scenePlan.optJSONArray("badges");
-                for (int i = 0; badgesIn != null && i < badgesIn.length(); i++) {
-                    String brand = badgesIn.getJSONObject(i).optString("brand", "");
+                List<String> brands = new ArrayList<>();
+                for (int i = 0; badgesIn != null && i < badgesIn.length(); i++) brands.add(badgesIn.getJSONObject(i).optString("brand", ""));
+                // and the logos in composed graphics
+                org.json.JSONArray personAll = scenePlan == null ? null : scenePlan.optJSONArray("person");
+                for (int i = 0; personAll != null && i < personAll.length(); i++) {
+                    JSONObject comp = personAll.getJSONObject(i).optJSONObject("comp");
+                    org.json.JSONArray els = comp == null ? null : comp.optJSONArray("elements");
+                    for (int j = 0; els != null && j < els.length(); j++) if ("logo".equals(els.getJSONObject(j).optString("type"))) brands.add(els.getJSONObject(j).optString("brand", ""));
+                }
+                for (String brand : brands) {
                     if (brand.isEmpty() || logos.containsKey(brand)) continue;
                     Bitmap logo = null;
                     try {
@@ -504,6 +512,7 @@ public class ClipsPlugin extends Plugin {
                     if (sceneStyle == null) sceneStyle = scenePlan.optJSONObject("style");
                 }
                 final org.json.JSONArray cutLines = sceneLines, personMoments = personOut;
+                final java.util.Map<String, Bitmap> brandLogos = logos;
                 final JSONObject cutStyle = sceneStyle;
                 job.note = notes.isEmpty() ? null : String.join(" ", notes);
                 handler.post(() -> {
@@ -512,7 +521,7 @@ public class ClipsPlugin extends Plugin {
                     publishJobs(true);
                     enqueue(job, () -> {
                         job.stage = "rendering";
-                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook, captionsTop, captionDoc, cutLines, cutStyle, badges, personMoments);
+                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook, captionsTop, captionDoc, cutLines, cutStyle, badges, personMoments, brandLogos);
                     });
                 });
                 voice = null; // handed to the render, which cleans it up
@@ -686,17 +695,20 @@ public class ClipsPlugin extends Plugin {
     private void formulaOnMain(Job job, Uri uri, JSObject steps, String title, float aspect, List<SmartFrame.Shot> shots, List<long[]> pieces,
                                List<FormulaOverlays.Cap> caps, List<Long> picUs, List<Bitmap[]> picFrames, long totalUs, float gain, File voice,
                                SmartFrame.FaceTrack track, JSObject captionLook, boolean captionsTop, JSObject captionDoc,
-                               org.json.JSONArray cutLines, JSONObject cutStyle, List<FormulaOverlays.BadgeSpec> badges, org.json.JSONArray personMoments) {
+                               org.json.JSONArray cutLines, JSONObject cutStyle, List<FormulaOverlays.BadgeSpec> badges, org.json.JSONArray personMoments, java.util.Map<String, Bitmap> brandLogos) {
         try {
             // Graphics around the speaker: one drawer, in the video style's accent colour
             PersonGraphics person = null;
             if (personMoments != null && personMoments.length() > 0) {
-                int accent = 0xFFFF4D4D;
+                int accent = 0xFFFF4D4D, accent2 = 0xFFFFD23F;
                 try {
                     JSONObject pal = cutStyle == null ? null : cutStyle.optJSONObject("palette");
-                    if (pal != null) accent = Color.parseColor(pal.optString("a1", "#FF4D4D"));
+                    if (pal != null) {
+                        accent = Color.parseColor(pal.optString("a1", "#FF4D4D"));
+                        accent2 = Color.parseColor(pal.optString("a2", "#FFD23F"));
+                    }
                 } catch (Exception ignored) { }
-                person = new PersonGraphics(getContext().getAssets(), personMoments, accent);
+                person = new PersonGraphics(getContext().getAssets(), personMoments, accent, accent2, brandLogos);
             }
             // One renderer draws every cut-in graphic; each piece looks through it at its own times
             KeynoteRenderer cutIns = null;

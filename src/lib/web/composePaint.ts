@@ -54,6 +54,11 @@ function rgba(hex: string, a: number) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${clamp01(a)})`;
 }
 
+/** An icon that stands in for a brand until its official logo file is added */
+export function brandIcon(b: string) {
+  return ({ youtube: "play", spotify: "play", netflix: "play", instagram: "video", snapchat: "video", whatsapp: "chat", telegram: "chat", x: "chat", facebook: "users", linkedin: "users", google: "search", chatgpt: "sparkle", claude: "sparkle", gemini: "sparkle", amazon: "gift", flipkart: "gift", zomato: "food", swiggy: "food", paytm: "wallet", phonepe: "wallet", gpay: "wallet", apple: "phone", android: "phone", windows: "grid" } as Record<string, string>)[b] ?? "star";
+}
+
 export function countUp(s: string, p: number) {
   const m = /(\d[\d,]*\.?\d*)/.exec(s);
   if (!m) return s;
@@ -142,16 +147,21 @@ export function drawComp(c: Ctx, comp: Comp, s: number, left: number, face: Face
       }
       case "icon": {
         const r = size * 0.75;
-        if (e.bg === "disc") { c.fillStyle = col(e.color === "dark" ? "white" : e.color ?? "accent", a); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+        if (e.bg === "disc") { c.fillStyle = col(e.color ?? "accent", a); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
         if (e.bg === "ring") { c.strokeStyle = col(e.color ?? "accent", a); c.lineWidth = size * 0.07; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke(); }
-        const ink = e.bg === "disc" ? (e.color === "dark" ? `rgba(16,16,22,${a})` : `rgba(255,255,255,${a})`) : col(e.color ?? "white", a);
+        // On a disc the icon takes the opposite tone, so a white disc gets a dark icon
+        const ink = e.bg === "disc" ? (e.color === "white" || e.color === "muted" ? `rgba(16,16,22,${a})` : `rgba(255,255,255,${a})`) : col(e.color ?? "white", a);
         drawIcon(c as CanvasRenderingContext2D, e.name || "sparkle", x - size * 0.5, y - size * 0.5, size, ink);
         break;
       }
       case "logo": {
         const img = logos[e.brand ?? ""];
         if (img) { c.globalAlpha = a; c.drawImage(img, x - size * 0.6, y - size * 0.6, size * 1.2, size * 1.2); }
-        else { c.fillStyle = `rgba(255,255,255,${a * 0.92})`; c.beginPath(); c.roundRect(x - size * 0.6, y - size * 0.6, size * 1.2, size * 1.2, size * 0.28); c.fill(); text((e.brand ?? "?").slice(0, 2).toUpperCase(), x, y + size * 0.2, size * 0.55, 900, "rgba(16,16,22,1)", a, "center", size); }
+        else {
+          // No logo file for this brand: a fitting icon on a white tile
+          c.fillStyle = `rgba(255,255,255,${a * 0.94})`; c.beginPath(); c.roundRect(x - size * 0.6, y - size * 0.6, size * 1.2, size * 1.2, size * 0.3); c.fill();
+          drawIcon(c as CanvasRenderingContext2D, brandIcon(e.brand ?? ""), x - size * 0.4, y - size * 0.4, size * 0.8, `rgba(16,16,22,${a})`);
+        }
         break;
       }
       case "arrow": {

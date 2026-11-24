@@ -26,7 +26,7 @@ ${beats.map((b) => `[${b.i}] ${b.at.toFixed(1)}s ${b.text}`).join("\n")}
 Plan the edit:
 1. "graphics": moments where a graphic appears while those words are said. Each covers beats "from" to "to" (inclusive) and lasts 1.2 to 4 seconds.
    - Most graphics float AROUND THE SPEAKER, on the video, with no background ("place":"person"). COMPOSE each one fresh from building blocks so it shows exactly these words, like a top motion designer would: "comp": {"region": ..., "elements": [...]}.
-     Regions (you place elements inside with x,y from 0 to 1): "side" = the open space beside the face (x 0 is the edge next to the face, x 1 the frame edge; it moves to the chest if there's no room), "chest" = across the body below the chin (wide, about 900 x 500 px), "head" = above the head (about 900 x 350 px).
+     Regions (you place elements inside with x,y from 0 to 1): "side" = the open space beside the face, at least 430 x 480 px (x 0 is the edge next to the face, x 1 the frame edge; it moves to the chest if there's no room), "chest" = across the body below the chin (wide, about 900 x 500 px), "head" = above the head (about 900 x 350 px).
      Elements (all optional fields have sensible defaults; "at" = seconds after the graphic starts, stagger them so it builds):
        {"type":"text","text":"max 5 words, *key* word in stars","x","y","size":"xs|s|m|l|xl|xxl","weight":"bold|heavy","color":"white|accent|accent2|muted","align":"start|center|end","at","anim":"pop|rise|slam|type|fade|wipe"}
        {"type":"count","value":"2,000+","x","y","size","align","at","dur"}  a number counting up

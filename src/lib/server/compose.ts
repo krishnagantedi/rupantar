@@ -16,7 +16,7 @@ const TYPES = ["text", "count", "icon", "logo", "arrow", "bars", "line", "ring",
 const SIZE_ORDER = ["xs", "s", "m", "l", "xl", "xxl"] as const;
 const SIZE_PX: Record<string, number> = { xs: 34, s: 44, m: 60, l: 84, xl: 120, xxl: 170 };
 // The smallest each region can be (a narrow side beside a centred face), to check that text fits anywhere
-const REGION_PX: Record<Region, [number, number]> = { side: [430, 640], chest: [940, 480], head: [900, 340] };
+const REGION_PX: Record<Region, [number, number]> = { side: [430, 480], chest: [940, 480], head: [900, 340] };
 
 const num = (v: unknown, d: number, lo = 0, hi = 1) => {
   const n = Number(v);
@@ -113,18 +113,10 @@ function textBoxes(c: Comp): BoxPx[] {
 /** What's wrong with a composition after the fixes that can be made by rule (shrinking text that won't fit) */
 export function checkComp(c: Comp): string[] {
   const [rw] = REGION_PX[c.region];
-  // Text too wide: a size or two smaller, then flag
-  for (let pass = 0; pass < 2; pass++) {
-    for (const b of textBoxes(c)) {
-      if (b.l >= -10 && b.r <= rw + 10) continue;
-      const e = c.elements[b.i];
-      const k = SIZE_ORDER.indexOf((e.size as (typeof SIZE_ORDER)[number]) ?? "m");
-      if (k > 1) e.size = SIZE_ORDER[k - 1];
-    }
-  }
   const issues: string[] = [];
   const boxes = textBoxes(c);
-  for (const b of boxes) if (b.l < -10 || b.r > rw + 10) issues.push(`element ${b.i} ("${c.elements[b.i].text ?? c.elements[b.i].value}") is too wide for the ${c.region} region`);
+  // The renderer fits text to its region, so only text it would have to shrink a lot is a problem
+  for (const b of boxes) if (b.r - b.l > rw * 1.7) issues.push(`element ${b.i} ("${c.elements[b.i].text ?? c.elements[b.i].value}") is far too long for the ${c.region} region: shorten it`);
   for (let a = 0; a < boxes.length; a++)
     for (let b = a + 1; b < boxes.length; b++) {
       const A = boxes[a], B = boxes[b];
@@ -142,7 +134,7 @@ export async function reviewComps(items: { i: number; say: string; dur: number; 
   try {
     const res = await complete({
       system: "You are a meticulous motion designer checking layouts before render. Reply with one JSON object only.",
-      user: `These graphics float around a speaker in a vertical video. Each has problems found by a layout check. Fix each one: move, resize, shorten or drop elements so nothing overlaps or runs off its region, keeping the idea and the timing. Regions: "side" is at least 430 x 640 px, "chest" 940 x 480, "head" 900 x 340; x,y are 0-1 within the region; text sizes in px: xs 34, s 44, m 60, l 84, xl 120, xxl 170 (a heavy character is about 0.6 x the size wide).
+      user: `These graphics float around a speaker in a vertical video. Each has problems found by a layout check. Fix each one: move, resize, shorten or drop elements so nothing overlaps or runs off its region, keeping the idea and the timing. Regions: "side" is at least 430 x 480 px, "chest" 940 x 480, "head" 900 x 340; x,y are 0-1 within the region; text sizes in px: xs 34, s 44, m 60, l 84, xl 120, xxl 170 (a heavy character is about 0.6 x the size wide).
 
 ${items.map((it) => `#${it.i} (${it.dur.toFixed(1)} s) "${it.say}"\nissues: ${it.issues.join("; ")}\ncomp: ${JSON.stringify(it.comp)}`).join("\n\n")}
 

@@ -2,10 +2,37 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Sheet } from "@/components/Sheet";
+import type { Comp } from "@/lib/web/composePaint";
+
+/** A still of a composed graphic over a stand-in speaker, as it will sit around them in the clip */
+function CompStill({ comp, durMs, accent, accent2 }: { comp: Comp; durMs: number; accent: string; accent2: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    (async () => {
+      const canvas = ref.current;
+      if (!canvas) return;
+      const { drawComp } = await import("@/lib/web/composePaint");
+      const c = canvas.getContext("2d")!;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      const g = c.createLinearGradient(0, 0, 0, canvas.height);
+      g.addColorStop(0, "#3a3f47");
+      g.addColorStop(1, "#1d2026");
+      c.fillStyle = g;
+      c.fillRect(0, 0, canvas.width, canvas.height);
+      c.scale(canvas.width / 1080, canvas.height / 1920);
+      // the speaker: head and shoulders
+      c.fillStyle = "#59606b";
+      c.beginPath(); c.ellipse(540, 595, 105, 125, 0, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.roundRect(300, 760, 480, 1200, 200); c.fill();
+      drawComp(c, comp, Math.max(0.2, Math.min(durMs / 1000 - 0.45, 2.6)), 0.45, { x: 0.5, y: 0.31, h: 0.12 }, { accent, accent2 });
+    })().catch(() => undefined);
+  }, [comp, durMs, accent, accent2]);
+  return <canvas ref={ref} width={180} height={320} className="aspect-[9/16] w-[64px] shrink-0 rounded-[10px] border border-edge" aria-hidden="true" />;
+}
 
 export type SceneLine = { say: string; startMs: number; endMs: number; scene: Record<string, unknown>; alts: string[] };
 export type SceneBadge = { startMs: number; endMs: number; brand: string; icon: string; label: string };
-export type PersonMoment = { startMs: number; endMs: number; say: string; look: string; main: string; label: string; number: string; icon: string; query: string; items: { icon: string; label: string; number: string }[]; looks: string[] };
+export type PersonMoment = { startMs: number; endMs: number; say: string; look: string; main: string; label: string; number: string; icon: string; query: string; items: { icon: string; label: string; number: string }[]; looks: string[]; comp?: Comp };
 export type ScenePlan = { lines: SceneLine[]; person?: PersonMoment[]; badges: SceneBadge[]; style: Record<string, unknown> & { palette: unknown; fonts: unknown }; moods: string[] };
 
 const LOOK_NAMES: Record<string, [string, string]> = {
@@ -90,7 +117,11 @@ export function SceneTimeline({ plan, onChange, onClose, onMake, makeLabel }: { 
             const [name, hint] = LOOK_NAMES[m.look] ?? ["Graphic", ""];
             return (
               <li key={`p${it.i}-${m.look}`} className="flex gap-3 rounded-[18px] border border-edge bg-surface p-3">
-                <span className="flex aspect-[9/16] w-[64px] shrink-0 flex-col items-center justify-center rounded-[10px] border border-edge bg-raised px-1 text-center text-[11px] font-semibold leading-tight">{name}</span>
+                {m.comp ? (
+                  <CompStill comp={m.comp} durMs={m.endMs - m.startMs} accent={String((plan.style.palette as { a1?: string })?.a1 ?? "#ff4d4d")} accent2={String((plan.style.palette as { a2?: string })?.a2 ?? "#ffd23f")} />
+                ) : (
+                  <span className="flex aspect-[9/16] w-[64px] shrink-0 flex-col items-center justify-center rounded-[10px] border border-edge bg-raised px-1 text-center text-[11px] font-semibold leading-tight">{name}</span>
+                )}
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="font-mono text-[12px] text-ink-faint">{clock(m.startMs)}–{clock(m.endMs)} · around you</span>
                   <span className="line-clamp-2 text-[13px] text-ink-soft">&ldquo;{m.say}&rdquo;</span>
@@ -104,14 +135,14 @@ export function SceneTimeline({ plan, onChange, onClose, onMake, makeLabel }: { 
                   ) : (
                     <span className="text-[14px] font-semibold">{m.look === "number" ? `${m.number} ${m.label}` : m.look === "search" ? m.query || plainMain(m.main) : m.items.length && m.look !== "word" ? m.items.map((x) => x.label).join(m.look === "flow" ? " → " : m.look === "versus" ? " vs " : ", ") : plainMain(m.main)}</span>
                   )}
-                  <span className="text-[12px] text-ink-faint">{hint}</span>
+                  <span className="text-[12px] text-ink-faint">{m.comp ? "Designed for these words" : hint}</span>
                   <span className="mt-1 flex flex-wrap gap-1.5">
-                    {m.looks.length > 1 && (
-                      <button type="button" className="rounded-full border border-edge px-3 py-1.5 text-[12.5px]" onClick={() => setPerson(it.i, { ...m, look: m.looks[(m.looks.indexOf(m.look) + 1) % m.looks.length] })}>
-                        Change look
+                    {(m.comp || m.looks.length > 1) && (
+                      <button type="button" className="rounded-full border border-edge px-3 py-1.5 text-[12.5px]" onClick={() => setPerson(it.i, m.comp ? { ...m, comp: undefined } : { ...m, look: m.looks[(m.looks.indexOf(m.look) + 1) % m.looks.length] })}>
+                        {m.comp ? "Simpler look" : "Change look"}
                       </button>
                     )}
-                    {m.look !== "list" && m.look !== "chart" && m.look !== "flow" && m.look !== "versus" && (
+                    {!m.comp && m.look !== "list" && m.look !== "chart" && m.look !== "flow" && m.look !== "versus" && (
                       <button type="button" className="rounded-full border border-edge px-3 py-1.5 text-[12.5px]" onClick={() => setEditing(1000 + it.i)}>Edit text</button>
                     )}
                     <button type="button" className="rounded-full border border-edge px-3 py-1.5 text-[12.5px] text-ink-soft" onClick={() => onChange({ ...plan, person: person.filter((_, k) => k !== it.i) })}>Remove</button>
