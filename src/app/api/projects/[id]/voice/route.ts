@@ -6,6 +6,7 @@ import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
 import { pickStyle } from "@/lib/styles";
 import { cueShots, moodScore, moodsFrom, SHOTS, shotMenu } from "@/lib/shots";
+import { mixWav, musicFor, musicMood, within } from "@/lib/server/music";
 import { geminiAllowed } from "@/lib/server/spend";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
@@ -66,7 +67,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: project } = await supabase.from("projects").select("id, status, content_language, idea, prompt").eq("id", id).maybeSingle();
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string; look?: string; mood?: string; brief?: string; explainerOnly?: boolean } | null;
+  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string; look?: string; mood?: string; brief?: string; music?: boolean; explainerOnly?: boolean } | null;
   const voice = (body?.voice ?? "male") as VoiceId | ExpressiveId | "mine";
   if (typeof body?.index !== "number" || !(voice === "mine" || voice in VOICES || voice in EXPRESSIVE)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   let myVoice: string | null = null;
@@ -130,7 +131,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (meter.usd > 0) await record({ userId, projectId: id, video: videoId, kind: "failed", usd: meter.usd, detail: { short: body.index, parts: meter.parts } });
       return NextResponse.json({ error: "The AI couldn't plan the explainer right now (its writing service is unavailable). Try again in a few minutes." }, { status: 503 });
     }
-    const plan: Plan = story ? { theme: "dark", topic: story.topic, lines: [], source: story.source } : await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short, creatorBrief(project, body.brief)));
+    const plan: Plan = story ? { theme: "dark", topic: story.topic, lines: [], source: story.source, moods: [] } : await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short, creatorBrief(project, body.brief)));
     // 2. Each line is voiced separately with its own pace, then joined with real pauses
     // Expressive voices need the Gemini key; without it they fall back to the Sarvam voice of the same kind
     const speaker = myVoice
@@ -146,6 +147,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (body.transitions === "simple") lookStyle.variants.transition = 0;
     let voiceNote = voice in EXPRESSIVE && !("gemini" in speaker) ? "The expressive voice isn't available right now, so the standard voice was used." : "";
     const spoken = story ? story.lines : plan.lines;
+    // Background music is fetched (or made, while the library is small) alongside the voice
+    const musicTrack = body.music === false ? Promise.resolve(null) : within(musicFor(musicMood(story ? ["cinematic"] : plan.moods)), 90_000);
     const performed = await performLines(spoken, language, speaker).catch((e) => {
       if (!("gemini" in speaker)) throw e;
       // Gemini voice busy or failing: read it with the Sarvam voice of the same kind instead
@@ -155,10 +158,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         : "The expressive voice didn't respond, so the standard voice was used.";
       return performLines(spoken, language, { stock: (voice === "xfemale" ? "female" : "male") as VoiceId });
     });
+    // Music under the voice; timings don't change because the length doesn't
+    // (speech-to-text and the presenter's lip sync keep the clean voice)
+    const cleanWav = performed.wav;
+    const track = await musicTrack;
+    if (track) performed.wav = mixWav(performed.wav, track);
+    console.log("music", track ? musicMood(story ? ["cinematic"] : plan.moods) : "none");
     if (story) {
       // Explainer: every word's moment (Scribe listens to the voice when it's set up), then shots and captions
       const heard = scribeReady()
-        ? await scribeWords(new Blob([new Uint8Array(Buffer.from(performed.wav, "base64"))], { type: "audio/wav" }), language).catch((e) => {
+        ? await scribeWords(new Blob([new Uint8Array(Buffer.from(cleanWav, "base64"))], { type: "audio/wav" }), language).catch((e) => {
             console.warn("scribe on voice failed", e);
             return null;
           })
@@ -199,7 +208,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     let presenter: { id?: string; error?: string } | null = null;
     if (presenterFor) {
       const female = voice === "female" || voice === "xfemale";
-      presenter = await startPresenter({ userId: presenterFor, projectId: id, wavBase64: performed.wav, gender: female ? "female" : "male", bg: lookStyle.palette.bg }).catch((e) => {
+      presenter = await startPresenter({ userId: presenterFor, projectId: id, wavBase64: cleanWav, gender: female ? "female" : "male", bg: lookStyle.palette.bg }).catch((e) => {
         console.error("presenter", e);
         return { error: "The presenter couldn't be started." };
       });
@@ -310,7 +319,7 @@ const DELIVERY: Record<string, string> = {
   question: "curious, genuinely asking",
   cta: "warm and persuasive, a friendly push",
 };
-type Plan = { theme: "dark" | "light"; topic: string; lines: PlannedLine[]; source: string };
+type Plan = { theme: "dark" | "light"; topic: string; lines: PlannedLine[]; source: string; moods: string[] };
 
 async function direct(language: LangId, style: WritingStyle, short: { hook: string; body: string; cta: string }, brief = ""): Promise<Plan> {
   // Leave time for the voice: stop directing after 70 s and use the built-in plan
@@ -330,7 +339,8 @@ async function direct(language: LangId, style: WritingStyle, short: { hook: stri
       const script = short.hook.length + short.body.length + short.cta.length;
       if (said < script * 0.5) throw new Error(`plan covers only ${said}/${script} characters`);
       console.log("storyboard", plan.moods.join(","), plan.lines.map((l) => l.shots[0] ?? "-").join(" "));
-      return { theme: "dark", topic: plan.topic || short.hook, lines: layOut(plan.lines, [...new Set([...moodsFrom(brief), ...plan.moods])]), source: DIRECTOR_VERSION };
+      const moods = [...new Set([...moodsFrom(brief), ...plan.moods])];
+      return { theme: "dark", topic: plan.topic || short.hook, lines: layOut(plan.lines, moods), source: DIRECTOR_VERSION, moods };
     } catch (e) {
       console.error(`director attempt ${attempt} failed`, e);
     }
@@ -514,7 +524,7 @@ function fallbackPlan(short: { hook: string; body: string; cta: string }, moods:
           : words.slice(0, 5).map((w) => ({ icon: iconFor(w), label: w, sub: "", number: "" })),
     };
   });
-  return { theme: "dark", topic: short.hook, source: "fallback", lines: layOut(lines, moods) };
+  return { theme: "dark", topic: short.hook, source: "fallback", lines: layOut(lines, moods), moods };
 }
 
 const NUMBER = /(?:[$₹€]\s?)?\d[\d,]*(?:\.\d+)?\s?(?:%|k|K|lakh|lakhs|crore|cr|L)?/;
