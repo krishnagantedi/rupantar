@@ -13,7 +13,9 @@ import type { FontSpec } from "@/lib/styles";
 
 export const OUT_W = 1080;
 export const OUT_H = 1920;
-const W = 720, H = 1280, M = 60, SCALE = OUT_W / W;
+const W = 720, H = 1280, M = 60;
+// Pixels per layout unit: set from the canvas on every frame, so the same painter draws a full-size video or a small preview
+let SCALE = OUT_W / W;
 type C = OffscreenCanvasRenderingContext2D;
 
 type Item = { icon: string; label: string; number: string; sub: string };
@@ -2764,7 +2766,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       c.rect(0, cy + size * 0.36 - size * 1.1 * inA, W, size * 1.1 * inA + 10);
       c.clip();
       // the panel is drawn off-screen, then poured into the letters as a pattern fixed to the screen
-      if (!maskBuf) maskBuf = new OffscreenCanvas(OUT_W, OUT_H);
+      if (!maskBuf || maskBuf.width !== c.canvas.width) maskBuf = new OffscreenCanvas(c.canvas.width, c.canvas.height);
       const prev = c;
       c = maskBuf.getContext("2d")!;
       c.setTransform(SCALE, 0, 0, SCALE, 0, 0);
@@ -9951,6 +9953,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     duration: total,
     draw(ctx: C, t: number) {
       c = ctx;
+      SCALE = ctx.canvas.width / W;
       c.save();
       c.setTransform(SCALE, 0, 0, SCALE, 0, 0);
       c.textBaseline = "alphabetic";

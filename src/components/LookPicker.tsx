@@ -3,6 +3,14 @@
 import { BASE_PALETTES, FONT_SETS, PALETTES, type FontSpec, type Palette } from "@/lib/styles";
 import { LIBRARY_STYLES, STYLE_CATEGORIES } from "@/lib/styleLibrary";
 import type { Look } from "@/lib/make";
+import { LookMotion } from "@/components/LookMotion";
+
+/* Captions in the preview: words come in one by one, the key word pops, then it loops */
+const CAPTION_LOOP = `@keyframes look-word{0%,4%{opacity:0;transform:translateY(40%)}10%,88%{opacity:1;transform:none}96%,100%{opacity:0}}
+@keyframes look-key{0%,40%{opacity:0;transform:scale(.6)}48%{opacity:1;transform:scale(1.12)}54%,88%{opacity:1;transform:none}96%,100%{opacity:0}}
+.look-word{display:inline-block;animation:look-word 3.6s cubic-bezier(.2,.8,.2,1) infinite both}
+.look-key{animation:look-key 3.6s cubic-bezier(.2,.8,.2,1) infinite both}
+@media (prefers-reduced-motion:reduce){.look-word,.look-key{animation:none}}`;
 
 /* The same fonts the phone renders AI videos with, as small Latin-only web copies */
 const fam = (f: FontSpec) => `look-${f.file.replace(/\.ttf$/, "")}`;
@@ -24,7 +32,7 @@ const AUTO_PALETTE = PALETTES[0];
 const AUTO_TYPE = "keynote";
 
 /** A Short's opening frame in one font pairing and palette */
-export function LookSample({ type, palette, size = 16 }: { type: string; palette: Palette; size?: number }) {
+export function LookSample({ type, palette, size = 16, animate = false }: { type: string; palette: Palette; size?: number; animate?: boolean }) {
   const { set } = FONT_SETS[type] ?? FONT_SETS[AUTO_TYPE];
   const caps = type === "poster" || type === "condensed";
   return (
@@ -33,7 +41,13 @@ export function LookSample({ type, palette, size = 16 }: { type: string; palette
         style={{ ...face(set.display), color: palette.ink, letterSpacing: `${set.spacing}em`, lineHeight: 0.98, fontSize: `${size}px` }}
         className={caps ? "uppercase" : ""}
       >
-        Nobody tells you
+        {animate
+          ? ["Nobody", "tells", "you"].map((w, i) => (
+              <span key={w} className="look-word" style={{ animationDelay: `${i * 0.18}s`, marginRight: "0.25em" }}>
+                {w}
+              </span>
+            ))
+          : "Nobody tells you"}
       </span>
       <span
         style={{
@@ -44,7 +58,7 @@ export function LookSample({ type, palette, size = 16 }: { type: string; palette
           lineHeight: 1,
           fontSize: `${(set.minimal ? 1 : set.accentScale ?? 1) * size}px`,
         }}
-        className={`${set.highlight ? "rounded-[4px] px-1" : ""} ${set.minimal ? "mt-0.5 px-1" : ""} ${caps ? "uppercase" : ""}`}
+        className={`${set.highlight ? "rounded-[4px] px-1" : ""} ${set.minimal ? "mt-0.5 px-1" : ""} ${caps ? "uppercase" : ""} ${animate ? "look-key inline-block origin-left" : ""}`}
       >
         this part
       </span>
@@ -60,10 +74,10 @@ export function LookPicker({ look, onChange, captions }: { look: Look; onChange:
 
   return (
     <div>
-      <style>{FACES}</style>
+      <style>{FACES + CAPTION_LOOP}</style>
 
-      {/* Live preview: a tiny vertical frame */}
-      <div className="flex items-stretch gap-4">
+      {/* Live preview: a tiny vertical frame that plays the look; it stays in view while the styles below scroll */}
+      <div className="sticky top-0 z-10 -mx-5 flex items-stretch gap-4 bg-bg/95 px-5 py-2 backdrop-blur">
         <div
           className="relative flex aspect-[9/16] w-[112px] shrink-0 flex-col justify-end overflow-hidden rounded-[18px] border border-edge p-3 transition-colors duration-300"
           style={{ background: shown.bg }}
@@ -72,10 +86,11 @@ export function LookPicker({ look, onChange, captions }: { look: Look; onChange:
           <span className="absolute left-3 top-3 h-1.5 w-8 rounded-full opacity-60" style={{ background: shown.a2 }} />
           <span className="absolute right-3 top-8 h-10 w-10 rounded-full opacity-90" style={{ background: shown.a1 }} />
           <span className="absolute right-9 top-14 h-6 w-6 rounded-[6px] opacity-70" style={{ background: shown.a3 }} />
-          <LookSample type={type} palette={shown} size={13} />
+          <LookSample type={type} palette={shown} size={13} animate={captions} />
           <span className="mt-2 h-1 w-full rounded-full opacity-25" style={{ background: shown.ink }}>
             <span className="block h-full w-2/5 rounded-full" style={{ background: shown.a1 }} />
           </span>
+          {!captions && <LookMotion type={type} palette={shown} className="absolute inset-0 h-full w-full" />}
         </div>
         <div className="flex min-w-0 flex-1 flex-col justify-center">
           <p className="text-[15px] font-semibold tracking-[-0.01em]">
