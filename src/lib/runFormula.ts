@@ -71,12 +71,12 @@ export function phrasesFor(segments: Segment[] | undefined, range: { startSec: n
 
 /** Starts one Short with the formula. uri is needed for clip formulas; captionDoc carries captions edited by hand. */
 export async function runFormula(formula: Formula, project: ProjectRef, ref: ShortRef, uri: string | null, captionDoc?: unknown) {
-  const { Clips, captionsFor } = await import("@/lib/native/clips");
+  const { Clips, captionsFor, startAi } = await import("@/lib/native/clips");
   const info = { projectId: project.id, projectTitle: project.title, shortIndex: ref.index, title: ref.short.hook };
 
   if (formula.kind === "ai") {
     const s = formula.steps;
-    return Clips.makeAiFromServer({
+    return startAi({
       ...info,
       baseUrl: window.location.origin,
       body: {

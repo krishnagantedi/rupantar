@@ -120,3 +120,49 @@ export function captionsFor(segments: { start: number; end: number; text: string
   }
   return out;
 }
+
+type AiRequest = JobInfo & { baseUrl: string; body: Record<string, unknown> };
+const KEPT = "rupantar.aiRequests";
+
+function keptRequests(): Record<string, AiRequest> {
+  try {
+    return JSON.parse(localStorage.getItem(KEPT) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+/** Starts an AI video on the phone and keeps its request, so a failed one can be tried again */
+export async function startAi(o: AiRequest): Promise<VideoJob> {
+  const job = await Clips.makeAiFromServer(o);
+  try {
+    const all = keptRequests();
+    all[job.id] = o;
+    const ids = Object.keys(all);
+    for (const id of ids.slice(0, Math.max(0, ids.length - 40))) delete all[id];
+    localStorage.setItem(KEPT, JSON.stringify(all));
+  } catch {}
+  return job;
+}
+
+/** Makes a failed AI video again with the same settings; false when this phone doesn't have its settings */
+export async function retryAi(job: VideoJob): Promise<boolean> {
+  const req = keptRequests()[job.id];
+  if (!req) return false;
+  await startAi({ ...req, baseUrl: window.location.origin });
+  await Clips.deleteJob({ id: job.id }).catch(() => {});
+  try {
+    const all = keptRequests();
+    delete all[job.id];
+    localStorage.setItem(KEPT, JSON.stringify(all));
+  } catch {}
+  return true;
+}
+
+/** A failure message a person can act on */
+export function plainError(message: string | undefined) {
+  const m = message ?? "";
+  if (/connection reset|timed? ?out|unable to resolve host|failed to connect|network|socket|eof|broken pipe|connection abort/i.test(m))
+    return "The internet connection dropped while it was being made. Try again.";
+  return m;
+}

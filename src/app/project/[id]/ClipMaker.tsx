@@ -328,10 +328,10 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       }
       return;
     }
-    const { Clips } = await import("@/lib/native/clips");
+    const { Clips, startAi } = await import("@/lib/native/clips");
     // Newer app builds do every step on the phone's side, so locking the screen doesn't stop it
     try {
-      await Clips.makeAiFromServer({
+      await startAi({
         baseUrl: window.location.origin,
         body: { index, voice, preset: look.preset || null, type: look.type || null, presenter: false, look: aiStyle.look, mood: aiStyle.mood || null, brief: brief || null, music: aiStyle.music, sfx: aiStyle.sfx },
         title: short.hook,

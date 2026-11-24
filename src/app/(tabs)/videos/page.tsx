@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { IconPlay, IconScript, IconUpload } from "@/components/icons";
 import { isApp } from "@/lib/native";
 import { useBackClose } from "@/lib/useBackClose";
-import type { VideoJob } from "@/lib/native/clips";
+import { plainError, type VideoJob } from "@/lib/native/clips";
 import { WebVideos } from "./WebVideos";
 import { CloudList } from "./CloudList";
 
@@ -57,6 +58,7 @@ const canPost = (j: VideoJob) => j.stage === "ready" && !!j.path && j.ytState !=
 /** Every clip and AI video made on this phone, with live progress */
 export default function VideosPage() {
   const app = useSyncExternalStore(noop, isApp, () => false);
+  const router = useRouter();
   const [jobs, setJobs] = useState<VideoJob[] | null>(null);
   const [filter, setFilter] = useState<"all" | "clip" | "ai">("all");
   const [note, setNote] = useState<string | null>(null);
@@ -82,9 +84,15 @@ export default function VideosPage() {
     return () => handle?.remove();
   }, []);
 
-  async function act(job: VideoJob, what: "play" | "share" | "delete") {
-    const { Clips } = await import("@/lib/native/clips");
+  async function act(job: VideoJob, what: "play" | "share" | "delete" | "retry") {
+    const { Clips, retryAi } = await import("@/lib/native/clips");
     try {
+      if (what === "retry") {
+        if (await retryAi(job)) {
+          setViewing(null);
+          setNote("Making it again. It keeps going if you lock the phone.");
+        } else router.push(`/project/${job.projectId}/?clip=${job.shortIndex}`);
+      }
       if (what === "play" && job.path) await Clips.play({ path: job.path });
       if (what === "share" && job.path) await Clips.share({ path: job.path, text: job.title });
       if (what === "delete") {
@@ -254,7 +262,7 @@ export default function VideosPage() {
 }
 
 /** One video, full screen, with everything you can do with it */
-function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () => void; onAct: (w: "play" | "share" | "delete") => void; onPost: () => void }) {
+function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () => void; onAct: (w: "play" | "share" | "delete" | "retry") => void; onPost: () => void }) {
   useBackClose(onClose);
   const working = job.stage === "preparing" || job.stage === "queued" || job.stage === "framing" || job.stage === "rendering";
   const [cancelNote, setCancelNote] = useState("");
@@ -332,7 +340,22 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
         <p className="mt-4 line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.02em]">{job.title}</p>
         {job.projectTitle && <p className="mt-0.5 truncate text-[12.5px] text-ink-faint">From {job.projectTitle}</p>}
         {job.note && <p className="mt-2 text-[12.5px] text-ink-soft">{job.note}</p>}
-        {job.stage === "failed" && <p className="mt-2 text-[12.5px] font-medium text-danger">{job.error || STAGE.failed}</p>}
+        {job.stage === "failed" && (
+          <>
+            <p className="mt-2 text-[12.5px] font-medium text-danger">{plainError(job.error) || STAGE.failed}</p>
+            {job.kind === "ai" ? (
+              <button type="button" className="btn btn-teal mt-3 w-full" onClick={() => onAct("retry")}>
+                Try again
+              </button>
+            ) : (
+              job.projectId && (
+                <Link href={`/project/${job.projectId}/?clip=${job.shortIndex}`} className="btn btn-teal mt-3 w-full">
+                  Try again
+                </Link>
+              )
+            )}
+          </>
+        )}
         {job.ytState === "uploading" && <p className="mt-2 text-[12.5px] text-teal" role="status">Posting to YouTube… {job.ytPercent ?? 0}%</p>}
         {job.ytState === "posted" && scheduled(job) && job.ytPublishAt && (
           <p className="mt-2 text-[12.5px] text-ink-soft">
@@ -362,7 +385,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
             {cancelNote && <p className="mt-1.5 text-center text-[12px] text-ink-soft">{cancelNote}</p>}
           </div>
         )}
-        {job.projectId && job.kind === "clip" && !working && (
+        {job.projectId && job.kind === "clip" && !working && job.stage !== "failed" && (
           <Link href={`/project/${job.projectId}/?clip=${job.shortIndex}`} className="btn btn-ghost mt-4 w-full">
             Edit captions and make again
           </Link>
