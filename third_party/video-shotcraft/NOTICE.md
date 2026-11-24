@@ -137,3 +137,25 @@ redesigned for Rupantar's content and colours, without the original copy, brandi
 | ui-entrance/neon-frame-forerun | layout `neon_forerun` |
 | ui-entrance/page-waterfall-wall (PageWaterfallWall) | layout `waterfall_wall` |
 | ui-entrance/list-reveal | layout `list_drift` |
+| camera/overhead-camera-moves (OverheadTabletopDrop) | layout `tabletop_drop` |
+| camera/space-camera-moves (DroneDiveLanding) | layout `drone_dive` |
+| camera/tension-camera-moves (BulletTimeFreezeOrbit) | layout `bullet_time` |
+| data/chart-live-moves (OscilloscopeStreamV2) | layout `oscilloscope` |
+| data/chart-live-moves (UnitDotSwarmRegroupV2) | layout `dot_swarm` |
+| data/gauge-readout-moves (TapeScrollFixedPointer) | layout `tape_pointer` |
+| effects/impact-feedback (AnimeImpact) | layout `anime_impact` |
+| effects/slam-entrance-moves (ImpactBurstKit) | layout `impact_burst` |
+| effects/slam-entrance-moves (KanadaPerspectiveSnap) | layout `kanada_snap` |
+| effects/spotlight-sweep-moves (GlowWakeSleepPanel) | layout `glow_wake` |
+| effects/spotlight-sweep-moves (SlideSpotlightPan) | layout `slide_spotlight` |
+| interaction/theme-switch-moves (PaletteThemeRipple) | layout `palette_ripple` |
+| transition/transition-hidden-cut (InvisibleCut) | layout `invisible_cut` |
+| ui-entrance/wall-reveal-moves (WireframeDrawOn) | layout `wireframe_draw` |
+| camera/graze-face-tour | layout `graze_tour` |
+| camera/steep-tilt-glide | layout `steep_glide` |
+| rhythm/sakuga-timing-shift | layout `sakuga_cut` |
+| ui-entrance/element-body-moves (ContactShadowLift) | layout `shadow_lift` |
+| interaction/glass-pill-dictation-typing | layout `dictation_pill` |
+| typography/pill-chip-slot-cycle-handled | layout `chip_handled` |
+| camera/crash-zoom-punch (CrashImpactReal) | layout `crash_stop` |
+| ui-entrance/page-waterfall-wall (VerticalTicker; itself from vibe-motion/skills) | layout `word_ticker` |

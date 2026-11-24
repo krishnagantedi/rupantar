@@ -8733,6 +8733,933 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     c.restore();
   }
 
+  /* ---------- video-shotcraft ports, batch 10: camera dives, live data and impacts ---------- */
+
+  /** overhead-tabletop-drop: cards lie on a table seen from above; the camera glides past, pauses, then drops into one */
+  function tabletopDrop(l: Line, s: number) {
+    const items = itemsOf(l, 3);
+    const n = items.length;
+    const target = Math.min(n - 1, 1);
+    const cw = 420, ch = 560, gap = 60;
+    const glide = ease(clamp((s - 0.2) / (1.0 * tempo)));
+    const drop = ease(clamp((s - 0.2 - 1.0 * tempo - 0.25) / 0.6));
+    const camX = (target - 1 + glide) * (cw + gap);
+    const flat = 0.45 + 0.55 * drop;
+    const z = 0.7 + 0.75 * drop;
+    c.fillStyle = mix(bg, "#000000", 0.25);
+    c.fillRect(0, 0, W, H);
+    c.save();
+    c.translate(W / 2, H * 0.55);
+    c.scale(z, z * flat);
+    c.translate(-camX, -ch / 2);
+    items.forEach((it, i) => {
+      const x = i * (cw + gap) - cw / 2;
+      c.save();
+      c.shadowColor = "rgba(0,0,0,.5)";
+      c.shadowBlur = 40;
+      c.shadowOffsetY = 30;
+      c.fillStyle = i === target ? mix(panelFill, accent, 0.1) : panelFill;
+      c.beginPath();
+      c.roundRect(x, 0, cw, ch, 26);
+      c.fill();
+      c.restore();
+      tile(x + 30, 30, 90, it.icon, 1);
+      const L = lay(plain(it.label), 54, F.black, cw - 60, 3);
+      drawLaid(L, x + 30, ch - 60 - L.height - (it.sub ? 40 : 0), cw - 60, ink, 1);
+      if (it.sub) text(plain(it.sub), x + 30, ch - 50, 28, F.medium, soft, 1, "left", cw - 60);
+    });
+    c.restore();
+    const L = lay(mainOf(l), 60, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0) * (1 - drop));
+  }
+
+  /** drone-dive-landing: the dashboard lies flat far below; the camera dives, levels out and lands on the hero card */
+  function droneDive(l: Line, s: number) {
+    const k = clamp((s - 0.2) / (1.4 * tempo));
+    const e = k < 0.6 ? (k / 0.6) ** 2 * 0.8 : 0.8 + 0.2 * (1 - (1 - (k - 0.6) / 0.4) ** 4);
+    const flat = 0.25 + 0.75 * e;
+    const z = 0.35 + 0.7 * e;
+    const pw = W - 80, ph = H - 300;
+    c.save();
+    c.translate(W / 2, H * 0.5);
+    c.scale(z, z * flat);
+    c.rotate((1 - e) * 0.35);
+    c.translate(-W / 2, -H / 2);
+    mockPage(40, 150, pw, ph, l, 1, e > 0.85 ? 0 : -1);
+    c.restore();
+    if (e > 0.9 && l.sub) text(l.sub, W / 2, H * 0.92, 36, F.medium, soft, clamp((e - 0.9) / 0.1), "center", W - 2 * M);
+  }
+
+  /** bullet-time-freeze-orbit: bars growing on a panel freeze mid-burst while the camera swings around them */
+  function bulletTime(l: Line, s: number) {
+    const items = itemsOf(l, 7);
+    const vals = items.map((x, i) => numberOf(x.number || "") || 3 + i * 1.5);
+    const max = Math.max(...vals);
+    const freeze = 0.9 * tempo;
+    const t = Math.min(s, freeze) + Math.max(0, s - freeze - 1.4) ;
+    const orbit = s > freeze ? Math.sin(clamp((s - freeze) / 1.4) * Math.PI) * 0.5 : 0;
+    const pw = W - 2 * M, ph = 560, cx = W / 2, cy = H * 0.52;
+    c.save();
+    c.translate(cx, cy);
+    c.transform(Math.cos(orbit), Math.sin(orbit) * 0.15, -Math.sin(orbit) * 0.3, 1, 0, 0);
+    c.scale(1 - 0.08 * Math.abs(orbit), 1);
+    c.fillStyle = dark ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.05)";
+    c.beginPath();
+    c.roundRect(-pw / 2, -ph / 2, pw, ph, 26);
+    c.fill();
+    const bw = (pw - 80) / items.length;
+    items.forEach((it, i) => {
+      const g = ease(clamp((t - 0.1 - i * 0.07) / 0.6));
+      const h = (vals[i] / max) * (ph - 160) * g;
+      const x = -pw / 2 + 40 + i * bw, y = ph / 2 - 60;
+      c.fillStyle = i === items.length - 1 ? accent : mix(accent, bg, 0.4);
+      c.fillRect(x + 6, y - h, bw - 12, h);
+      // particles spraying from the top, frozen in mid-air
+      for (let p = 0; p < 6; p++) {
+        const pt = clamp((t - 0.2 - i * 0.07 - p * 0.05) / 0.8);
+        if (pt <= 0) continue;
+        c.fillStyle = rgba(accent, 0.8 * (1 - pt));
+        c.beginPath();
+        c.arc(x + bw / 2 + (rnd(i * 9 + p, 181) - 0.5) * 50, y - h - pt * 140, 4, 0, Math.PI * 2);
+        c.fill();
+      }
+      text(plain(it.label), x + bw / 2, y + 36, 20, F.mono, soft, 1, "center", bw);
+    });
+    c.restore();
+    if (s > freeze && s < freeze + 1.4) {
+      text("❚❚ frozen", W - M, 150, 24, F.mono, accentInk, 1, "right", 300);
+    }
+    const L = lay(mainOf(l), 64, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0));
+  }
+
+  /** oscilloscope-stream: a live trace scrolls left from a fixed write head, spikes once, then brakes to a stop */
+  function oscilloscope(l: Line, s: number) {
+    const stopAt = 2.0 * tempo;
+    const tt = s < stopAt ? s : stopAt + (1 - Math.exp(-(s - stopAt) * 4)) / 4;
+    const spike = 1.1 * tempo;
+    const x0 = M, x1 = W - M, cy = H * 0.52, amp = 110;
+    c.strokeStyle = rgba(accent, 0.12);
+    c.lineWidth = 1;
+    for (let gx = x0; gx <= x1; gx += 40) {
+      c.beginPath();
+      c.moveTo(gx, cy - 260);
+      c.lineTo(gx, cy + 260);
+      c.stroke();
+    }
+    for (let gy = -6; gy <= 6; gy++) {
+      c.beginPath();
+      c.moveTo(x0, cy + gy * 40);
+      c.lineTo(x1, cy + gy * 40);
+      c.stroke();
+    }
+    const sig = (t: number) => Math.sin(t * 7) * 0.5 + Math.sin(t * 13.3) * 0.25 + (Math.abs(t - spike) < 0.15 ? 2.2 * Math.sin(((t - spike + 0.15) / 0.3) * Math.PI) : 0);
+    c.save();
+    c.strokeStyle = accent;
+    c.shadowColor = accent;
+    c.shadowBlur = 12;
+    c.lineWidth = 3;
+    c.beginPath();
+    for (let x = x0; x <= x1; x += 3) {
+      const t = tt - (x1 - x) / 260;
+      if (t < 0) continue;
+      const y = cy - sig(t) * amp;
+      if (x === x0 || t - 3 / 260 < 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+    c.stroke();
+    c.restore();
+    c.fillStyle = "#ffffff";
+    c.beginPath();
+    c.arc(x1, cy - sig(tt) * amp, 7, 0, Math.PI * 2);
+    c.fill();
+    const hot = Math.abs(tt - spike) < 0.3;
+    const reading = plain(l.number || "");
+    if (reading) text(hot ? reading : reading.replace(/[\d.]+/, (m) => String(Math.round(parseFloat(m) * (0.4 + 0.1 * Math.sin(tt * 5)) ))), W - M, cy - 300, hot ? 80 : 56, F.black, hot ? accentInk : soft, 1, "right", W);
+    const L = lay(mainOf(l), 64, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0));
+    if (l.label) text(plain(l.label), M, cy + 330, 32, F.medium, soft, rise(s, 0.2), "left", W - 2 * M);
+  }
+
+  /** unit-dot-swarm-regroup: hundreds of dots scatter, cluster into groups, line up as bars, then form the number */
+  function dotSwarm(l: Line, s: number) {
+    const items = itemsOf(l, 3);
+    const big = plain(l.number || "100");
+    const N = 180;
+    const p1 = ease(clamp((s - 0.4) / 0.5)), p2 = ease(clamp((s - 1.1) / 0.5)), p3 = ease(clamp((s - 1.8) / 0.6));
+    // where each dot lands in the final number: sample points inside the digits
+    const size = Math.min(220, fit(big, F.black, 220, W - 2 * M));
+    if (!maskBuf || maskBuf.width !== 360) maskBuf = new OffscreenCanvas(360, 640);
+    const m = maskBuf.getContext("2d")!;
+    m.setTransform(1, 0, 0, 1, 0, 0);
+    m.clearRect(0, 0, 360, 640);
+    m.font = font(F.black, size / 2);
+    m.textAlign = "center";
+    m.fillStyle = "#000";
+    m.fillText(big, 180, 320 + size * 0.18);
+    const data = m.getImageData(0, 0, 360, 640).data;
+    const spots: [number, number][] = [];
+    for (let y = 0; y < 640; y += 5) for (let x = 0; x < 360; x += 5) if (data[(y * 360 + x) * 4 + 3] > 128) spots.push([x * 2, y * 2]);
+    const groups = Math.max(1, items.length);
+    for (let i = 0; i < N; i++) {
+      const g = i % groups;
+      const sx = rnd(i, 191) * W, sy = 200 + rnd(i, 192) * (H - 400);
+      const cx = W * ((g + 0.5) / groups), cyc = H * 0.5;
+      const ang = rnd(i, 193) * Math.PI * 2, rr = Math.sqrt(rnd(i, 194)) * 90;
+      const kx = cx + Math.cos(ang) * rr, ky = cyc + Math.sin(ang) * rr;
+      const per = Math.floor(i / groups), colW = (W - 2 * M) / groups;
+      const bx = M + g * colW + 30 + (per % 8) * 14, by = H * 0.72 - Math.floor(per / 8) * 14;
+      const sp = spots.length ? spots[(i * 7) % spots.length] : [W / 2, H / 2];
+      let x = sx + (kx - sx) * p1, y = sy + (ky - sy) * p1;
+      x += (bx - x) * p2;
+      y += (by - y) * p2;
+      x += (sp[0] - x) * p3;
+      y += (sp[1] - y) * p3;
+      c.fillStyle = g === groups - 1 ? accent : mix(accent, ink, 0.4 + 0.2 * g);
+      c.beginPath();
+      c.arc(x, y, 5, 0, Math.PI * 2);
+      c.fill();
+    }
+    if (p2 > 0.5 && p3 < 0.5)
+      items.forEach((it, g) => text(plain(it.label), M + g * ((W - 2 * M) / groups) + 80, H * 0.72 + 50, 24, F.bold, soft, 1 - p3 * 2, "center", 200));
+    const L = lay(mainOf(l), 60, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0));
+    if (p3 > 0.8 && l.label) text(plain(l.label), W / 2, H * 0.86, 34, F.medium, soft, clamp((p3 - 0.8) / 0.2), "center", W - 2 * M);
+  }
+
+  /** tape-scroll-fixed-pointer: a long scale slides past a pointer that never moves; the distance travelled is the value */
+  function tapePointer(l: Line, s: number) {
+    const target = numberOf(l.number || "50");
+    const k = clamp((s - 0.3) / (1.5 * tempo));
+    const e = k < 0.8 ? (k / 0.8) * 1.04 : 1.04 - 0.04 * ease((k - 0.8) / 0.2);
+    const v = target * e;
+    const cy = H * 0.5, px = W * 0.4, unit = 14;
+    for (let y = -40; y < H + 40; y += 2) {
+      const val = v + (cy - y) / unit;
+      if (Math.abs(val - Math.round(val)) > 0.04) continue;
+      const iv = Math.round(val);
+      if (iv < 0) continue;
+      const fade = 1 - Math.min(1, Math.abs(y - cy) / (H * 0.5));
+      const major = iv % 10 === 0;
+      c.fillStyle = rgba(ink, (major ? 0.7 : 0.3) * fade);
+      c.fillRect(px - (major ? 60 : 30), y, major ? 60 : 30, major ? 3 : 1.5);
+      if (major) text(String(iv), px - 80, y + 10, 26, F.mono, rgba(ink, 0.7 * fade), 1, "right", 160);
+    }
+    c.fillStyle = accent;
+    c.beginPath();
+    c.moveTo(px + 10, cy);
+    c.lineTo(px + 50, cy - 22);
+    c.lineTo(px + 50, cy + 22);
+    c.closePath();
+    c.fill();
+    const shown = plain(l.number || "").replace(/[\d.,]+/, String(Math.round(v)));
+    text(shown, px + 70, cy + 24, Math.min(72, fit(shown, F.black, 72, W - px - 90)), F.black, accentInk, 1, "left", W - px - 80);
+    const L = lay(mainOf(l), 60, F.black, W - 2 * M, 2);
+    c.fillStyle = rgba(bg, 0.85);
+    c.fillRect(0, 80, W, L.height + 80);
+    drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0));
+    if (l.label) text(plain(l.label), px + 70, cy + 70, 28, F.medium, soft, rise(s, 0.2), "left", W - px - 80);
+  }
+
+  /** anime-impact: the camera slams onto a card and for three frames the picture inverts with speed lines and colour fringing */
+  function animeImpact(l: Line, s: number) {
+    const items = itemsOf(l, 4);
+    const target = Math.min(items.length - 1, 1);
+    const hit = 0.9 * tempo;
+    const k = ease(clamp((s - 0.4) / (hit - 0.4)));
+    const cw = (W - 2 * M - 24) / 2, ch = 260, top = 360;
+    const tx = M + (target % 2) * (cw + 24) + cw / 2, ty = top + Math.floor(target / 2) * (ch + 24) + ch / 2;
+    const after = s - hit;
+    const shake = after > 0 ? 6 * Math.exp(-after / 0.06) * Math.sin(after * 120) : 0;
+    const z = 1 + 0.9 * k;
+    const draw = () => {
+      c.save();
+      c.translate(W / 2 + shake, H / 2);
+      c.scale(z, z);
+      c.translate(-(W / 2 + (tx - W / 2) * k), -(H / 2 + (ty - H / 2) * k));
+      const L = lay(mainOf(l), 64, F.black, W - 2 * M, 2);
+      drawLaid(L, M, 150, W - 2 * M, ink, 1);
+      items.forEach((it, i) => {
+        const x = M + (i % 2) * (cw + 24), y = top + Math.floor(i / 2) * (ch + 24);
+        card(x, y, cw, ch, 22, 1);
+        if (i === target) {
+          c.strokeStyle = accent;
+          c.lineWidth = 3;
+          c.beginPath();
+          c.roundRect(x, y, cw, ch, 22);
+          c.stroke();
+        }
+        tile(x + 20, y + 20, 60, it.icon, 1);
+        text(plain(it.number || ""), x + cw - 20, y + 66, 44, F.black, i === target ? accentInk : soft, 1, "right", cw - 100);
+        text(plain(it.label), x + 20, y + ch - 30, 32, F.black, ink, 1, "left", cw - 40);
+      });
+      c.restore();
+    };
+    draw();
+    if (after > 0 && after < 0.1) {
+      c.save();
+      c.globalCompositeOperation = "difference";
+      c.fillStyle = "#ffffff";
+      c.fillRect(0, 0, W, H);
+      c.restore();
+      c.strokeStyle = "rgba(0,0,0,.85)";
+      for (let i = 0; i < 60; i++) {
+        const a = rnd(i, 201) * Math.PI * 2, r0 = 160 + rnd(i, 202) * 120;
+        c.lineWidth = 1 + rnd(i, 203) * 4;
+        c.beginPath();
+        c.moveTo(W / 2 + Math.cos(a) * r0, H / 2 + Math.sin(a) * r0);
+        c.lineTo(W / 2 + Math.cos(a) * 1200, H / 2 + Math.sin(a) * 1200);
+        c.stroke();
+      }
+      c.fillStyle = "rgba(255,0,80,.18)";
+      c.fillRect(-8, 0, W, H);
+      c.fillStyle = "rgba(0,220,255,.18)";
+      c.fillRect(8, 0, W, H);
+    }
+  }
+
+  /** impact-burst-kit: a card slams into an empty slot; the shockwave visibly shoves the neighbouring cards aside */
+  function impactBurst(l: Line, s: number) {
+    const items = itemsOf(l, 3);
+    const n = items.length;
+    const hero = Math.floor(n / 2);
+    const hit = 0.7;
+    const cw = 200, ch = 280, gap = 24, total = n * cw + (n - 1) * gap, x0 = (W - total) / 2, y = H * 0.48;
+    const after = s - hit;
+    const shake = after > 0 ? 10 * Math.exp(-after / 0.07) * Math.sin(after * 90) : 0;
+    c.save();
+    c.translate(shake * 0.3, shake);
+    items.forEach((it, i) => {
+      const x = x0 + i * (cw + gap);
+      if (i === hero) {
+        c.setLineDash([8, 8]);
+        c.strokeStyle = rgba(ink, 0.3);
+        c.lineWidth = 2;
+        c.beginPath();
+        c.roundRect(x, y, cw, ch, 20);
+        c.stroke();
+        c.setLineDash([]);
+        const k = clamp((s - 0.25) / (hit - 0.25));
+        const sc = after > 0 ? 1 + 0.06 * Math.exp(-after / 0.1) * Math.cos(after * 30) : 2.4 - 1.4 * k * k;
+        c.save();
+        c.translate(x + cw / 2, y + ch / 2);
+        c.scale(sc, sc);
+        c.globalAlpha = clamp(k * 3);
+        c.fillStyle = accent;
+        c.shadowColor = "rgba(0,0,0,.4)";
+        c.shadowBlur = 30;
+        c.beginPath();
+        c.roundRect(-cw / 2, -ch / 2, cw, ch, 20);
+        c.fill();
+        c.restore();
+        if (after > 0) {
+          icon(it.icon, x + cw / 2 - 40, y + 50, 80, onAccent);
+          text(plain(it.label), x + cw / 2, y + ch - 40, 30, F.black, onAccent, 1, "center", cw - 20);
+        }
+        return;
+      }
+      const dir = i < hero ? -1 : 1;
+      const push = after > 0.05 ? 40 * Math.exp(-(after - 0.05) / 0.15) * Math.cos((after - 0.05) * 20) : 0;
+      card(x + dir * push, y, cw, ch, 20, rise(s, 0.05 * i));
+      icon(it.icon, x + dir * push + cw / 2 - 30, y + 50, 60, accent);
+      text(plain(it.label), x + dir * push + cw / 2, y + ch - 40, 26, F.bold, ink, rise(s, 0.05 * i), "center", cw - 20);
+    });
+    if (after > 0 && after < 0.6) {
+      const r = easeOut3(clamp(after / 0.45)) * 420;
+      c.strokeStyle = rgba(accent, 1 - clamp(after / 0.6));
+      c.lineWidth = 6;
+      c.beginPath();
+      c.arc(W / 2, y + ch / 2, r, 0, Math.PI * 2);
+      c.stroke();
+      for (let i = 0; i < 14; i++) {
+        const a = rnd(i, 211) * Math.PI * 2, d = easeOut3(clamp(after / 0.5)) * (200 + rnd(i, 212) * 200);
+        c.fillStyle = rgba(i % 2 ? accent : ink, 1 - clamp(after / 0.5));
+        c.fillRect(W / 2 + Math.cos(a) * d, y + ch / 2 + Math.sin(a) * d, 8, 8);
+      }
+    }
+    c.restore();
+    const L = lay(mainOf(l), 70, F.black, W - 2 * M, 2, "center");
+    drawLaid(L, M, 140, W - 2 * M, ink, rise(s, 0));
+    if (l.sub) text(l.sub, W / 2, H * 0.85, 36, F.medium, soft, rise(s - 1.1, 0), "center", W - 2 * M);
+  }
+
+  /** kanada-perspective-snap: a card whips in from the side in wild fish-eye perspective and snaps flat in the centre */
+  function kanadaSnap(l: Line, s: number) {
+    const k = clamp((s - 0.15) / 0.55);
+    const e = 1 - (1 - k) ** 4;
+    const snap = k >= 1 ? Math.exp(-(s - 0.7) / 0.08) * Math.cos((s - 0.7) * 40) : 0;
+    const persp = (1 - e) * 0.9 + snap * 0.12;
+    const cw = W - 2 * M - 20, ch = 640, cx = W / 2 - (1 - e) * 600, cy = H * 0.5;
+    c.save();
+    c.translate(cx, cy);
+    c.rotate((1 - e) * -0.5);
+    c.transform(1 - persp * 0.5, persp * 0.35, 0, 1 + persp * 0.3, 0, 0);
+    c.fillStyle = panelFill;
+    c.shadowColor = "rgba(0,0,0,.5)";
+    c.shadowBlur = 60;
+    c.beginPath();
+    c.roundRect(-cw / 2, -ch / 2, cw, ch, 30);
+    c.fill();
+    c.shadowColor = "transparent";
+    const g = c.createLinearGradient(-cw / 2, -ch / 2, cw / 2, ch / 2);
+    g.addColorStop(0, rgba(accent, 0.35));
+    g.addColorStop(1, rgba(accent2, 0.15));
+    c.fillStyle = g;
+    c.beginPath();
+    c.roundRect(-cw / 2 + 24, -ch / 2 + 24, cw - 48, 260, 20);
+    c.fill();
+    if (l.kicker) text(plain(l.kicker).toUpperCase(), -cw / 2 + 48, -ch / 2 + 80, 24, F.mono, accentInk, 1, "left", cw - 96);
+    const L = lay(mainOf(l), 64, F.black, cw - 80, 3);
+    drawLaid(L, -cw / 2 + 40, -ch / 2 + 320, cw - 80, ink, 1);
+    if (l.sub) text(l.sub, -cw / 2 + 40, ch / 2 - 50, 32, F.medium, soft, 1, "left", cw - 80);
+    c.restore();
+    if (k < 1) {
+      for (let i = 0; i < 12; i++) {
+        c.strokeStyle = rgba(ink, 0.15 * (1 - e));
+        c.lineWidth = 2;
+        const y = 200 + rnd(i, 221) * (H - 400);
+        c.beginPath();
+        c.moveTo(cx - 400, y);
+        c.lineTo(cx - 900, y);
+        c.stroke();
+      }
+    }
+  }
+
+  /** glow-wake-sleep-panel: a light sweeps left to right over a tilted panel, waking each part as it passes */
+  function glowWake(l: Line, s: number) {
+    const sweep = clamp((s - 0.2) / (1.8 * tempo));
+    const lx = -100 + sweep * (W + 300);
+    c.save();
+    c.translate(W / 2, H * 0.52);
+    c.transform(1, -0.12, 0.18, 1, 0, 0);
+    c.translate(-W / 2, -H * 0.52);
+    const pw = W - 100, ph = H * 0.6, px = 50, py = H * 0.22;
+    c.fillStyle = mix(bg, "#000000", 0.3);
+    c.beginPath();
+    c.roundRect(px, py, pw, ph, 24);
+    c.fill();
+    const items = itemsOf(l, 5);
+    const lit = (x: number) => clamp(1 - Math.abs(x - lx) / 260) + (x < lx ? 0.18 : 0);
+    const L = lay(mainOf(l), 56, F.black, pw - 60, 2);
+    drawLaid(L, px + 30, py + 40, pw - 60, rgba(ink, 0.2 + 0.8 * lit(px + pw / 3)), 1);
+    items.forEach((it, i) => {
+      const y = py + 80 + L.height + i * 90, x = px + 30;
+      const a = lit(x + 200);
+      c.fillStyle = rgba(ink, 0.05 + 0.08 * a);
+      c.beginPath();
+      c.roundRect(x, y, pw - 60, 72, 14);
+      c.fill();
+      icon(it.icon, x + 18, y + 18, 36, rgba(accent, 0.2 + 0.8 * a));
+      text(plain(it.label), x + 70, y + 46, 28, F.bold, rgba(ink, 0.2 + 0.8 * a), 1, "left", pw - 160);
+    });
+    // a glowing line along the top edge, lit where the light is
+    const g = c.createLinearGradient(lx - 220, 0, lx + 220, 0);
+    g.addColorStop(0, rgba(accent, 0));
+    g.addColorStop(0.5, rgba(mix(accent, "#b28dff", 0.5), 1));
+    g.addColorStop(1, rgba(accent, 0));
+    c.strokeStyle = g;
+    c.lineWidth = 4;
+    c.shadowColor = accent;
+    c.shadowBlur = 20;
+    c.beginPath();
+    c.roundRect(px, py, pw, ph, 24);
+    c.stroke();
+    c.restore();
+    const spot = c.createRadialGradient(lx, H * 0.45, 20, lx, H * 0.45, 380);
+    spot.addColorStop(0, "rgba(255,255,255,.1)");
+    spot.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = spot;
+    c.fillRect(0, 0, W, H);
+  }
+
+  /** slide-spotlight-pan: a page slides steadily left while a spotlight moves right across it, lighting what it touches */
+  function slideSpotlight(l: Line, s: number) {
+    const pan = s * 60;
+    const lx = 80 + clamp(s / (2.4 * tempo)) * (W - 160);
+    c.save();
+    c.translate(-pan + 60, 0);
+    mockPage(20, 160, W + 120, H - 320, l, 1, -1);
+    c.restore();
+    const dark2 = c.createRadialGradient(lx, H * 0.42, 60, lx, H * 0.42, 420);
+    dark2.addColorStop(0, "rgba(0,0,0,0)");
+    dark2.addColorStop(1, "rgba(0,0,0,.82)");
+    c.fillStyle = dark2;
+    c.fillRect(0, 0, W, H);
+    const g = c.createLinearGradient(lx - 200, 0, lx + 200, 0);
+    g.addColorStop(0, "rgba(178,141,255,0)");
+    g.addColorStop(0.5, "rgba(178,141,255,.9)");
+    g.addColorStop(1, "rgba(178,141,255,0)");
+    c.save();
+    c.shadowColor = "#b28dff";
+    c.shadowBlur = 18;
+    c.fillStyle = g;
+    c.fillRect(0, 158, W, 4);
+    c.restore();
+  }
+
+  /** palette-theme-ripple: a command is typed in a palette, and the gallery behind turns dark in a ripple from the centre */
+  function paletteRipple(l: Line, s: number) {
+    const items = itemsOf(l, 6);
+    const cmd = plain(l.label || "Switch to dark");
+    const per = 0.05 * tempo;
+    const typed = Math.max(0, Math.min(cmd.length, Math.floor((s - 0.4) / per)));
+    const go = 0.4 + cmd.length * per + 0.3;
+    const rip = clamp((s - go) / 0.7);
+    const R = ease(rip) * Math.hypot(W, H);
+    const cx = W / 2, cy = H * 0.55;
+    const grid = (night: boolean) => {
+      c.fillStyle = night ? "#111216" : "#f4f2ed";
+      c.fillRect(0, 0, W, H);
+      const cw = (W - 2 * M - 20) / 2;
+      items.forEach((it, i) => {
+        const x = M + (i % 2) * (cw + 20), y = 330 + Math.floor(i / 2) * 250;
+        c.fillStyle = night ? "#1d1f25" : "#ffffff";
+        c.beginPath();
+        c.roundRect(x, y, cw, 230, 20);
+        c.fill();
+        c.fillStyle = rgba(i % 2 ? accent : accent2, night ? 0.5 : 0.35);
+        c.beginPath();
+        c.roundRect(x + 14, y + 14, cw - 28, 140, 14);
+        c.fill();
+        text(plain(it.label), x + 18, y + 196, 26, F.bold, night ? "#eeeef0" : "#17181b", 1, "left", cw - 36);
+      });
+      const L = lay(mainOf(l), 60, F.black, W - 2 * M, 2);
+      drawLaid(L, M, 120, W - 2 * M, night ? "#eeeef0" : "#17181b", 1);
+    };
+    grid(false);
+    if (rip > 0) {
+      c.save();
+      c.beginPath();
+      c.arc(cx, cy, R, 0, Math.PI * 2);
+      c.clip();
+      grid(true);
+      c.restore();
+    }
+    if (s < go + 0.2) {
+      const pa = rise(s - 0.2, 0) * (1 - clamp((s - go) / 0.2));
+      c.save();
+      c.globalAlpha = pa;
+      c.fillStyle = "#ffffff";
+      c.shadowColor = "rgba(0,0,0,.4)";
+      c.shadowBlur = 50;
+      c.beginPath();
+      c.roundRect(M - 10, cy - 60, W - 2 * M + 20, 120, 24);
+      c.fill();
+      c.restore();
+      icon("search", M + 20, cy - 18, 36, "#666");
+      text(cmd.slice(0, typed), M + 70, cy + 12, 34, F.medium, "#17181b", pa, "left", W - 2 * M - 100);
+    }
+  }
+
+  /* ---------- video-shotcraft ports, batch 11: hidden cuts, blueprints and quiet beats ---------- */
+
+  /** invisible-cut: something blurry sweeps right past the lens and, hidden behind it, the scene swaps */
+  function invisibleCut(l: Line, s: number) {
+    const sw = clamp((s - 0.7) / 0.45);
+    const fx = W * 1.6 - sw * W * 2.2;
+    const swapped = fx < W * 0.5;
+    const L = lay(swapped ? mainOf(l) : plain(l.kicker || l.label || "Before"), swapped ? 92 : 80, F.black, W - 2 * M, 4, "center");
+    if (swapped) {
+      c.fillStyle = mix(bg, accent, 0.15);
+      c.fillRect(0, 0, W, H);
+    }
+    drawLaid(L, M, H * 0.45 - L.height / 2, W - 2 * M, swapped ? ink : rgba(ink, 0.75), 1);
+    if (swapped && l.sub) text(l.sub, W / 2, H * 0.45 + L.height / 2 + 60, 36, F.medium, soft, rise(s - 1.1, 0), "center", W - 2 * M);
+    if (sw > 0 && sw < 1) {
+      c.save();
+      c.filter = "blur(30px)";
+      c.fillStyle = mix(accent, "#000000", 0.4);
+      c.beginPath();
+      c.ellipse(fx, H / 2, W * 0.75, H * 0.9, 0.2, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+  }
+
+  /** wireframe-draw-on: the screen is drawn first as blueprint lines, then a glowing line sweeps across and makes it real */
+  function wireframeDraw(l: Line, s: number) {
+    const items = itemsOf(l, 4);
+    const draw = clamp((s - 0.1) / 0.9);
+    const sweep = clamp((s - 1.1) / (0.7 * tempo));
+    const sx = sweep * (W + 40) - 20;
+    const boxes: [number, number, number, number][] = [[M, 150, W - 2 * M, 150]];
+    items.forEach((_, i) => boxes.push([M + (i % 2) * ((W - 2 * M) / 2 + 8), 330 + Math.floor(i / 2) * 260, (W - 2 * M) / 2 - 8, 240]));
+    boxes.push([M, 330 + Math.ceil(items.length / 2) * 260, W - 2 * M, 90]);
+    c.fillStyle = rgba("#7aa2ff", 0.08);
+    for (let y = 20; y < H; y += 30) for (let x = 15; x < W; x += 30) c.fillRect(x, y, 2, 2);
+    // the real screen, revealed left of the sweep line
+    c.save();
+    c.beginPath();
+    c.rect(0, 0, Math.max(0, sx), H);
+    c.clip();
+    boxes.forEach(([x, y, w, h], i) => {
+      if (i === 0) {
+        const L = lay(mainOf(l), 56, F.black, w - 20, 2);
+        drawLaid(L, x + 10, y + 30, w - 20, ink, 1);
+      } else if (i === boxes.length - 1) {
+        c.fillStyle = accent;
+        c.beginPath();
+        c.roundRect(x, y, w, h, 20);
+        c.fill();
+        text(plain(l.sub || "Get started"), x + w / 2, y + h / 2 + 12, 32, F.black, onAccent, 1, "center", w);
+      } else {
+        const it = items[i - 1];
+        card(x, y, w, h, 20, 1);
+        tile(x + 18, y + 18, 56, it.icon, 1);
+        text(plain(it.label), x + 18, y + h - 50, 30, F.black, ink, 1, "left", w - 36);
+        if (it.sub || it.number) text(plain(it.sub || it.number), x + 18, y + h - 18, 22, F.medium, soft, 1, "left", w - 36);
+      }
+    });
+    c.restore();
+    // the blueprint, right of the sweep line
+    c.save();
+    c.beginPath();
+    c.rect(Math.max(0, sx), 0, W, H);
+    c.clip();
+    c.strokeStyle = "rgba(122,162,255,.75)";
+    c.lineWidth = 1.5;
+    boxes.forEach(([x, y, w, h], i) => {
+      const k = clamp(draw * (boxes.length + 1) - i);
+      if (k <= 0) return;
+      const per = 2 * (w + h);
+      c.setLineDash([per * k, per]);
+      c.beginPath();
+      c.roundRect(x, y, w, h, 20);
+      c.stroke();
+      c.setLineDash([]);
+      if (k > 0.6 && i > 0 && i < boxes.length - 1) {
+        c.strokeRect(x + 18, y + 18, 56, 56);
+        c.beginPath();
+        c.moveTo(x + 18, y + h - 60);
+        c.lineTo(x + w * 0.7, y + h - 60);
+        c.stroke();
+      }
+    });
+    c.restore();
+    if (sweep > 0 && sweep < 1) {
+      c.save();
+      c.fillStyle = "#ffffff";
+      c.shadowColor = accent;
+      c.shadowBlur = 24;
+      c.fillRect(sx - 1.5, 0, 3, H);
+      c.restore();
+      const g = c.createLinearGradient(sx - 120, 0, sx, 0);
+      g.addColorStop(0, rgba(accent, 0));
+      g.addColorStop(1, rgba(accent, 0.18));
+      c.fillStyle = g;
+      c.fillRect(sx - 120, 0, 120, H);
+    }
+  }
+
+  /** graze-face-tour: the camera skims low across the page surface; words float above it and settle onto it as it passes */
+  function grazeTour(l: Line, s: number) {
+    const items = itemsOf(l, 4);
+    const pan = ease(clamp((s - 0.2) / (1.8 * tempo)));
+    c.save();
+    c.translate(W / 2, H * 0.55);
+    c.transform(1, 0, -0.55, 0.55, 0, 0);
+    c.translate(-W / 2 - pan * 200, -H * 0.55 + 200 - pan * 600);
+    c.fillStyle = panelFill;
+    c.beginPath();
+    c.roundRect(20, 60, W + 300, H + 600, 26);
+    c.fill();
+    items.forEach((it, i) => {
+      const y = 200 + i * 260;
+      const land = ease(clamp((s - 0.4 - i * 0.35 * tempo) / 0.5));
+      const lift = (1 - land) * 80;
+      c.fillStyle = `rgba(0,0,0,${0.25 * (1 - land) + 0.05})`;
+      c.filter = `blur(${2 + 10 * (1 - land)}px)`;
+      c.fillRect(70, y - 30, 420, 60);
+      c.filter = "none";
+      c.save();
+      c.translate(0, -lift);
+      icon(it.icon, 70, y - 36, 56, accent);
+      text(plain(it.label), 150, y + 12, 52, F.black, ink, 0.4 + 0.6 * land, "left", 600);
+      c.restore();
+      c.fillStyle = rgba(ink, 0.08);
+      c.fillRect(70, y + 70, 600, 2);
+    });
+    c.restore();
+    const L = lay(mainOf(l), 60, F.black, W - 2 * M, 2);
+    c.fillStyle = rgba(bg, 0.85);
+    c.fillRect(0, 70, W, L.height + 90);
+    drawLaid(L, M, 100, W - 2 * M, ink, rise(s, 0));
+  }
+
+  /** steep-tilt-glide: a page held at a steep angle slides sideways through 3D while the camera stays put */
+  function steepGlide(l: Line, s: number) {
+    const slide = s * 90 - 120;
+    c.save();
+    c.translate(W / 2, H * 0.55);
+    c.transform(0.62, -0.32, 0, 1, 0, 0);
+    c.translate(-W / 2 - slide, -H * 0.55);
+    mockPage(-200, 220, W + 500, H - 380, l, 1, -1);
+    c.restore();
+    const fade = c.createLinearGradient(0, 0, W, 0);
+    fade.addColorStop(0, rgba(bg, 0.9));
+    fade.addColorStop(0.25, rgba(bg, 0));
+    fade.addColorStop(0.8, rgba(bg, 0));
+    fade.addColorStop(1, rgba(bg, 0.9));
+    c.fillStyle = fade;
+    c.fillRect(0, 0, W, H);
+    if (l.sub) text(l.sub, W / 2, H * 0.92, 36, F.medium, soft, rise(s, 0.3), "center", W - 2 * M);
+  }
+
+  /** sakuga-timing-shift: drawn like an animator's sheet, the motion steps on threes, then snaps to smooth ones */
+  function sakugaCut(l: Line, s: number) {
+    c.fillStyle = dark ? "#f2eee4" : "#fbf8f0";
+    c.fillRect(0, 0, W, H);
+    const pen = "#1c1a17";
+    c.fillStyle = "rgba(28,26,23,.15)";
+    [W * 0.3, W / 2, W * 0.7].forEach((x) => {
+      c.beginPath();
+      c.arc(x, 60, 14, 0, Math.PI * 2);
+      c.fill();
+    });
+    c.strokeStyle = "rgba(90,140,220,.25)";
+    for (let y = 120; y < H; y += 40) {
+      c.beginPath();
+      c.moveTo(40, y);
+      c.lineTo(W - 40, y);
+      c.stroke();
+    }
+    const smoothAt = 1.3 * tempo;
+    const step = s < smoothAt ? Math.floor(s * 8) / 8 : s;
+    const ang = step * 2.4;
+    const cx = W / 2, cy = H * 0.5;
+    for (let g = 0; g < (s < smoothAt ? 3 : 1); g++) {
+      const ga = ang - g * 0.3;
+      c.globalAlpha = g === 0 ? 1 : 0.18;
+      c.save();
+      c.translate(cx + Math.cos(ga) * 160, cy + Math.sin(ga) * 220);
+      c.rotate(ga);
+      c.strokeStyle = pen;
+      c.lineWidth = 5;
+      c.fillStyle = g === 0 ? accent2 : "transparent";
+      c.beginPath();
+      c.arc(0, 0, 60, 0, Math.PI * 2);
+      if (g === 0) c.fill();
+      c.stroke();
+      c.restore();
+    }
+    c.globalAlpha = 1;
+    text(s < smoothAt ? "ON 3s" : "ON 1s", W - 60, 140, 28, F.mono, accent2, 1, "right", 200);
+    const L = lay(mainOf(l), 72, F.black, W - 2 * M, 3);
+    drawLaid(L, M, H * 0.76, W - 2 * M, pen, rise(s, 0));
+  }
+
+  /** contact-shadow-lift: cards lying flat lift off the table one at a time as their name is called, shadow spreading */
+  function shadowLift(l: Line, s: number) {
+    const items = itemsOf(l, 3);
+    const n = items.length;
+    const per = 0.6 * tempo;
+    const cw = (W - 2 * M - (n - 1) * 20) / n, ch = 360, y = H * 0.48;
+    c.save();
+    c.translate(W / 2, y + ch / 2);
+    c.transform(1, 0, 0, 0.82, 0, 0);
+    c.translate(-W / 2, -(y + ch / 2));
+    items.forEach((it, i) => {
+      const x = M + i * (cw + 20);
+      const t = s - 0.3 - i * per;
+      const up = t > 0 ? ease(clamp(t / 0.3)) * (1 - ease(clamp((t - per + 0.1) / 0.3))) : 0;
+      const lift = up * 46;
+      c.save();
+      c.filter = `blur(${4 + up * 18}px)`;
+      c.fillStyle = `rgba(0,0,0,${0.35 - 0.15 * up})`;
+      c.beginPath();
+      c.roundRect(x + 6 + up * 10, y + 10 + up * 20, cw - 12, ch, 22);
+      c.fill();
+      c.restore();
+      c.save();
+      c.translate(x + cw / 2, y + ch / 2 - lift);
+      c.scale(1 + 0.04 * up, 1 + 0.04 * up);
+      c.translate(-(x + cw / 2), -(y + ch / 2));
+      c.fillStyle = up > 0.3 ? mix(panelFill, accent, 0.12) : panelFill;
+      c.beginPath();
+      c.roundRect(x, y, cw, ch, 22);
+      c.fill();
+      if (up > 0.3) {
+        c.strokeStyle = accent;
+        c.lineWidth = 3;
+        c.stroke();
+      }
+      icon(it.icon, x + cw / 2 - 40, y + 60, 80, up > 0.3 ? accent : soft);
+      text(plain(it.label), x + cw / 2, y + ch - 50, 28, F.black, ink, 1, "center", cw - 20);
+      c.restore();
+    });
+    c.restore();
+    const L = lay(mainOf(l), 70, F.black, W - 2 * M, 2, "center");
+    drawLaid(L, M, 150, W - 2 * M, ink, rise(s, 0));
+    const cur = Math.min(n - 1, Math.max(0, Math.floor((s - 0.3) / per)));
+    if (items[cur]?.sub && s > 0.3) text(plain(items[cur].sub), W / 2, H * 0.88, 34, F.medium, soft, 1, "center", W - 2 * M);
+  }
+
+  /** glass-pill-dictation: a frosted pill settles, warm light waits inside, then the sentence types and the light fades */
+  function dictationPill(l: Line, s: number) {
+    const inK = ease(clamp(s / 0.5));
+    const sc = 1.25 - 0.25 * inK;
+    const msg = plain(l.say && l.say.length > 3 ? l.say : mainOf(l));
+    const per = Math.min(0.06, 1.6 / Math.max(1, msg.length)) * tempo;
+    const typed = Math.max(0, Math.min(msg.length, Math.floor((s - 0.7) / per)));
+    const done = typed / Math.max(1, msg.length);
+    const pw = W - 2 * M + 20, cx = W / 2, cy = H * 0.5;
+    c.font = font(F.medium, 34);
+    const lines: string[] = [];
+    let cur = "";
+    for (const w of msg.slice(0, typed).split(" ")) {
+      const t = cur ? `${cur} ${w}` : w;
+      if (c.measureText(t).width > pw - 80 && cur) {
+        lines.push(cur);
+        cur = w;
+      } else cur = t;
+    }
+    lines.push(cur);
+    const ph = Math.max(110, 60 + lines.length * 46);
+    c.save();
+    c.translate(cx, cy);
+    c.scale(sc, sc);
+    c.globalAlpha = inK;
+    c.fillStyle = dark ? "rgba(255,255,255,.09)" : "rgba(255,255,255,.7)";
+    c.strokeStyle = "rgba(255,255,255,.25)";
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.roundRect(-pw / 2, -ph / 2, pw, ph, ph / 2 > 55 ? 40 : ph / 2);
+    c.fill();
+    c.stroke();
+    const warm = c.createLinearGradient(-pw / 2, 0, pw / 2, 0);
+    warm.addColorStop(0, rgba(accent, 0));
+    warm.addColorStop(1, rgba(accent, 0.35 * (1 - done)));
+    c.fillStyle = warm;
+    c.fill();
+    c.restore();
+    lines.forEach((ln, i) => text(ln, cx - pw / 2 + 40, cy - ph / 2 + 70 + i * 46, 34, F.medium, ink, inK, "left", pw - 80));
+    if (typed < msg.length || Math.floor(s * 2.5) % 2 === 0) {
+      c.font = font(F.medium, 34);
+      const lw = c.measureText(lines[lines.length - 1]).width;
+      c.fillStyle = accent;
+      c.fillRect(cx - pw / 2 + 44 + lw, cy - ph / 2 + 40 + (lines.length - 1) * 46, 3, 38);
+    }
+    if (l.kicker) text(plain(l.kicker), cx, cy - ph / 2 - 40, 26, F.mono, soft, inK, "center", W);
+  }
+
+  /** chip-slot-handled: "Your [chip] handled": the chip rolls through words and the sentence around it makes room */
+  function chipHandled(l: Line, s: number) {
+    const opts = itemsOf(l, 5).map((x) => plain(x.label));
+    const parts = /^(.*?)\*[^*]+\*(.*)$/.exec(mainOf(l));
+    const lead = plain(parts?.[1] || l.kicker || "Your").trim();
+    const tail = plain(parts?.[2] || "handled").replace(/^[\s,.:;-]+/, "").trim();
+    const per = 0.55 * tempo;
+    const st = Math.max(0, Math.min(opts.length - 1, (s - 0.3) / per));
+    const si = Math.floor(st), fr = st - si;
+    const mv = fr < 0.6 ? 0 : ease((fr - 0.6) / 0.4);
+    const size = 64;
+    c.font = font(F.black, size);
+    const ws = opts.map((o) => c.measureText(o).width + 60);
+    const chipW = ws[si] + ((ws[Math.min(opts.length - 1, si + 1)] ?? ws[si]) - ws[si]) * mv;
+    const lw = c.measureText(lead).width, tw = c.measureText(tail).width;
+    const gap = 20;
+    const multi = lw + chipW + tw + gap * 2 > W - 2 * M;
+    const cy = H * 0.46;
+    if (!multi) {
+      const x0 = (W - (lw + chipW + tw + gap * 2)) / 2;
+      text(lead, x0, cy + size * 0.36, size, F.black, ink, rise(s, 0), "left", W);
+      drawChip(x0 + lw + gap, cy, chipW, size, opts, si, mv, true);
+      text(tail, x0 + lw + gap + chipW + gap, cy + size * 0.36, size, F.black, ink, rise(s, 0), "left", W);
+    } else {
+      text(lead, W / 2, cy - size * 1.2, size, F.black, ink, rise(s, 0), "center", W);
+      drawChip(W / 2 - chipW / 2, cy, chipW, size, opts, si, mv, false);
+      text(tail, W / 2, cy + size * 1.6, size, F.black, ink, rise(s, 0), "center", W);
+    }
+    if (l.sub) text(l.sub, W / 2, H * 0.72, 36, F.medium, soft, rise(s, 0.3), "center", W - 2 * M);
+  }
+  function drawChip(x: number, cy: number, w: number, size: number, opts: string[], si: number, mv: number, ghosts: boolean) {
+    const h = size * 1.4;
+    c.fillStyle = darkInk;
+    c.beginPath();
+    c.roundRect(x, cy - h / 2, w, h, h / 2);
+    c.fill();
+    c.save();
+    c.beginPath();
+    if (ghosts) c.rect(x, cy - h * 1.3, w, h * 2.6);
+    else c.roundRect(x, cy - h / 2, w, h, h / 2);
+    c.clip();
+    for (let d = -1; d <= 2; d++) {
+      const i = si + d;
+      if (i < 0 || i >= opts.length) continue;
+      const y = cy + (d - mv) * h * 0.9;
+      const on = Math.abs(d - mv) < 0.5;
+      text(opts[i], x + w / 2, y + size * 0.36, size, F.black, on ? "#ffffff" : "rgba(140,140,150,.45)", 1, "center", w + 200);
+    }
+    c.restore();
+  }
+
+  /** crash-impact: a hard push-in that stops dead on the key item with a short, heavy shake */
+  function crashStop(l: Line, s: number) {
+    const items = itemsOf(l, 6);
+    const target = Math.min(items.length - 1, 2);
+    const hit = 0.85 * tempo;
+    const k = clamp((s - 0.35) / (hit - 0.35));
+    const e = k * k * k;
+    const after = s - hit;
+    const shake = after > 0 && after < 0.2 ? 12 * Math.exp(-after / 0.05) * Math.sin(after * 140) : 0;
+    const cw = (W - 2 * M - 20) / 2, ch = 200, top = 330;
+    const tx = M + (target % 2) * (cw + 20) + cw / 2, ty = top + Math.floor(target / 2) * (ch + 20) + ch / 2;
+    const z = 1 + 1.6 * e;
+    c.save();
+    c.translate(W / 2 + shake, H / 2 + shake * 0.5);
+    c.scale(z, z);
+    c.translate(-(W / 2 + (tx - W / 2) * e), -(H / 2 + (ty - H / 2) * e));
+    const L = lay(mainOf(l), 60, F.black, W - 2 * M, 2);
+    drawLaid(L, M, 140, W - 2 * M, ink, 1);
+    items.forEach((it, i) => {
+      const x = M + (i % 2) * (cw + 20), y = top + Math.floor(i / 2) * (ch + 20);
+      card(x, y, cw, ch, 20, i === target || after < 0 ? 1 : 0.5);
+      if (i === target && after > 0) {
+        c.strokeStyle = accent;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.roundRect(x, y, cw, ch, 20);
+        c.stroke();
+      }
+      tile(x + 18, y + 18, 52, it.icon, 1);
+      text(plain(it.label), x + 18, y + ch - 50, 28, F.black, ink, 1, "left", cw - 36);
+      if (it.sub || it.number) text(plain(it.sub || it.number), x + 18, y + ch - 18, 20, F.medium, soft, 1, "left", cw - 36);
+    });
+    c.restore();
+  }
+
+  /** vertical-ticker: columns of words roll past on a leaning 3D drum, the centre row lit */
+  function wordTicker(l: Line, s: number) {
+    const items = itemsOf(l, 8);
+    const n = items.length;
+    const rowH = 110, cy = H * 0.55;
+    const L = lay(mainOf(l), 64, F.black, W - 2 * M, 2, "center");
+    drawLaid(L, M, 110, W - 2 * M, ink, rise(s, 0));
+    for (let col = 0; col < 2; col++) {
+      const dir = col ? -1 : 1;
+      const off = (s * 70 * dir) % (n * rowH);
+      const cx = col ? W * 0.7 : W * 0.3;
+      for (let r = -n; r < n * 2; r++) {
+        const y = cy + r * rowH - off;
+        const d = (y - cy) / (H * 0.42);
+        if (Math.abs(d) > 1) continue;
+        const it = items[((r % n) + n + col * 3) % n];
+        const sc = Math.cos(d * 1.2);
+        const yy = cy + Math.sin(d * 1.2) * H * 0.36;
+        const on = Math.abs(y - cy) < rowH / 2;
+        c.save();
+        c.translate(cx, yy);
+        c.scale(1, Math.max(0.1, sc));
+        text(plain(it.label), 0, 14, 44, F.black, on ? accentInk : rgba(ink, 0.25 + 0.5 * sc), 1, "center", W / 2 - 20);
+        c.restore();
+      }
+    }
+    c.strokeStyle = rgba(accent, 0.5);
+    c.lineWidth = 2;
+    c.strokeRect(M - 10, cy - rowH / 2, W - 2 * M + 20, rowH);
+  }
+
   function scene(l: Line, s: number) {
     switch (l.template) {
       case "statement": return statement(l, s);
@@ -8909,6 +9836,28 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       case "neon_forerun": return neonForerun(l, s);
       case "waterfall_wall": return waterfallWall(l, s);
       case "list_drift": return listDrift(l, s);
+      case "tabletop_drop": return tabletopDrop(l, s);
+      case "drone_dive": return droneDive(l, s);
+      case "bullet_time": return bulletTime(l, s);
+      case "oscilloscope": return oscilloscope(l, s);
+      case "dot_swarm": return dotSwarm(l, s);
+      case "tape_pointer": return tapePointer(l, s);
+      case "anime_impact": return animeImpact(l, s);
+      case "impact_burst": return impactBurst(l, s);
+      case "kanada_snap": return kanadaSnap(l, s);
+      case "glow_wake": return glowWake(l, s);
+      case "slide_spotlight": return slideSpotlight(l, s);
+      case "palette_ripple": return paletteRipple(l, s);
+      case "invisible_cut": return invisibleCut(l, s);
+      case "wireframe_draw": return wireframeDraw(l, s);
+      case "graze_tour": return grazeTour(l, s);
+      case "steep_glide": return steepGlide(l, s);
+      case "sakuga_cut": return sakugaCut(l, s);
+      case "shadow_lift": return shadowLift(l, s);
+      case "dictation_pill": return dictationPill(l, s);
+      case "chip_handled": return chipHandled(l, s);
+      case "crash_stop": return crashStop(l, s);
+      case "word_ticker": return wordTicker(l, s);
       case "illustration": return l.image ? illustration(l, s) : statement(l, s);
       default: return quote(l, s);
     }
