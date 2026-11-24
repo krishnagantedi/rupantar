@@ -1,7 +1,7 @@
 "use client";
 
 import { drawIcon } from "@/lib/web/icons";
-import { fam, loadFont } from "@/lib/web/paint";
+import { fam, requireFonts } from "@/lib/web/paint";
 
 /*
   Explainer videos drawn in the browser, frame for frame like the Android app (ExplainerRenderer.java):
@@ -51,7 +51,8 @@ const G_TOP = H * 0.36, G_BOTTOM = H * 0.84;
 
 export async function explainerFonts(language: string) {
   const indic = language === "te" ? "AnekTelugu.ttf" : language === "hi" ? "AnekDevanagari.ttf" : language === "ta" ? "AnekTamil.ttf" : "";
-  await Promise.all(["InterTight.ttf", indic].filter(Boolean).map((f) => loadFont(f).catch(() => undefined)));
+  // The Indian-script font must be ready before a frame is drawn, or the text falls back to a default font
+  await requireFonts(["InterTight.ttf", indic], [indic, "InterTight.ttf"].filter(Boolean));
   const stack = `"${fam("InterTight.ttf")}"${indic ? `, "${fam(indic)}"` : ""}, sans-serif`;
   return (weight: number, size: number) => `${weight} ${size}px ${stack}`;
 }

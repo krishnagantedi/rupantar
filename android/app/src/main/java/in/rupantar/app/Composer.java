@@ -96,13 +96,15 @@ final class Composer {
         for (int i = 0; els != null && i < els.length(); i++) {
             JSONObject e = els.optJSONObject(i);
             if (e == null) continue;
-            float at = (float) Math.max(0, e.optDouble("at", 0)), dur = (float) Math.max(0.2, e.optDouble("dur", 0.8));
+            String kind = e.optString("type");
+            float at = (float) Math.max(0, e.optDouble("at", 0)), dur = (float) Math.max(0.2, e.optDouble("dur", "count".equals(kind) ? 1.0 : 0.8));
             float p = s - at;
             if (p < 0) continue;
             String type = e.optString("type"), anim = e.optString("anim", "pop"), colour = e.optString("color", "");
             float inA = "fade".equals(anim) ? clamp(p / 0.3f) : clamp(p / 0.18f), a = inA * out;
             float k = "pop".equals(anim) ? 0.6f + 0.4f * spring(p / 0.4f) : "slam".equals(anim) ? 1.5f - 0.5f * ease(p / 0.2f) : 1f;
-            float dy = "rise".equals(anim) ? (1 - ease(p / 0.4f)) * 40 : "drop".equals(anim) ? -(1 - spring(p / 0.45f)) * 120 : 0;
+            // Motion rule: things overshoot a little as they land
+            float dy = "rise".equals(anim) ? (1 - spring(p / 0.45f)) * 40 : "drop".equals(anim) ? -(1 - spring(p / 0.45f)) * 120 : 0;
             float sz = size(e.optString("size", "m"));
             float x = X(box, bw, (float) e.optDouble("x", 0.5)), y = Y(box, bh, (float) e.optDouble("y", 0.5)) + dy;
             Typeface tf = "regular".equals(e.optString("weight")) ? regular : "bold".equals(e.optString("weight")) ? bold : heavy;

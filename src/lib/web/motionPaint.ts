@@ -1,7 +1,7 @@
 "use client";
 
 import { drawIcon } from "@/lib/web/icons";
-import { fam, loadFont } from "@/lib/web/paint";
+import { fam, requireFonts } from "@/lib/web/paint";
 import type { FontSpec } from "@/lib/styles";
 
 /*
@@ -57,7 +57,8 @@ export async function motionFonts(style: MotionStyle) {
   const f = style.fonts;
   const files = [f.display, f.bold, f.body, f.accent, f.indic?.display, f.indic?.body, f.indic?.accent].filter((x): x is FontSpec => !!x?.file).map((x) => x.file);
   files.push("SpaceMono-Bold.ttf");
-  await Promise.all([...new Set(files)].map((x) => loadFont(x).catch(() => undefined)));
+  // The headline font and the Indian-script fonts must be ready before a single frame is drawn
+  await requireFonts(files, [f.display?.file, f.indic?.display?.file, f.indic?.body?.file].filter((x): x is string => !!x));
 }
 
 export function motionPainter(input: MotionLine[], totalMs: number, style: MotionStyle, images: Map<number, ImageBitmap>) {
@@ -509,7 +510,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     const num = l.number || mainOf(l).replace(/\*/g, "");
     const size = fit(num, F.black, 180, W - 2 * M);
     const st = new Stack().tag(l.kicker, rise(s, 0), "left");
-    if (num) st.add(size * 0.9, 20, (y) => text(countUp(num, ease(clamp(s / 0.7))), M, y + size * 0.76, size, F.black, ink, rise(s, 0), "left", W));
+    if (num) st.add(size * 0.9, 20, (y) => text(countUp(num, ease(clamp(s / 1.0))), M, y + size * 0.76, size, F.black, ink, rise(s, 0), "left", W));
     st.text(l.label, 52, F.bold, ink, "left", 2, rise(s, 0.15), 8).add(330, 60, (y) => {
       const cx = W / 2, cy = y + 300, rad = 250;
       c.save();
@@ -596,7 +597,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
           } else tile(M + 12 - slide, ry + 12, 92, it.icon, k);
           const L = lay(it.label || it.number, 44, F.bold, W - 2 * M - 200, 2);
           drawLaid(L, M + 132 - slide, ry + 58 - L.height / 2, W - 2 * M - 200, ink, k);
-          if (it.number && it.label) text(countUp(it.number, clamp((s - start - i * step) / 0.6)), W - M - 20, ry + 72, 40, F.black, accentInk, k, "right", 160);
+          if (it.number && it.label) text(countUp(it.number, clamp((s - start - i * step) / 1.0)), W - M - 20, ry + 72, 40, F.black, accentInk, k, "right", 160);
           else if (kind === "checklist" && k >= 1) icon("check", W - M - 52, ry + 40, 32, accent);
         }
       })
@@ -646,7 +647,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     const rowsN = Math.ceil(total / cols);
     const cell = Math.min(90, (W - 2 * M) / cols - 10);
     const st = new Stack().tag(l.kicker, rise(s, 0), "left");
-    if (num) st.add(150, 10, (y) => text(countUp(num, ease(clamp(s / 0.7))), M, y + 130, 150, F.black, ink, rise(s, 0), "left", W - 2 * M));
+    if (num) st.add(150, 10, (y) => text(countUp(num, ease(clamp(s / 1.0))), M, y + 130, 150, F.black, ink, rise(s, 0), "left", W - 2 * M));
     st.text(l.label || (num ? "" : mainOf(l)), 52, F.bold, ink, "left", 2, rise(s, 0.1), 8);
     st.add(rowsN * (cell + 10) + 40, 40, (y) => {
       const k = ease(clamp((s - 0.3) / 1.2));
@@ -774,7 +775,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
         c.stroke();
         c.restore();
         const ns = fit(num, F.black, 110, rad * 1.45);
-        text(countUp(num, ease(clamp((s - 0.2) / 0.9))), cx, cy + ns * 0.32, ns, F.black, ink, rise(s, 0.1), "center", rad * 1.6);
+        text(countUp(num, ease(clamp((s - 0.2) / 1.0))), cx, cy + ns * 0.32, ns, F.black, ink, rise(s, 0.1), "center", rad * 1.6);
       })
       .text(l.label ? `*${l.label.replace(/\*/g, "")}*` : l.sub, 48, F.bold, ink, "center", 2, rise(s, 0.4), 30)
       .draw();
@@ -794,7 +795,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
           const wide = n === 3 && i === 2;
           card(x, yy, wide ? W - 2 * M : cw, ch, 32, a);
           tile(x + 26, yy + 26, 70, it.icon, a);
-          if (it.number) text(countUp(it.number, clamp((s - 0.3 - i * 0.15) / 0.6)), x + 26, yy + 160, 64, F.black, i === 0 ? accentInk : ink, a, "left", (wide ? W - 2 * M : cw) - 52);
+          if (it.number) text(countUp(it.number, clamp((s - 0.3 - i * 0.15) / 1.0)), x + 26, yy + 160, 64, F.black, i === 0 ? accentInk : ink, a, "left", (wide ? W - 2 * M : cw) - 52);
           text(it.label, x + 26, yy + (it.number ? 210 : 175), 32, F.bold, it.number ? soft : ink, a, "left", (wide ? W - 2 * M : cw) - 52);
         });
       })
@@ -1827,7 +1828,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       c.translate(cx, cy);
       c.scale(k, k);
       const size = fit(countUp(big, 1), F.black, 210, W - 2 * M);
-      text(countUp(big, ease(clamp((s - 0.15) / 0.8))), 0, size * 0.36, size, F.black, accentInk, 1, "center", W - 2 * M);
+      text(countUp(big, ease(clamp((s - 0.15) / 1.0))), 0, size * 0.36, size, F.black, accentInk, 1, "center", W - 2 * M);
       c.restore();
     }
     const label = plain(l.number ? l.label || mainOf(l) : l.sub);
@@ -2345,7 +2346,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     c.save();
     c.translate(cx, cy);
     c.scale(1 + 0.08 * h0, 1 + 0.08 * h0);
-    text(countUp(big, ease(clamp(s / 0.9))), 0, size * 0.36, size, F.black, accentInk, rise(s, 0), "center", 600);
+    text(countUp(big, ease(clamp(s / 1.0))), 0, size * 0.36, size, F.black, accentInk, rise(s, 0), "center", 600);
     c.restore();
     const label = plain(l.number ? l.label || mainOf(l) : l.sub || mainOf(l).replace(/\*[^*]+\*/, ""));
     if (label.trim()) {
@@ -3819,7 +3820,7 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
     const big = l.number ? plain(l.number) : "";
     if (big) {
       const size = Math.min(190, fit(big, F.black, 190, W - 2 * M));
-      text(countUp(big, ease(clamp((s - 0.4) / 0.9))), cx, cy + size * 0.36, size, F.black, accentInk, rise(s, 0.3), "center", W);
+      text(countUp(big, ease(clamp((s - 0.4) / 1.0))), cx, cy + size * 0.36, size, F.black, accentInk, rise(s, 0.3), "center", W);
       const label = plain(l.label || mainOf(l));
       const L = lay(label, 48, F.bold, W - 2 * M, 2, "center");
       drawLaid(L, M, cy + size * 0.6, W - 2 * M, ink, rise(s, 0.7));
@@ -9965,9 +9966,12 @@ export function motionPainter(input: MotionLine[], totalMs: number, style: Motio
       background(t, li);
       c.save();
       // camera
+      // Motion rule: the frame is never still. A drift, a gentle float, or a push-in that slows as it ends
       if (v.camera === 1) c.translate(14 * Math.sin(t * 0.5), 10 * Math.cos(t * 0.4));
-      else if (v.camera !== 3) {
-        const z = 1 + 0.025 * clamp(local / Math.max(1, sceneLen));
+      else if (v.camera === 3) c.translate(8 * Math.sin(t * 0.32), 6 * Math.sin(t * 0.27 + 1));
+      else {
+        const pz = clamp(local / Math.max(1, sceneLen));
+        const z = 1 + 0.025 * (1 - (1 - pz) * (1 - pz));
         c.translate(W / 2, H * 0.42);
         c.scale(z, z);
         c.translate(-W / 2, -H * 0.42);

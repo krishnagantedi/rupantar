@@ -401,10 +401,12 @@ final class KeynoteRenderer extends BitmapOverlay {
         if (presenter) c.scale(PRESENTER_AREA, PRESENTER_AREA, W / 2f, 0);
         // Camera: each video moves its own way
         switch (vCamera) {
+            // Motion rule: the frame is never still. A drift, a gentle float, or a push-in that slows as it ends
             case 1: c.translate(14 * (float) Math.sin(t * 0.5), 10 * (float) Math.cos(t * 0.4)); break;
-            case 3: break;
+            case 3: c.translate(8 * (float) Math.sin(t * 0.32), 6 * (float) Math.sin(t * 0.27 + 1)); break;
             default: {
-                float zoom = 1f + 0.025f * clamp(local / Math.max(1f, sceneLen));
+                float pz = clamp(local / Math.max(1f, sceneLen));
+                float zoom = 1f + 0.025f * (1 - (1 - pz) * (1 - pz));
                 c.scale(zoom, zoom, W / 2f, H * 0.42f);
             }
         }
@@ -1652,7 +1654,7 @@ final class KeynoteRenderer extends BitmapOverlay {
             c.translate(cx, cy);
             c.scale(k, k);
             float size = fit(big, black, 210, W - 2 * M);
-            text(c, countUp(big, ease(clamp((s - 0.15f) / 0.8f))), 0, size * 0.36f, size, black, accentInk(), 1, Paint.Align.CENTER, W - 2 * M);
+            text(c, countUp(big, ease(clamp((s - 0.15f) / 1.0f))), 0, size * 0.36f, size, black, accentInk(), 1, Paint.Align.CENTER, W - 2 * M);
             c.restoreToCount(save);
         }
         String label = plainOf(!l.number.isEmpty() ? (!l.label.isEmpty() ? l.label : mainOrSay(l)) : l.sub);
@@ -2142,7 +2144,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         int save = c.save();
         c.translate(cx, cy);
         c.scale(1 + 0.08f * h0, 1 + 0.08f * h0);
-        text(c, countUp(big, ease(clamp(s / 0.9f))), 0, size * 0.36f, size, black, accentInk(), rise(s, 0), Paint.Align.CENTER, 600);
+        text(c, countUp(big, ease(clamp(s / 1.0f))), 0, size * 0.36f, size, black, accentInk(), rise(s, 0), Paint.Align.CENTER, 600);
         c.restoreToCount(save);
         String label = plainOf(!l.number.isEmpty() ? (!l.label.isEmpty() ? l.label : mainOrSay(l)) : (!l.sub.isEmpty() ? l.sub : mainOrSay(l).replaceAll("\\*[^*]+\\*", ""))).trim();
         if (!label.isEmpty()) wrap(c, label, M, H * 0.72f, 52, bold, ink, rise(s, 0.5f), Layout.Alignment.ALIGN_CENTER, W - 2 * M, 2);
@@ -3548,7 +3550,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         if (!l.number.isEmpty()) {
             String big = plainOf(l.number);
             float size = Math.min(190, fit(big, black, 190, W - 2 * M));
-            text(c, countUp(big, ease(clamp((s - 0.4f) / 0.9f))), cx, cy + size * 0.36f, size, black, accentInk(), rise(s, 0.3f), Paint.Align.CENTER, W);
+            text(c, countUp(big, ease(clamp((s - 0.4f) / 1.0f))), cx, cy + size * 0.36f, size, black, accentInk(), rise(s, 0.3f), Paint.Align.CENTER, W);
             wrap(c, plainOf(!l.label.isEmpty() ? l.label : mainOrSay(l)), M, cy + size * 0.6f, 48, bold, ink, rise(s, 0.7f), Layout.Alignment.ALIGN_CENTER, W - 2 * M, 2);
         } else {
             List<KWord> ws = new ArrayList<>();
@@ -8878,7 +8880,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         String num = l.number.isEmpty() ? l.main.replace("*", "") : l.number;
         float size = fit(num, black, 180, W - 2 * M);
         Stack st = new Stack().tag(l.kicker, rise(s, 0), Layout.Alignment.ALIGN_NORMAL);
-        if (!num.isEmpty()) st.add(size * 0.9f, 20, (cc, y) -> text(cc, countUp(num, ease(clamp(s / 0.7f))), M, y + size * 0.76f, size, black, ink, rise(s, 0), Paint.Align.LEFT, W));
+        if (!num.isEmpty()) st.add(size * 0.9f, 20, (cc, y) -> text(cc, countUp(num, ease(clamp(s / 1.0f))), M, y + size * 0.76f, size, black, ink, rise(s, 0), Paint.Align.LEFT, W));
         st.text(l.label, 52, bold, ink, Layout.Alignment.ALIGN_NORMAL, 2, rise(s, 0.15f), 8);
         st.add(330, 60, (cc, y) -> {
             float cx = W / 2f, cy = y + 300, rad = 250;
@@ -9116,7 +9118,7 @@ final class KeynoteRenderer extends BitmapOverlay {
         float gap = 17;
         int cols = (int) ((W - 2 * M) / gap), rowsN = 22;
         new Stack().tag(l.kicker, rise(s, 0), Layout.Alignment.ALIGN_NORMAL)
-            .add(size * 0.9f, 20, (cc, y) -> text(cc, countUp(num, ease(clamp(s / 0.8f))), M, y + size * 0.76f, size, black, ink, rise(s, 0.05f), Paint.Align.LEFT, W))
+            .add(size * 0.9f, 20, (cc, y) -> text(cc, countUp(num, ease(clamp(s / 1.0f))), M, y + size * 0.76f, size, black, ink, rise(s, 0.05f), Paint.Align.LEFT, W))
             .text(l.label.isEmpty() ? "" : "*" + l.label.replace("*", "") + "*", 50, medium, ink, Layout.Alignment.ALIGN_NORMAL, 2, rise(s, 0.25f), 6)
             .add(rowsN * gap, 50, (cc, top) -> {
                 float prog = clamp((s - 0.25f) / 1.3f);
@@ -9263,7 +9265,7 @@ final class KeynoteRenderer extends BitmapOverlay {
                     StaticLayout lab = layout(it.label.replace("*", ""), 26, bold, colW - 48, Layout.Alignment.ALIGN_NORMAL, 2, -0.01f, fg);
                     draw(cc, lab, x + 24, y + 24, clamp(k));
                     if (!it.sub.isEmpty()) draw(cc, layout(it.sub, 21, medium, colW - 48, Layout.Alignment.ALIGN_NORMAL, 2, 0, withAlpha(fg, 0.75f)), x + 24, y + 28 + lab.getHeight(), clamp(k));
-                    String num = it.number.isEmpty() ? "" : countUp(it.number, ease(clamp((s - 0.3f - i * 0.12f) / 0.6f)));
+                    String num = it.number.isEmpty() ? "" : countUp(it.number, ease(clamp((s - 0.3f - i * 0.12f) / 1.0f)));
                     float ns = Math.min(108, fit(it.number, medium, 108, colW - 40));
                     text(cc, num, x + 22, y + h - 28, ns, "poster".equals(typeStyle) ? black : medium, fg, clamp(k), Paint.Align.LEFT, colW);
                     cc.restore();
@@ -9517,7 +9519,7 @@ final class KeynoteRenderer extends BitmapOverlay {
                     stroke.setColor(tone(i));
                     cc.drawArc(r, -90, 360 * frac * ease(clamp((s - 0.2f - i * 0.15f) / 0.8f)), false, stroke);
                 }
-                text(cc, l.items.isEmpty() ? "" : countUp(l.items.get(0).number, ease(clamp((s - 0.2f) / 0.8f))), cx, cy + 18, 54, black, ink, rise(s, 0.2f), Paint.Align.CENTER, 160);
+                text(cc, l.items.isEmpty() ? "" : countUp(l.items.get(0).number, ease(clamp((s - 0.2f) / 1.0f))), cx, cy + 18, 54, black, ink, rise(s, 0.2f), Paint.Align.CENTER, 160);
             })
             .add(n * 76, 40, (cc, top) -> {
                 for (int i = 0; i < n; i++) {

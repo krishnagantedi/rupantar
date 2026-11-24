@@ -29,7 +29,8 @@ export function cleanComp(raw: unknown, durSec: number): Comp | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as { region?: unknown; elements?: unknown };
   const region: Region = r.region === "chest" || r.region === "head" ? r.region : "side";
-  const last = Math.max(0, durSec - 0.5);
+  // Motion rule: everything that appears stays at least 1.5 s
+  const last = Math.max(0, durSec - 1.5);
   const out: El[] = [];
   for (const e0 of Array.isArray(r.elements) ? r.elements : []) {
     if (!e0 || typeof e0 !== "object") continue;
@@ -87,6 +88,15 @@ export function cleanComp(raw: unknown, durSec: number): Comp | null {
     }
     out.push(el);
     if (out.length >= 8) break;
+  }
+  // Motion rule: pieces enter about 6 frames (0.2 s) apart, never all at once
+  const order = out.map((e, i) => i).sort((a, b) => (out[a].at as number) - (out[b].at as number));
+  let prev = -1;
+  for (const i of order) {
+    const at = out[i].at as number;
+    const next = prev < 0 ? at : Math.max(at, prev + 0.2);
+    out[i].at = Math.round(Math.min(next, Math.max(last, at)) * 100) / 100;
+    prev = out[i].at as number;
   }
   return out.length ? { region, elements: out } : null;
 }

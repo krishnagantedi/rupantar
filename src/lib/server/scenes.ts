@@ -122,7 +122,7 @@ export async function planScenes(o: { phrases: Phrase[]; clipMs: number; brief?:
     const looks = looksFor(m);
     const want = clean(p.g.look, 10);
     const look = (looks as string[]).includes(want) ? want : looks[0];
-    const startMs = Math.max(0, beats[p.from].startMs - 100), endMs = Math.max(beats[p.from].startMs + 1200, beats[p.to].endMs + 200);
+    const startMs = Math.max(0, beats[p.from].startMs - 100), endMs = Math.max(beats[p.from].startMs + 1500, beats[p.to].endMs + 200);
     // The composed graphic, made safe to draw; the simple look is the backup
     const comp = cleanComp(p.g.comp, (endMs - startMs) / 1000) ?? undefined;
     person.push({ startMs, endMs, say: beats.slice(p.from, p.to + 1).map((b) => b.text).join(" "), look, main: m.main, label: clean(p.g.label, 28), number: m.number, icon: clean(p.g.icon, 20), query: m.query, items, looks, comp });
@@ -145,7 +145,7 @@ export async function planScenes(o: { phrases: Phrase[]; clipMs: number; brief?:
   const lines: SceneLine[] = planned.map((l, k) => {
     const d = directed[k];
     const startMs = Math.max(0, beats[d.from].startMs - 120);
-    const endMs = Math.max(startMs + 1200, beats[d.to].endMs + 150);
+    const endMs = Math.max(startMs + 1500, beats[d.to].endMs + 150);
     // Other shots that fit the same words, for swapping in the timeline
     const fits = fitsFor(d.line);
     const alts = [...new Set([l.scene.template, ...d.line.shots.map((x) => x.trim().toLowerCase()), ...(POOLS[l.kind] ?? POOLS.idea)])].filter((t) => t in SHOTS && t !== "illustration" && fits(t)).slice(0, 8);
@@ -159,7 +159,7 @@ export async function planScenes(o: { phrases: Phrase[]; clipMs: number; brief?:
     if (!b.success || b.data.at < 0 || b.data.at > last) continue;
     const brand = (BRANDS as readonly string[]).includes(b.data.brand.toLowerCase()) ? b.data.brand.toLowerCase() : "";
     if (!brand && !b.data.icon) continue;
-    const startMs = beats[b.data.at].startMs, endMs = Math.min(startMs + 1800, Math.max(startMs + 900, beats[b.data.at].endMs + 500));
+    const startMs = beats[b.data.at].startMs, endMs = Math.min(startMs + 2000, Math.max(startMs + 1500, beats[b.data.at].endMs + 500));
     if ([...lines, ...person].some((l) => startMs < l.endMs + 200 && endMs > l.startMs - 200)) continue;
     if (badges.some((x) => startMs < x.endMs + 2500)) continue;
     badges.push({ startMs, endMs, brand, icon: b.data.icon, label: b.data.label.slice(0, 24) });

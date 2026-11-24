@@ -27,9 +27,26 @@ function load(file: string) {
     p = face.load().then((f) => {
       document.fonts.add(f);
     });
+    // A failed load isn't kept, so the next try fetches it again
+    p.catch(() => loaded.delete(file));
     loaded.set(file, p);
   }
   return p;
+}
+
+/**
+ * Loads a video's fonts and refuses to go on without the ones it can't do without (the Indian-script fonts
+ * and the headline font): rendering early would quietly draw Telugu or Hindi in a default font. One retry each.
+ */
+export async function requireFonts(files: string[], essential: string[]) {
+  const all = [...new Set(files.filter(Boolean))];
+  const tryLoad = (f: string) => load(f).then(() => true, () => false);
+  const first = await Promise.all(all.map(tryLoad));
+  const failed = all.filter((_, i) => !first[i]);
+  const second = await Promise.all(failed.map(tryLoad));
+  const missing = failed.filter((f, i) => !second[i] && essential.includes(f));
+  if (missing.length) throw new Error("The fonts for this video didn't load. Check your internet connection and try again.");
+  await document.fonts.ready;
 }
 
 type Faces = { display: string; accent: string; dWght: number; aWght: number; spacing: number; accentScale: number; box: boolean; minimal: boolean };
@@ -68,7 +85,9 @@ export async function loadFonts(doc: CapDoc, language: string, extra: string[] =
     const ind = set.indic[language as "te" | "hi" | "ta"];
     for (const s of [set.display, set.accent, ind?.display, ind?.accent]) if (s?.file) files.add(s.file);
   }
-  await Promise.all([...files].map((f) => load(f).catch(() => undefined)));
+  // Captions in Telugu, Hindi or Tamil must use their own font: no drawing until it's in
+  const essential = [...types].map((t) => setOf(t).indic[language as "te" | "hi" | "ta"]?.display?.file).filter((f): f is string => !!f);
+  await requireFonts([...files], essential);
 }
 
 /* ---------- colours ---------- */

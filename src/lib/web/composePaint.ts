@@ -119,14 +119,15 @@ export function drawComp(c: Ctx, comp: Comp, s: number, left: number, face: Face
   };
 
   for (const e of comp.elements) {
-    const at = Math.max(0, e.at ?? 0), dur = Math.max(0.2, e.dur ?? 0.8);
+    const at = Math.max(0, e.at ?? 0), dur = Math.max(0.2, e.dur ?? (e.type === "count" ? 1.0 : 0.8));
     const p = s - at;
     if (p < 0) continue;
     const anim = e.anim ?? "pop";
     const inA = anim === "fade" ? clamp01(p / 0.3) : clamp01(p / 0.18);
     const a = inA * out;
     const k = anim === "pop" ? 0.6 + 0.4 * spring(p / 0.4) : anim === "slam" ? 1.5 - 0.5 * ease(p / 0.2) : anim === "drop" ? 1 : 1;
-    const dy = anim === "rise" ? (1 - ease(p / 0.4)) * 40 : anim === "drop" ? -(1 - spring(p / 0.45)) * 120 : 0;
+    // Motion rule: things overshoot a little as they land
+    const dy = anim === "rise" ? (1 - spring(p / 0.45)) * 40 : anim === "drop" ? -(1 - spring(p / 0.45)) * 120 : 0;
     const size = SIZES[e.size ?? "m"] ?? 60;
     const x = X(e.x), y = Y(e.y) + dy;
     const weight = WEIGHTS[e.weight ?? "heavy"];
