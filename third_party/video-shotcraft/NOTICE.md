@@ -77,3 +77,33 @@ redesigned for Rupantar's content and colours, without the original copy, brandi
 | transition/circle-match-iris | layout `rank_iris` |
 | outro/logo-shrink-wordmark-lockup | layout `wordmark_lockup` |
 | outro/ui-strip-away-outro | layout `strip_away` |
+| typography/type-assembly-moves (SplitTextStagger) | layout `split_rise` |
+| typography/type-assembly-moves (LetterformDriftAssembly) | layout `letter_drift` |
+| typography/type-assembly-moves (TextOnPath) | layout `text_on_path` |
+| typography/type-entrance-moves (LetterDropPhysics) | layout `letter_drop` |
+| typography/type-rhythm-sync (FontWeightPump) | layout `weight_pump` |
+| typography/type-rhythm-sync (KaraokeFillSync) | layout `karaoke_fill` |
+| typography/typewriter-moves | layout `typo_retype` |
+| typography/brand-ink-open | layout `brand_ink` |
+| effects/light-play-moves (SpotlightSweepReveal) | layout `sweep_light` |
+| effects/light-play-moves (SheenSweepRetry) | layout `sheen_card` |
+| effects/icon-performance-moves | layout `attention_bounce` |
+| effects/glow-flyline-moves (FlylineArc) | layout `flyline` |
+| effects/glow-flyline-moves (GlowOrbAmbient) | layout `glow_orbs` |
+| effects/radial-ripple-phone-chips | layout `phone_ripple` |
+| effects/scanline-assemble-flyin | layout `scan_assemble` |
+| data/scroll-brake-moves | layout `scroll_brake` |
+| interaction/canvas-materialize-moves (DiagramCascadeBuild) | layout `diagram_build` |
+| interaction/collab-cursor-moves | layout `collab_cursors` |
+| interaction/segmented-thumb-hero | layout `segmented_thumb` |
+| interaction/autolayout-gap-dial | layout `gap_dial` |
+| opening/magician-card-flourish | layout `magician_card` |
+| rhythm/beat-step-list-theme-cycle | layout `beat_list` |
+| rhythm/rhythm-interrupt-moves (JumpCutPunchIn) | layout `jump_punch` |
+| transition/transition-hidden-cut (VersusSlam) | layout `versus_slam` |
+| transition/transition-travel (LetterformZoom) | layout `letterform_zoom` |
+| ui-entrance/avatar-bracket-carousel | layout `avatar_bracket` |
+| ui-entrance/bezier-source-converge-merge | layout `bezier_merge` |
+| ui-entrance/cloner-depth-echo | layout `cloner_echo` |
+| ui-entrance/product-card-progressive-assemble | layout `product_assemble` |
+| outro/outro-group-photo-launch | layout `group_photo` |

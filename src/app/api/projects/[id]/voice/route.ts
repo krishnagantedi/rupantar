@@ -339,22 +339,24 @@ const PHOTO_LAYOUTS = ["illustration", "photo_mask", "photo_split", "photo_strip
 
 // Layouts that can show each kind of content, best first
 const POOLS: Record<string, string[]> = {
-  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight", "burst", "shapes", "character", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "text_mask", "letterspace", "neon_build", "marker_underline", "blur_slide", "flying_words", "brace_expand", "radial_wave", "spotlight_reveal", "riso_hit", "aurora_flip", "icon_field", "fracture", "lead_zoom", "column_converge"],
-  number: ["big_number", "dots", "gauge", "tiles", "big_number", "burst", "notifications", "pulse_rings", "character", "text_mask", "countdown_arc", "radial_wave", "score_slam", "flash_crops", "trace_draw"],
+  hook: ["kinetic", "stack", "glow", "frame", "poster", "quote", "statement", "typewriter", "big_split", "word_pile", "marquee", "highlight", "burst", "shapes", "character", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "text_mask", "letterspace", "neon_build", "marker_underline", "blur_slide", "flying_words", "brace_expand", "radial_wave", "spotlight_reveal", "riso_hit", "aurora_flip", "icon_field", "fracture", "lead_zoom", "column_converge", "split_rise", "letter_drift", "letter_drop", "weight_pump", "sweep_light", "brand_ink", "letterform_zoom", "magician_card"],
+  number: ["big_number", "dots", "gauge", "tiles", "big_number", "burst", "notifications", "pulse_rings", "character", "text_mask", "countdown_arc", "radial_wave", "score_slam", "flash_crops", "trace_draw", "cloner_echo"],
   percent: ["donut", "gauge", "bento", "big_number", "waffle", "pulse_rings", "gauge_trio", "rank_iris", "trace_draw"],
-  compare: ["bars", "bento", "donut", "numbered", "bar_race", "venn", "before_after", "gauge_trio", "hit_combo", "bento_light"],
+  compare: ["bars", "bento", "donut", "numbered", "bar_race", "venn", "before_after", "gauge_trio", "hit_combo", "bento_light", "versus_slam"],
   trend: ["area_chart", "line_chart", "bars", "bar_race", "chart_burst"],
-  list: ["numbered", "checklist", "hub", "radial", "rules", "bento", "search", "notifications", "venn", "character_board", "glitch_cycle", "freeze_frame", "orbit_ring", "spotlight_card", "crash_zoom", "deck_deal", "list_press", "pill_slot", "doc_typewriter", "scan_bracket", "reticle_lock", "hit_combo", "filter_grid", "picker_wheel", "carousel_3d", "card_fan", "bento_light", "comic_panels", "word_relay", "relay_geometry"],
-  process: ["timeline", "steps", "journey", "numbered", "flow", "glitch_cycle", "timeline_travel", "list_press", "theme_sweep", "comic_panels", "quad_split"],
-  hierarchy: ["org", "hub", "radial"],
-  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes", "character", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "word_roll", "letterspace", "neon_build", "marker_underline", "blur_slide", "paper_title", "brace_expand", "pill_slot", "doc_typewriter", "aurora_flip", "lead_zoom", "title_demote", "hashtag_pill", "relay_geometry"],
-  question: ["quote", "editorial", "glow", "frame", "typewriter", "highlight", "phone_chat", "search", "character", "character_duo", "chip_select", "voice_wave"],
+  list: ["numbered", "checklist", "hub", "radial", "rules", "bento", "search", "notifications", "venn", "character_board", "glitch_cycle", "freeze_frame", "orbit_ring", "spotlight_card", "crash_zoom", "deck_deal", "list_press", "pill_slot", "doc_typewriter", "scan_bracket", "reticle_lock", "hit_combo", "filter_grid", "picker_wheel", "carousel_3d", "card_fan", "bento_light", "comic_panels", "word_relay", "relay_geometry", "attention_bounce", "phone_ripple", "scroll_brake", "segmented_thumb", "jump_punch", "bezier_merge", "beat_list", "avatar_bracket"],
+  process: ["timeline", "steps", "journey", "numbered", "flow", "glitch_cycle", "timeline_travel", "list_press", "theme_sweep", "comic_panels", "quad_split", "flyline", "scan_assemble", "diagram_build", "gap_dial"],
+  hierarchy: ["org", "hub", "radial", "diagram_build"],
+  idea: ["editorial", "frame", "statement", "glow", "poster", "stack", "kinetic", "quote", "bucket", "calendar", "typewriter", "word_swap", "big_split", "word_pile", "marquee", "highlight", "swarm", "shapes", "character", "beat_words", "equalizer", "outline_fill", "gradient_sweep", "word_roll", "letterspace", "neon_build", "marker_underline", "blur_slide", "paper_title", "brace_expand", "pill_slot", "doc_typewriter", "aurora_flip", "lead_zoom", "title_demote", "hashtag_pill", "relay_geometry", "text_on_path", "karaoke_fill", "typo_retype", "sheen_card", "glow_orbs", "beat_list", "avatar_bracket"],
+  question: ["quote", "editorial", "glow", "frame", "typewriter", "highlight", "phone_chat", "search", "character", "character_duo", "chip_select", "voice_wave", "collab_cursors"],
   code: ["code", "terminal", "diff"],
-  cta: ["cta", "grain_dissolve", "neon_marquee", "wordmark_lockup", "strip_away"],
+  cta: ["cta", "grain_dissolve", "neon_marquee", "wordmark_lockup", "strip_away", "product_assemble", "group_photo", "brand_ink"],
 };
 // Layouts that need items or a number to look right
-const NEEDS_ITEMS = new Set(["scan_bracket", "reticle_lock", "hit_combo", "filter_grid", "picker_wheel", "carousel_3d", "card_fan", "bento_light", "comic_panels", "word_relay", "relay_geometry", "column_converge", "theme_sweep", "chip_select", "rank_iris", "gauge_trio", "before_after", "timeline_travel", "chart_burst", "pill_slot", "deck_deal", "list_press", "spotlight_card", "crash_zoom", "glitch_cycle", "freeze_frame", "character_board", "bar_race", "venn", "flow", "phone_chat", "notifications", "search", "numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
+const NEEDS_ITEMS = new Set(["attention_bounce", "flyline", "phone_ripple", "scan_assemble", "scroll_brake", "diagram_build", "collab_cursors", "segmented_thumb", "gap_dial", "beat_list", "jump_punch", "versus_slam", "avatar_bracket", "bezier_merge", "scan_bracket", "reticle_lock", "hit_combo", "filter_grid", "picker_wheel", "carousel_3d", "card_fan", "bento_light", "comic_panels", "word_relay", "relay_geometry", "column_converge", "theme_sweep", "chip_select", "rank_iris", "gauge_trio", "before_after", "timeline_travel", "chart_burst", "pill_slot", "deck_deal", "list_press", "spotlight_card", "crash_zoom", "glitch_cycle", "freeze_frame", "character_board", "bar_race", "venn", "flow", "phone_chat", "notifications", "search", "numbered", "checklist", "hub", "radial", "rules", "bento", "timeline", "steps", "journey", "org", "bars", "line_chart", "area_chart"]);
 const NEEDS_NUMBER = new Set(["score_slam", "flash_crops", "trace_draw", "rank_iris", "countdown_arc", "big_number", "dots", "gauge", "donut", "waffle", "pulse_rings"]);
+// Shots that animate single letters: only for text in Latin script, where letters stand alone
+const LATIN_ONLY = new Set(["split_rise", "letter_drift", "text_on_path", "letter_drop", "brand_ink", "letterform_zoom", "typo_retype", "wordmark_lockup", "weight_pump", "karaoke_fill"]);
 
 // Recently used layouts on this server instance, so back-to-back videos differ too
 const recent: string[] = [];
@@ -384,6 +386,8 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
       (t !== "waffle" || /%/.test(l.number)) &&
       // the duo: one mascot asks the line's question, the other answers with its supporting line
       (t !== "character_duo" || !!l.sub.trim()) &&
+      (!LATIN_ONLY.has(t) || /^[\x20-\x7E\u2018-\u201D\u20B9\u2026\u00D7]*$/.test(`${l.main} ${l.say} ${l.kicker} ${l.label}`)) &&
+      (t !== "versus_slam" || items.length === 2) &&
       (!["freeze_frame", "spotlight_card", "crash_zoom", "reticle_lock", "carousel_3d", "card_fan", "bento_light", "rank_iris", "relay_geometry"].includes(t) || items.length >= 3) &&
       (!["gauge_trio", "chart_burst"].includes(t) || items.every((x) => /\d/.test(x.number || x.label))) &&
       (t !== "beat_words" || (l.main || l.say).split(/\s+/).length <= 6) &&
