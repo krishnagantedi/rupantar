@@ -108,9 +108,9 @@ export async function makeOnWeb(o: {
 }
 
 /** AI video on the website: explainer or motion graphics, in the chosen voice, look and fonts */
-export async function makeAiOnWeb(o: { projectId: string; projectTitle: string; index: number; short: ShortScript; voice: string; look: "explainer" | "motion"; mood: string; preset: string; type: string; onProgress: (p: number, label: string) => void }) {
+export async function makeAiOnWeb(o: { projectId: string; projectTitle: string; index: number; short: ShortScript; voice: string; look: "explainer" | "motion"; mood: string; brief?: string; preset: string; type: string; onProgress: (p: number, label: string) => void }) {
   const { makeExplainer } = await import("@/lib/web/aiVideo");
-  const r = await makeExplainer({ projectId: o.projectId, index: o.index, voice: o.voice, look: o.look, mood: o.mood, preset: o.preset, type: o.type, onProgress: o.onProgress });
+  const r = await makeExplainer({ projectId: o.projectId, index: o.index, voice: o.voice, look: o.look, mood: o.mood, brief: o.brief, preset: o.preset, type: o.type, onProgress: o.onProgress });
   const out = deliver(r.blob, fileName(o.projectTitle, `AI video ${o.index + 1}`), { projectId: o.projectId, projectTitle: o.projectTitle, index: o.index, kind: "ai", title: r.title || o.short.hook || `Short ${o.index + 1}`, durationMs: r.durationMs });
   return { ...out, note: r.note };
 }

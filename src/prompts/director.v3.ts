@@ -1,15 +1,19 @@
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { voiceRules } from "./week.v1";
 import { ICONS } from "./director.v1";
+import { MOOD_TAGS } from "@/lib/shots";
 
-export const DIRECTOR_VERSION = "director.v3.2";
+export const DIRECTOR_VERSION = "director.v3.3";
 
 // What each line is about. The app picks the layout for each kind, so the model only describes content.
 export const KINDS = ["hook", "number", "percent", "compare", "trend", "list", "process", "hierarchy", "idea", "question", "code", "cta"] as const;
 
-export function directorPrompt(language: LangId, style: WritingStyle, script: { hook: string; body: string; cta: string }) {
+export function directorPrompt(language: LangId, style: WritingStyle, script: { hook: string; body: string; cta: string }, brief: string, menu: string) {
   return `You prepare a 25-40 second vertical motion-graphics Short.
-
+${brief.trim() ? `
+WHAT THE CREATOR ASKED FOR (follow it: tone, pace, look, what to show)
+${brief.trim()}
+` : ""}
 THE SCRIPT
 Hook: ${script.hook}
 Body: ${script.body}
@@ -32,10 +36,20 @@ Closing line: ${script.cta}
    "visual": a concrete picture that would illustrate this line, in English, max 14 words: specific objects, places or actions from THIS topic (coding video: laptop with code editor, terminal, bug; geography: map, mountains, river delta; cooking: pan, spices). Never text or logos.
    Make lines DIFFERENT kinds where the content allows; lists and numbers make the best visuals, so pull them out of the script.
 
-3. "topic": what the whole video is about, in English, 3-8 words (e.g. "learning Python for data jobs", "monsoon and Indian farming").
+3. Direct the visuals. Choose the shot for every line from THE SHOT LIST below, the way a motion designer storyboards:
+   "shots": the 3 best shot ids for this line, best first. Pick by what the line actually says (a comparison of two things → a head-to-head shot; a result → a slam or count-up; a list of tools → a list shot; a reveal → a reveal shot), then by the moods.
+   - Never use the same shot twice in one video, and vary the energy from line to line.
+   - The first line must grab attention. The last line uses an ending shot (from "cta").
+   - Fill the fields the shot needs: list, compare and step shots need 2-6 "items"; number shots need "number"; two-sided shots need exactly 2 items.
+   "moods": 2-3 words from ${MOOD_TAGS.join(", ")} that fit the creator's request and the topic (a finance explainer: calm, data, editorial; a product launch: bold, energetic, cinematic; a meme: playful, energetic).
+
+THE SHOT LIST (id: when to use it (moods)), grouped by the kind of line it suits:
+${menu}
+
+4. "topic": what the whole video is about, in English, 3-8 words (e.g. "learning Python for data jobs", "monsoon and Indian farming").
 
 Return ONLY JSON, no other text:
-{"topic":"","lines":[{"say":"","pace":1.0,"pause":350,"kind":"","icon":"","kicker":"","main":"","sub":"","number":"","label":"","visual":"","items":[{"icon":"","label":"","sub":"","number":""}]}]}
+{"topic":"","moods":[""],"lines":[{"say":"","pace":1.0,"pause":350,"kind":"","shots":["","",""],"icon":"","kicker":"","main":"","sub":"","number":"","label":"","visual":"","items":[{"icon":"","label":"","sub":"","number":""}]}]}
 
 LANGUAGE of "say" (most important): ${voiceRules(language, style)}`;
 }

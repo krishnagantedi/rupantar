@@ -5,6 +5,7 @@ import { DIRECTOR_VERSION, directorPrompt, KINDS } from "@/prompts/director.v3";
 import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
 import { pickStyle } from "@/lib/styles";
+import { cueShots, moodScore, moodsFrom, SHOTS, shotMenu } from "@/lib/shots";
 import { geminiAllowed } from "@/lib/server/spend";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
@@ -62,10 +63,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const { data: project } = await supabase.from("projects").select("id, status, content_language").eq("id", id).maybeSingle();
+  const { data: project } = await supabase.from("projects").select("id, status, content_language, idea, prompt").eq("id", id).maybeSingle();
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string; look?: string; mood?: string; explainerOnly?: boolean } | null;
+  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string; look?: string; mood?: string; brief?: string; explainerOnly?: boolean } | null;
   const voice = (body?.voice ?? "male") as VoiceId | ExpressiveId | "mine";
   if (typeof body?.index !== "number" || !(voice === "mine" || voice in VOICES || voice in EXPRESSIVE)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   let myVoice: string | null = null;
@@ -129,7 +130,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (meter.usd > 0) await record({ userId, projectId: id, video: videoId, kind: "failed", usd: meter.usd, detail: { short: body.index, parts: meter.parts } });
       return NextResponse.json({ error: "The AI couldn't plan the explainer right now (its writing service is unavailable). Try again in a few minutes." }, { status: 503 });
     }
-    const plan: Plan = story ? { theme: "dark", topic: story.topic, lines: [], source: story.source } : await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short));
+    const plan: Plan = story ? { theme: "dark", topic: story.topic, lines: [], source: story.source } : await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short, creatorBrief(project, body.brief)));
     // 2. Each line is voiced separately with its own pace, then joined with real pauses
     // Expressive voices need the Gemini key; without it they fall back to the Sarvam voice of the same kind
     const speaker = myVoice
@@ -277,6 +278,8 @@ const LineSchema = z.preprocess(
     number: z.coerce.string().catch("").default(""),
     label: z.coerce.string().catch("").default(""),
     visual: z.coerce.string().catch("").default(""),
+    // The director's storyboard: the best shots for this line, best first
+    shots: z.array(z.coerce.string()).catch([]).default([]),
     items: SceneSchema.shape.items,
   }),
 );
@@ -285,6 +288,7 @@ type DirectedLine = z.infer<typeof LineSchema>;
 const PlanSchema = z.object({
   theme: z.enum(["dark", "light"]).catch("dark"),
   topic: z.coerce.string().catch("").default(""),
+  moods: z.array(z.coerce.string()).catch([]).default([]),
   lines: z
     .array(z.unknown())
     .transform((ls) => ls.map((l) => LineSchema.safeParse(l)).filter((r) => r.success).map((r) => r.data as DirectedLine))
@@ -308,14 +312,14 @@ const DELIVERY: Record<string, string> = {
 };
 type Plan = { theme: "dark" | "light"; topic: string; lines: PlannedLine[]; source: string };
 
-async function direct(language: LangId, style: WritingStyle, short: { hook: string; body: string; cta: string }): Promise<Plan> {
+async function direct(language: LangId, style: WritingStyle, short: { hook: string; body: string; cta: string }, brief = ""): Promise<Plan> {
   // Leave time for the voice: stop directing after 70 s and use the built-in plan
   const deadline = Date.now() + 70_000;
   for (let attempt = 1; attempt <= 3 && Date.now() < deadline; attempt++) {
     try {
       const res = await complete({
         system: "You are a motion-graphics script editor for Indian creators. Reply with one JSON object only.",
-        user: directorPrompt(language, style, short),
+        user: directorPrompt(language, style, short, brief, shotMenu(POOLS)),
         maxTokens: 6000,
         task: "plan",
       });
@@ -325,12 +329,13 @@ async function direct(language: LangId, style: WritingStyle, short: { hook: stri
       const said = plan.lines.reduce((n, l) => n + l.say.length, 0);
       const script = short.hook.length + short.body.length + short.cta.length;
       if (said < script * 0.5) throw new Error(`plan covers only ${said}/${script} characters`);
-      return { theme: "dark", topic: plan.topic || short.hook, lines: layOut(plan.lines), source: DIRECTOR_VERSION };
+      console.log("storyboard", plan.moods.join(","), plan.lines.map((l) => l.shots[0] ?? "-").join(" "));
+      return { theme: "dark", topic: plan.topic || short.hook, lines: layOut(plan.lines, [...new Set([...moodsFrom(brief), ...plan.moods])]), source: DIRECTOR_VERSION };
     } catch (e) {
       console.error(`director attempt ${attempt} failed`, e);
     }
   }
-  return fallbackPlan(short);
+  return fallbackPlan(short, moodsFrom(brief));
 }
 
 /* ---------- layouts: the app picks them, so every video mixes many ---------- */
@@ -371,7 +376,7 @@ function shuffled<T>(xs: T[]) {
 }
 
 /** Picks a layout per line: fits the content, never repeats within the video, avoids recent videos' layouts */
-function layOut(lines: DirectedLine[]): PlannedLine[] {
+function layOut(lines: DirectedLine[], moods: string[] = []): PlannedLine[] {
   const used = new Set<string>();
   const out = lines.map((l, i) => {
     let kind = (KINDS as readonly string[]).includes(l.kind) ? l.kind : "idea";
@@ -395,11 +400,15 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
     // Code lines: the planner says which window fits (editor, terminal, or a before/after change)
     const codePick = kind === "code" && items.length ? (/term/i.test(l.label) ? "terminal" : /change|diff/i.test(l.label) ? "diff" : "code") : "";
     if (kind === "code" && !items.length) kind = "idea";
-    // Fresh layouts first, then ones from recent videos, then anything that fits
-    const pool = codePick ? [codePick] : shuffled(POOLS[kind] ?? POOLS.idea);
+    // The director's storyboard comes first: its shots for this line, in its order, when they fit the content
+    const chosen = [...l.shots.map((x) => x.trim().toLowerCase()), ...cueShots(`${l.say} ${l.main} ${l.sub}`)].filter((t) => t in SHOTS && t !== "illustration" && fits(t) && !used.has(t));
+    // Otherwise: shots for this kind of line that suit the video's moods, fresh ones first
+    const byMood = (ids: string[]) => shuffled(ids).sort((a, b) => moodScore(b, moods) - moodScore(a, moods));
+    const pool = codePick ? [codePick] : byMood(POOLS[kind] ?? POOLS.idea);
     const fallbackPool = shuffled([...POOLS.idea, ...POOLS.list, ...POOLS.number]);
     const pick =
       (codePick || undefined) ??
+      chosen[0] ??
       pool.find((t) => fits(t) && !used.has(t) && !recent.includes(t)) ??
       pool.find((t) => fits(t) && !used.has(t)) ??
       fallbackPool.find((t) => fits(t) && !used.has(t)) ??
@@ -433,6 +442,12 @@ function layOut(lines: DirectedLine[]): PlannedLine[] {
   while (recent.length > 24) recent.shift();
   console.log("layouts", out.map((l) => l.scene.template).join(" "));
   return out;
+}
+
+/** What the creator asked for: their own words for this video, then the project's description */
+function creatorBrief(project: { idea?: string | null; prompt?: string | null }, extra?: string) {
+  const parts = [extra?.trim() ? `For this video: ${extra.trim()}` : "", project.idea?.trim() ? `The creator's idea: ${project.idea.trim()}` : "", !project.idea && project.prompt?.trim() ? `The plan: ${project.prompt.trim()}` : ""];
+  return parts.filter(Boolean).join("\n").slice(0, 900);
 }
 
 /** Reads JSON, repairing small mistakes (trailing commas, missing brackets, cut-off endings) */
@@ -469,7 +484,7 @@ const ICON_WORDS: [RegExp, string][] = [
 const iconFor = (s: string) => ICON_WORDS.find(([re]) => re.test(s))?.[1] ?? "bulb";
 
 /** Backup plan when the director's reply can't be used: kinds guessed from the words, layouts rotated */
-function fallbackPlan(short: { hook: string; body: string; cta: string }): Plan {
+function fallbackPlan(short: { hook: string; body: string; cta: string }, moods: string[] = []): Plan {
   const sentences = [short.hook, ...short.body.split(/(?<=[.!?।])\s+/), short.cta].map((x) => x.trim()).filter(Boolean);
   const used = new Set<string>();
   const lines: DirectedLine[] = sentences.map((say, i) => {
@@ -492,13 +507,14 @@ function fallbackPlan(short: { hook: string; body: string; cta: string }): Plan 
       number: n,
       visual: say,
       label: kind === "number" || kind === "percent" ? (words[0] ?? "") : "",
+      shots: cueShots(say),
       items:
         kind === "compare"
           ? numbers.slice(0, 4).map((x, j) => ({ icon: iconFor(x), label: words[j] ?? `#${j + 1}`, sub: "", number: x }))
           : words.slice(0, 5).map((w) => ({ icon: iconFor(w), label: w, sub: "", number: "" })),
     };
   });
-  return { theme: "dark", topic: short.hook, source: "fallback", lines: layOut(lines) };
+  return { theme: "dark", topic: short.hook, source: "fallback", lines: layOut(lines, moods) };
 }
 
 const NUMBER = /(?:[$₹€]\s?)?\d[\d,]*(?:\.\d+)?\s?(?:%|k|K|lakh|lakhs|crore|cr|L)?/;
