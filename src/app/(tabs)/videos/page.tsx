@@ -440,7 +440,7 @@ function PostSheet({ job, onClose }: { job: VideoJob; onClose: () => void }) {
       const res = await fetch("/api/youtube/token/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId: job.projectId, shortIndex: job.shortIndex }),
+        body: JSON.stringify({ projectId: job.projectId, shortIndex: job.shortIndex, madeAt: job.createdAt }),
       });
       const body = await res.json().catch(() => ({}));
       if (res.status === 409 || res.status === 503) return setState("connect");
@@ -578,7 +578,7 @@ function ScheduleSheet({ jobs, onClose, onDone }: { jobs: VideoJob[]; onClose: (
         const res = await fetch("/api/youtube/token/", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ projectId: job.projectId, shortIndex: job.shortIndex }),
+          body: JSON.stringify({ projectId: job.projectId, shortIndex: job.shortIndex, madeAt: job.createdAt }),
         });
         const body = await res.json().catch(() => ({}));
         if (res.status === 409 || res.status === 503) return setState("connect");

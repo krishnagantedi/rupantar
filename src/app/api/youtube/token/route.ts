@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims?.sub;
   if (!userId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  const body = (await request.json().catch(() => ({}))) as { projectId?: string; shortIndex?: number };
+  const body = (await request.json().catch(() => ({}))) as { projectId?: string; shortIndex?: number; madeAt?: number };
 
   let title = "";
   let description = "";
@@ -26,6 +26,12 @@ export async function POST(request: Request) {
         title = s.hook.replace(/\s+/g, " ").trim();
         description = [s.caption || s.body, "", tags.map((t) => `#${t}`).join(" "), "#Shorts"].join("\n").trim();
       }
+      // Free music that asks for a credit: the AI video made for this Short just before this one was saved
+      const before = new Date((body.madeAt ?? Date.now()) + 60_000).toISOString();
+      const { data: made } = await createAdmin().from("ai_events").select("detail").eq("project_id", project.id).in("kind", ["ai_video", "explainer"]).lte("created_at", before).order("created_at", { ascending: false }).limit(10);
+      const mine = (made ?? []).find((e) => (e.detail as { short?: number })?.short === (body.shortIndex ?? 0));
+      const credit = (mine?.detail as { musicCredit?: string } | undefined)?.musicCredit;
+      if (credit) description = `${description}\n\n${credit}`.trim();
     }
   }
   if (title.length > 95) title = `${title.slice(0, 92).replace(/\s+\S*$/, "")}…`;

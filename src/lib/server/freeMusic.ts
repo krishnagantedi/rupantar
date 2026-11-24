@@ -33,11 +33,16 @@ export async function rawSearch(query: string) {
 export async function findFree(mood: string): Promise<Hit[]> {
   const seen = new Set<string>();
   const out: Hit[] = [];
-  for (const q of SEARCHES[mood] ?? SEARCHES.calm) {
-    const p = new URLSearchParams({ q, license: "cc0", category: "music", page_size: "20", mature: "false" });
+  // Instrumental songs from Jamendo (CC BY: free for commercial use with a credit), then CC0 pieces (no credit)
+  const passes = (SEARCHES[mood] ?? SEARCHES.calm).flatMap((q) => [
+    { q: `${q} instrumental`, license: "by", category: "music", min: 60 },
+    { q, license: "cc0", min: 60 },
+  ]);
+  for (const pass of passes) {
+    const p = new URLSearchParams({ q: pass.q, license: pass.license, page_size: "20", mature: "false", ...(pass.category ? { category: pass.category } : {}) });
     const res = await fetch(`https://api.openverse.org/v1/audio/?${p}`, { headers: { "User-Agent": "Rupantar/1.0 (rupantar.vercel.app)" }, cache: "no-store" });
     if (!res.ok) {
-      console.warn("openverse search failed", res.status, q);
+      console.warn("openverse search failed", res.status, pass.q);
       continue;
     }
     const body = (await res.json()) as { results?: Record<string, unknown>[] };
@@ -46,14 +51,25 @@ export async function findFree(mood: string): Promise<Hit[]> {
       const seconds = Number(r.duration ?? 0) / 1000;
       const tags = ((r.tags as { name: string }[] | undefined) ?? []).map((t) => t.name).join(" ");
       const ext = String(r.filetype ?? "");
-      if (!id || seen.has(id) || String(r.license) !== "cc0") continue;
-      if (seconds < 45 || seconds > 420 || (ext && ext !== "mp3")) continue;
+      const license = String(r.license ?? "");
+      if (!id || seen.has(id) || (license !== "cc0" && license !== "by")) continue;
+      if (seconds < pass.min || seconds > 420 || (ext && !/^mp3/.test(ext))) continue;
       if (VOCAL.test(`${r.title} ${tags}`)) continue;
+      // Jamendo marks instrumentals; anything without the tag may have singing
+      if (license === "by" && !/instrumental/i.test(tags)) continue;
       seen.add(id);
-      out.push({ id, title: String(r.title ?? ""), creator: String(r.creator ?? ""), url: String(r.url ?? ""), license: "CC0", source: String(r.source ?? ""), seconds: Math.round(seconds), landing: String(r.foreign_landing_url ?? "") });
+      const version = String(r.license_version ?? "4.0");
+      out.push({ id, title: String(r.title ?? "").replace(/\.(wav|mp3|flac|ogg)$/i, ""), creator: String(r.creator ?? ""), url: String(r.url ?? ""), license: license === "by" ? `CC BY ${version}` : "CC0", source: String(r.source ?? ""), seconds: Math.round(seconds), landing: String(r.foreign_landing_url ?? "") });
     }
   }
   return out;
+}
+
+/** The line to put in a video's description for this track, or "" when no credit is needed */
+export function creditLine(h: { title: string; creator: string; license: string; landing: string }) {
+  if (h.license === "CC0") return "";
+  const deed = /4\.0/.test(h.license) ? "https://creativecommons.org/licenses/by/4.0/" : /3\.0/.test(h.license) ? "https://creativecommons.org/licenses/by/3.0/" : "https://creativecommons.org/licenses/";
+  return `Music: "${h.title}" by ${h.creator} (${h.landing}), licensed under ${h.license} (${deed})`;
 }
 
 /** Adds up to n free tracks for a mood to the library; returns what was added */
@@ -69,7 +85,7 @@ export async function importFree(mood: string, n: number) {
       const why = notPcm(pcm);
       if (why) throw new Error(why);
       await putFile(`music/${mood}/ov-${h.id}.pcm`, pcm, "application/octet-stream");
-      await putFile(`music/${mood}/ov-${h.id}.json`, JSON.stringify({ ...h, addedAt: new Date().toISOString() }), "application/json");
+      await putFile(`music/${mood}/ov-${h.id}.json`, JSON.stringify({ ...h, credit: creditLine(h), addedAt: new Date().toISOString() }), "application/json");
       added.push(h);
     } catch (e) {
       skipped.push(`${h.title}: ${(e as Error).message.slice(0, 80)}`);

@@ -1,5 +1,7 @@
 import "server-only";
 import { getBuffer, listFiles, putFile } from "@/lib/server/store";
+
+export type Track = { pcm: Buffer; credit: string };
 import { charge } from "@/lib/server/meter";
 
 // Quiet background music for AI videos. A small library per mood is made once with ElevenLabs Music
@@ -37,7 +39,7 @@ export function musicReady() {
 }
 
 /** One track for this mood, as 24 kHz mono 16-bit PCM: a stored one, or a new one while the library is still small */
-export async function musicFor(mood: string): Promise<Buffer | null> {
+export async function musicFor(mood: string): Promise<Track | null> {
   if (!musicReady()) return null;
   const m = MOODS[mood] ? mood : "calm";
   const blobs = await listFiles(`music/${m}/`).catch(() => [] as { pathname: string }[]);
@@ -55,17 +57,26 @@ export async function musicFor(mood: string): Promise<Buffer | null> {
     }) : null;
     if (made) {
       await putFile(`music/${m}/${Date.now().toString(36)}.pcm`, made, "application/octet-stream").catch((e) => console.warn("music store failed", e));
-      return made;
+      return { pcm: made, credit: "" };
     }
   }
   if (!stored.length) return null;
   const pick = stored[Math.floor(Math.random() * stored.length)];
-  const whole = await getBuffer(pick.pathname).catch(() => null);
+  const [whole, note] = await Promise.all([
+    getBuffer(pick.pathname).catch(() => null),
+    pick.pathname.includes("/ov-") ? getBuffer(pick.pathname.replace(/\.pcm$/, ".json")).catch(() => null) : null,
+  ]);
   if (!whole) return null;
   // Long tracks start at a random point, so videos sharing a track don't all open the same way
   const room = whole.length / 2 - RATE * 70;
   const buf = room > 0 ? whole.subarray(Math.floor(Math.random() * room) * 2) : whole;
-  return notPcm(buf) ? null : buf;
+  if (notPcm(buf)) return null;
+  // Free tracks that need a credit carry it to the video's description
+  let credit = "";
+  try {
+    credit = note ? String(JSON.parse(note.toString()).credit ?? "") : "";
+  } catch {}
+  return { pcm: buf, credit };
 }
 
 async function compose(mood: string): Promise<Buffer> {

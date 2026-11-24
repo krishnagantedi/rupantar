@@ -164,7 +164,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // (speech-to-text and the presenter's lip sync keep the clean voice)
     const cleanWav = performed.wav;
     const track = await musicTrack;
-    if (track) performed.wav = mixWav(performed.wav, track);
+    if (track) performed.wav = mixWav(performed.wav, track.pcm);
+    const musicCredit = track?.credit ?? "";
     console.log("music", track ? musicMood(story ? ["cinematic"] : plan.moods) : "none");
     // Soft effects on scene changes (a pop where a list or chart builds)
     const fx = (await effects) ?? {};
@@ -183,7 +184,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       output.voices = (output.voices ?? 0) + 1;
       await admin.from("generations").update({ output }).eq("id", gen.id);
       console.log("explainer video", id, body.index, `${story.scenes.length} scenes`, `${shots.length} shots`, heard ? "scribe" : "estimated");
-      await record({ userId, projectId: id, video: videoId, kind: "explainer", credits: CREDITS.explainer, seconds: 0, usd: meter.usd, detail: { short: body.index, voice, scenes: story.scenes.length, parts: meter.parts } });
+      await record({ userId, projectId: id, video: videoId, kind: "explainer", credits: CREDITS.explainer, seconds: 0, usd: meter.usd, detail: { short: body.index, voice, scenes: story.scenes.length, parts: meter.parts, ...(musicCredit ? { musicCredit } : {}) } });
       return NextResponse.json({
         videoId,
         mode: "explainer",
@@ -223,7 +224,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await admin.from("generations").update({ output }).eq("id", gen.id);
     const chars = plan.lines.reduce((n, l) => n + l.say.length, 0);
     console.log("ai video", id, body.index, voice, "gemini" in speaker ? "gemini-voice" : "sarvam-voice", plan.source, `${plan.lines.length} lines`, `${chars} chars`);
-    await record({ userId, projectId: id, video: videoId, kind: "ai_video", credits: CREDITS.ai_video, usd: meter.usd, detail: { short: body.index, voice, pictures: illustrations.length, parts: meter.parts } });
+    await record({ userId, projectId: id, video: videoId, kind: "ai_video", credits: CREDITS.ai_video, usd: meter.usd, detail: { short: body.index, voice, pictures: illustrations.length, parts: meter.parts, ...(musicCredit ? { musicCredit } : {}) } });
     return NextResponse.json({
       videoId,
       audio: performed.wav,
