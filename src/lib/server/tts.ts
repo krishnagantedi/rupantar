@@ -1,4 +1,5 @@
 import "server-only";
+import { scribeReady, scribeWords } from "@/lib/server/scribe";
 import type { LangId } from "@/lib/prefs";
 import { addSpend } from "@/lib/server/spend";
 import { charge } from "@/lib/server/meter";
@@ -219,7 +220,7 @@ export type SpokenLine = { say: string; pace: number; pause: number; style?: str
  * Gemini reads the whole script in one go (natural flow, one request), then the line boundaries
  * are found from the pauses between lines so scenes stay in sync.
  */
-async function performWhole(lines: SpokenLine[], voiceName: string) {
+async function performWhole(lines: SpokenLine[], voiceName: string, language?: LangId) {
   const script = lines.map((l) => l.say.trim()).join("\n");
   const moods = [...new Set(lines.map((l) => l.style).filter(Boolean))].slice(0, 3).join("; ");
   let wav: Buffer | null = null;
@@ -312,6 +313,13 @@ async function performWhole(lines: SpokenLine[], voiceName: string) {
       if (picked.length === K) cuts = picked;
     }
   }
+  // Better still: listen to the voice and cut where each line's last word ends and the next one's first word starts
+  const heardCuts = language ? await cutsByHearing(lines, pcm, language).catch((e) => {
+    console.warn("line timing by hearing failed, using pauses", e);
+    return null;
+  }) : null;
+  if (heardCuts) cuts = heardCuts;
+  console.log("expressive line timing", heardCuts ? "heard" : "pauses");
   const lead = Math.round(RATE * 0.08);
   const edges = [0, ...cuts, n];
   const timings = lines.map((_, k) => ({ startMs: Math.round(((edges[k] + lead) / RATE) * 1000), endMs: Math.round(((edges[k + 1] + lead) / RATE) * 1000) }));
@@ -320,7 +328,7 @@ async function performWhole(lines: SpokenLine[], voiceName: string) {
 }
 
 export async function performLines(lines: SpokenLine[], language: LangId, voice: Speaker) {
-  if (voice.gemini) return performWhole(lines, voice.gemini);
+  if (voice.gemini) return performWhole(lines, voice.gemini, language);
   const wavs: Buffer[] = new Array(lines.length);
   // A few lines at a time keeps it quick without tripping rate limits
   for (let i = 0; i < lines.length; i += 4) {
@@ -351,6 +359,43 @@ export async function performLines(lines: SpokenLine[], language: LangId, voice:
   });
   const pcm = Buffer.concat(parts);
   return { wav: wavFile(pcm, RATE).toString("base64"), timings, durationMs: Math.round((samples / RATE) * 1000) };
+}
+
+/**
+ * Line breaks (in samples) from the words Scribe hears in one long take. The script says how many words each
+ * line has; near each expected word count we cut at the longest gap between two heard words, so a comma pause
+ * inside a line can't pull a scene early. Null when the hearing doesn't match the script well enough.
+ */
+async function cutsByHearing(lines: SpokenLine[], pcm: Buffer, language: LangId): Promise<number[] | null> {
+  if (!scribeReady() || lines.length < 2) return null;
+  const heard = await scribeWords(new Blob([new Uint8Array(wavFile(pcm, RATE))], { type: "audio/wav" }), language);
+  const counts = lines.map((l) => Math.max(1, l.say.trim().split(/\s+/).filter(Boolean).length));
+  const total = counts.reduce((a, b) => a + b, 0);
+  const N = heard.length;
+  // Scribe may split or join words a little, but not by half
+  if (N < lines.length * 2 || N < total * 0.5 || N > total * 1.8) return null;
+  const cuts: number[] = [];
+  let acc = 0, prev = 0;
+  for (let k = 0; k < lines.length - 1; k++) {
+    acc += counts[k];
+    const expect = Math.round((acc / total) * N);
+    const reach = Math.max(2, Math.round(N / total * 2));
+    let best = -1, bestScore = -Infinity;
+    for (let j = Math.max(prev + 1, expect - reach); j <= Math.min(N - 1, expect + reach); j++) {
+      const gap = heard[j].startMs - heard[j - 1].endMs;
+      const score = gap - Math.abs(j - expect) * 60;
+      if (score > bestScore) {
+        bestScore = score;
+        best = j;
+      }
+    }
+    if (best < 0) return null;
+    prev = best;
+    // Cut just before the next line's first word (the pause belongs to the line that ends)
+    const atMs = Math.max(heard[best - 1].endMs + 20, heard[best].startMs - 90);
+    cuts.push(Math.round((atMs / 1000) * RATE));
+  }
+  return cuts;
 }
 
 /** Simple linear resampling of 16-bit mono PCM */
