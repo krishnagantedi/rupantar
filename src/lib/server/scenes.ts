@@ -4,7 +4,7 @@ import { complete } from "@/lib/server/llm";
 import { fitsFor, layOut, LineSchema, parseLoose, POOLS, type DirectedLine } from "@/lib/server/layout";
 import { moodsFrom, SHOTS, shotMenu } from "@/lib/shots";
 import { BASE_PALETTES, pickStyle } from "@/lib/styles";
-import { BRANDS, scenesPrompt } from "@/prompts/scenes.v1";
+import { BRANDS, SCENES_VERSION, scenesPrompt } from "@/prompts/scenes.v1";
 
 // The scene builder for talking-head clips: full-screen motion graphics that cut in on the words they show,
 // and small brand or icon badges over the face. Times are ms from the clip's start, before pauses are cut.
@@ -13,7 +13,21 @@ export type Phrase = { text: string; startMs: number; endMs: number };
 export type Beat = { i: number; text: string; startMs: number; endMs: number };
 export type SceneLine = { say: string; startMs: number; endMs: number; scene: Record<string, unknown>; alts: string[] };
 export type Badge = { startMs: number; endMs: number; brand: string; icon: string; label: string };
-export type ScenePlan = { lines: SceneLine[]; badges: Badge[]; style: ReturnType<typeof pickStyle>; moods: string[]; source: string };
+export const PERSON_LOOKS = ["number", "list", "flow", "versus", "chart", "search", "word"] as const;
+export type PersonMoment = { startMs: number; endMs: number; say: string; look: string; main: string; label: string; number: string; icon: string; query: string; items: { icon: string; label: string; number: string }[]; looks: string[] };
+export type ScenePlan = { lines: SceneLine[]; person: PersonMoment[]; badges: Badge[]; style: ReturnType<typeof pickStyle>; moods: string[]; source: string };
+
+/** Which on-person looks these words can fill */
+export function looksFor(m: Pick<PersonMoment, "number" | "items" | "query" | "main">) {
+  const n = m.items.length, withNumbers = m.items.filter((x) => /\d/.test(x.number)).length;
+  return PERSON_LOOKS.filter((l) =>
+    l === "number" ? /\d/.test(m.number) :
+    l === "list" ? n >= 2 :
+    l === "flow" || l === "versus" ? n === 2 :
+    l === "chart" ? withNumbers >= 2 :
+    l === "search" ? !!(m.query || m.main) :
+    true);
+}
 
 /** Speech split into beats of a few words each, every word timed by its share of its phrase */
 export function beatsOf(phrases: Phrase[], clipMs: number): Beat[] {
@@ -67,7 +81,7 @@ function clipStyle(preset?: string | null, type?: string | null, language = "en"
 export async function planScenes(o: { phrases: Phrase[]; clipMs: number; brief?: string; language?: string; preset?: string | null; type?: string | null }): Promise<ScenePlan> {
   const beats = beatsOf(o.phrases, o.clipMs);
   const style = clipStyle(o.preset, o.type, o.language);
-  if (beats.length < 4) return { lines: [], badges: [], style, moods: [], source: "too short" };
+  if (beats.length < 4) return { lines: [], person: [], badges: [], style, moods: [], source: "too short" };
   let reply: z.infer<typeof Reply> | null = null;
   for (let attempt = 1; attempt <= 2 && !reply; attempt++) {
     try {
@@ -82,7 +96,7 @@ export async function planScenes(o: { phrases: Phrase[]; clipMs: number; brief?:
       console.error(`scene planner attempt ${attempt} failed`, e);
     }
   }
-  if (!reply) return { lines: [], badges: [], style, moods: [], source: "failed" };
+  if (!reply) return { lines: [], person: [], badges: [], style, moods: [], source: "failed" };
 
   // Graphics: within the clip, in order, apart from each other, 1-4.5 s long
   const last = beats.length - 1;
@@ -98,8 +112,24 @@ export async function planScenes(o: { phrases: Phrase[]; clipMs: number; brief?:
     picked.push({ g: raw as Record<string, unknown>, from, to });
   }
   picked.sort((a, b) => a.from - b.from);
+  // On-person moments: floating around the speaker
+  const person: PersonMoment[] = [];
+  const clean = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+  for (const p of picked.filter((x) => x.g.place !== "screen")) {
+    const items = (Array.isArray(p.g.items) ? p.g.items : []).slice(0, 4).map((x: Record<string, unknown>) => ({ icon: clean(x?.icon, 20), label: clean(x?.label, 28), number: clean(x?.number, 12) })).filter((x) => x.label || x.number);
+    const m = { number: clean(p.g.number, 14), items, query: clean(p.g.query, 40), main: clean(p.g.main, 40) };
+    const looks = looksFor(m);
+    const want = clean(p.g.look, 10);
+    const look = (looks as string[]).includes(want) ? want : looks[0];
+    person.push({
+      startMs: Math.max(0, beats[p.from].startMs - 100),
+      endMs: Math.max(beats[p.from].startMs + 1200, beats[p.to].endMs + 200),
+      say: beats.slice(p.from, p.to + 1).map((b) => b.text).join(" "),
+      look, main: m.main, label: clean(p.g.label, 28), number: m.number, icon: clean(p.g.icon, 20), query: m.query, items, looks,
+    });
+  }
   const directed: { line: DirectedLine; from: number; to: number }[] = [];
-  for (const p of picked) {
+  for (const p of picked.filter((x) => x.g.place === "screen")) {
     const say = beats.slice(p.from, p.to + 1).map((b) => b.text).join(" ");
     const line = LineSchema.safeParse({ ...p.g, say, pace: 1, pause: 0, visual: "" });
     if (line.success) directed.push({ line: line.data, from: p.from, to: p.to });
@@ -124,10 +154,11 @@ export async function planScenes(o: { phrases: Phrase[]; clipMs: number; brief?:
     const brand = (BRANDS as readonly string[]).includes(b.data.brand.toLowerCase()) ? b.data.brand.toLowerCase() : "";
     if (!brand && !b.data.icon) continue;
     const startMs = beats[b.data.at].startMs, endMs = Math.min(startMs + 1800, Math.max(startMs + 900, beats[b.data.at].endMs + 500));
-    if (lines.some((l) => startMs < l.endMs + 200 && endMs > l.startMs - 200)) continue;
+    if ([...lines, ...person].some((l) => startMs < l.endMs + 200 && endMs > l.startMs - 200)) continue;
     if (badges.some((x) => startMs < x.endMs + 2500)) continue;
     badges.push({ startMs, endMs, brand, icon: b.data.icon, label: b.data.label.slice(0, 24) });
   }
+  console.log("person", person.map((m) => `${(m.startMs / 1000).toFixed(1)}-${(m.endMs / 1000).toFixed(1)}:${m.look}`).join(" "));
   console.log("scenes", lines.map((l) => `${(l.startMs / 1000).toFixed(1)}-${(l.endMs / 1000).toFixed(1)}:${l.scene.template}`).join(" "), "badges", badges.map((b) => b.brand || b.icon).join(","));
-  return { lines, badges, style, moods, source: "scenes.v1" };
+  return { lines, person, badges, style, moods, source: SCENES_VERSION };
 }

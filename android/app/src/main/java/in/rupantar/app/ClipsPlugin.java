@@ -489,7 +489,21 @@ public class ClipsPlugin extends Plugin {
                         badges.add(new FormulaOverlays.BadgeSpec(a * 1000, b * 1000, logos.get(bd.optString("brand", "")), bd.optString("icon", ""), bd.optString("label", "")));
                     }
                 }
-                final org.json.JSONArray cutLines = sceneLines;
+                // On-person graphics: around the face, mapped onto the edited timeline
+                org.json.JSONArray personIn = scenePlan == null ? null : scenePlan.optJSONArray("person"), personOut = null;
+                if (personIn != null && personIn.length() > 0) {
+                    personOut = new org.json.JSONArray();
+                    for (int i = 0; i < personIn.length(); i++) {
+                        JSONObject m = new JSONObject(personIn.getJSONObject(i).toString());
+                        long a = out.applyAsLong(Math.max(0, m.optLong("startMs"))), b = out.applyAsLong(Math.max(0, m.optLong("endMs")));
+                        if (b - a < 500) continue;
+                        m.put("startMs", a);
+                        m.put("endMs", b);
+                        personOut.put(m);
+                    }
+                    if (sceneStyle == null) sceneStyle = scenePlan.optJSONObject("style");
+                }
+                final org.json.JSONArray cutLines = sceneLines, personMoments = personOut;
                 final JSONObject cutStyle = sceneStyle;
                 job.note = notes.isEmpty() ? null : String.join(" ", notes);
                 handler.post(() -> {
@@ -498,7 +512,7 @@ public class ClipsPlugin extends Plugin {
                     publishJobs(true);
                     enqueue(job, () -> {
                         job.stage = "rendering";
-                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook, captionsTop, captionDoc, cutLines, cutStyle, badges);
+                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook, captionsTop, captionDoc, cutLines, cutStyle, badges, personMoments);
                     });
                 });
                 voice = null; // handed to the render, which cleans it up
@@ -672,8 +686,18 @@ public class ClipsPlugin extends Plugin {
     private void formulaOnMain(Job job, Uri uri, JSObject steps, String title, float aspect, List<SmartFrame.Shot> shots, List<long[]> pieces,
                                List<FormulaOverlays.Cap> caps, List<Long> picUs, List<Bitmap[]> picFrames, long totalUs, float gain, File voice,
                                SmartFrame.FaceTrack track, JSObject captionLook, boolean captionsTop, JSObject captionDoc,
-                               org.json.JSONArray cutLines, JSONObject cutStyle, List<FormulaOverlays.BadgeSpec> badges) {
+                               org.json.JSONArray cutLines, JSONObject cutStyle, List<FormulaOverlays.BadgeSpec> badges, org.json.JSONArray personMoments) {
         try {
+            // Graphics around the speaker: one drawer, in the video style's accent colour
+            PersonGraphics person = null;
+            if (personMoments != null && personMoments.length() > 0) {
+                int accent = 0xFFFF4D4D;
+                try {
+                    JSONObject pal = cutStyle == null ? null : cutStyle.optJSONObject("palette");
+                    if (pal != null) accent = Color.parseColor(pal.optString("a1", "#FF4D4D"));
+                } catch (Exception ignored) { }
+                person = new PersonGraphics(getContext().getAssets(), personMoments, accent);
+            }
             // One renderer draws every cut-in graphic; each piece looks through it at its own times
             KeynoteRenderer cutIns = null;
             if (cutLines != null && cutLines.length() > 0) {
@@ -692,6 +716,8 @@ public class ClipsPlugin extends Plugin {
             boolean tracking = track != null && "track".equals(steps.optString("framing"));
             List<long[]> picWindows = new ArrayList<>();
             for (long at : picUs) picWindows.add(new long[]{at, at + FormulaOverlays.Picture.SHOW_US});
+            // Captions keep to the lower third while graphics are around the speaker
+            if (person != null) picWindows.addAll(person.windows());
             StyledCaptions.Look styledLook = ("styled".equals(style) || captionDoc != null) && !caps.isEmpty()
                 ? new StyledCaptions.Look(assets, captionLook, caps, steps.optBoolean("captionAnimate", true), "smart".equals(steps.optString("captionPlace", "smart")), picWindows, captionsTop, captionDoc)
                 : null;
@@ -753,17 +779,19 @@ public class ClipsPlugin extends Plugin {
                 // Scene graphics cover the frame while their words are said; badges sit above the head
                 if (cutIns != null) overlays.add(new FormulaOverlays.CutIns(cutIns, offUs));
                 for (FormulaOverlays.BadgeSpec bd : badges) if (bd.fromUs < offUs + lenUs && bd.toUs > offUs) overlays.add(new FormulaOverlays.Badge(assets, bd, offUs));
+                // Where the face is in the finished frame, for captions and the graphics around it
+                final long pieceSrc = pc[0], pieceOff = offUs;
+                final float shotCentre = shot.centerX;
+                StyledCaptions.FaceAt faceAt = track == null || shot.fit ? null : clipUs -> {
+                    long src = pieceSrc + (clipUs - pieceOff) / 1000;
+                    float[] f = track.faceAt(src);
+                    float cam = tracking ? track.camAt(src) : Math.max(window / 2, Math.min(1 - window / 2, shotCentre));
+                    float x = window >= 0.99f ? f[0] : 0.5f + (f[0] - cam) / window;
+                    return new float[]{x, f[1], f[2]};
+                };
+                if (person != null) overlays.add(new PersonGraphics.Overlay(person, faceAt, offUs));
                 if (styledLook != null) {
                     // Styled captions: placed around the face (where it is in the finished frame)
-                    final long pieceSrc = pc[0], pieceOff = offUs;
-                    final float shotCentre = shot.centerX;
-                    StyledCaptions.FaceAt faceAt = track == null || shot.fit ? null : clipUs -> {
-                        long src = pieceSrc + (clipUs - pieceOff) / 1000;
-                        float[] f = track.faceAt(src);
-                        float cam = tracking ? track.camAt(src) : Math.max(window / 2, Math.min(1 - window / 2, shotCentre));
-                        float x = window >= 0.99f ? f[0] : 0.5f + (f[0] - cam) / window;
-                        return new float[]{x, f[1], f[2]};
-                    };
                     float vh = 1920f * videoBand, top = (1920f - vh) / 2f;
                     float band = shot.fit && videoBand < 0.85f ? top + vh + (1920f - top - vh) / 2f : 0;
                     overlays.add(new StyledCaptions.Overlay(styledLook, faceAt, band, offUs));

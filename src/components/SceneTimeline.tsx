@@ -5,7 +5,18 @@ import { Sheet } from "@/components/Sheet";
 
 export type SceneLine = { say: string; startMs: number; endMs: number; scene: Record<string, unknown>; alts: string[] };
 export type SceneBadge = { startMs: number; endMs: number; brand: string; icon: string; label: string };
-export type ScenePlan = { lines: SceneLine[]; badges: SceneBadge[]; style: Record<string, unknown> & { palette: unknown; fonts: unknown }; moods: string[] };
+export type PersonMoment = { startMs: number; endMs: number; say: string; look: string; main: string; label: string; number: string; icon: string; query: string; items: { icon: string; label: string; number: string }[]; looks: string[] };
+export type ScenePlan = { lines: SceneLine[]; person?: PersonMoment[]; badges: SceneBadge[]; style: Record<string, unknown> & { palette: unknown; fonts: unknown }; moods: string[] };
+
+const LOOK_NAMES: Record<string, [string, string]> = {
+  number: ["Counter", "A number counting up beside your face"],
+  list: ["List", "Points ticking in beside your face"],
+  flow: ["A → B", "An arrow arcing across your chest from one to the other"],
+  versus: ["Versus", "Two options on either side of your face"],
+  chart: ["Bars", "Bars growing beside your face"],
+  search: ["Search", "A search bar typing beside your head"],
+  word: ["Big word", "One word slammed in under your chin"],
+};
 
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
 const shotName = (id: string) => id.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
@@ -42,11 +53,14 @@ function SceneStill({ line, style }: { line: SceneLine; style: ScenePlan["style"
  */
 export function SceneTimeline({ plan, onChange, onClose, onMake, makeLabel }: { plan: ScenePlan; onChange: (p: ScenePlan) => void; onClose: () => void; onMake: () => void; makeLabel: string }) {
   const [editing, setEditing] = useState<number | null>(null);
+  const person = plan.person ?? [];
   const items = [
     ...plan.lines.map((l, i) => ({ at: l.startMs, kind: "graphic" as const, i })),
+    ...person.map((m, i) => ({ at: m.startMs, kind: "person" as const, i })),
     ...plan.badges.map((b, i) => ({ at: b.startMs, kind: "badge" as const, i })),
   ].sort((a, b) => a.at - b.at);
 
+  const setPerson = (i: number, m: PersonMoment) => onChange({ ...plan, person: person.map((x, k) => (k === i ? m : x)) });
   const setLine = (i: number, l: SceneLine) => onChange({ ...plan, lines: plan.lines.map((x, k) => (k === i ? l : x)) });
   const swap = (i: number) => {
     const l = plan.lines[i];
@@ -60,7 +74,7 @@ export function SceneTimeline({ plan, onChange, onClose, onMake, makeLabel }: { 
   return (
     <Sheet
       title="Scenes"
-      sub={`${plan.lines.length} graphic${plan.lines.length === 1 ? "" : "s"} and ${plan.badges.length} logo${plan.badges.length === 1 ? "" : "s"}, placed on your words. Change any, or make it as it is.`}
+      sub={`${person.length} around you, ${plan.lines.length} full screen and ${plan.badges.length} logo${plan.badges.length === 1 ? "" : "s"}, placed on your words. Change any, or make it as it is.`}
       onClose={onClose}
       footer={
         <button type="button" className="btn btn-teal w-full" onClick={onMake}>
@@ -71,6 +85,41 @@ export function SceneTimeline({ plan, onChange, onClose, onMake, makeLabel }: { 
       {!items.length && <p className="text-[14px] text-ink-soft">No graphics this time: the clip is mostly opinion, so it stays on your face with captions.</p>}
       <ol className="flex flex-col gap-3">
         {items.map((it) => {
+          if (it.kind === "person") {
+            const m = person[it.i];
+            const [name, hint] = LOOK_NAMES[m.look] ?? ["Graphic", ""];
+            return (
+              <li key={`p${it.i}-${m.look}`} className="flex gap-3 rounded-[18px] border border-edge bg-surface p-3">
+                <span className="flex aspect-[9/16] w-[64px] shrink-0 flex-col items-center justify-center rounded-[10px] border border-edge bg-raised px-1 text-center text-[11px] font-semibold leading-tight">{name}</span>
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="font-mono text-[12px] text-ink-faint">{clock(m.startMs)}–{clock(m.endMs)} · around you</span>
+                  <span className="line-clamp-2 text-[13px] text-ink-soft">&ldquo;{m.say}&rdquo;</span>
+                  {editing === 1000 + it.i ? (
+                    <input autoFocus className="mt-1 h-9 rounded-[10px] border border-edge bg-raised px-2.5 text-[14px]" defaultValue={plainMain(m.look === "number" ? m.number : m.look === "search" ? m.query || m.main : m.main)} maxLength={40} aria-label="Text"
+                      onBlur={(e) => {
+                        const v = e.target.value.trim();
+                        setPerson(it.i, m.look === "number" ? { ...m, number: v } : m.look === "search" ? { ...m, query: v } : { ...m, main: v });
+                        setEditing(null);
+                      }} />
+                  ) : (
+                    <span className="text-[14px] font-semibold">{m.look === "number" ? `${m.number} ${m.label}` : m.look === "search" ? m.query || plainMain(m.main) : m.items.length && m.look !== "word" ? m.items.map((x) => x.label).join(m.look === "flow" ? " → " : m.look === "versus" ? " vs " : ", ") : plainMain(m.main)}</span>
+                  )}
+                  <span className="text-[12px] text-ink-faint">{hint}</span>
+                  <span className="mt-1 flex flex-wrap gap-1.5">
+                    {m.looks.length > 1 && (
+                      <button type="button" className="rounded-full border border-edge px-3 py-1.5 text-[12.5px]" onClick={() => setPerson(it.i, { ...m, look: m.looks[(m.looks.indexOf(m.look) + 1) % m.looks.length] })}>
+                        Change look
+                      </button>
+                    )}
+                    {m.look !== "list" && m.look !== "chart" && m.look !== "flow" && m.look !== "versus" && (
+                      <button type="button" className="rounded-full border border-edge px-3 py-1.5 text-[12.5px]" onClick={() => setEditing(1000 + it.i)}>Edit text</button>
+                    )}
+                    <button type="button" className="rounded-full border border-edge px-3 py-1.5 text-[12.5px] text-ink-soft" onClick={() => onChange({ ...plan, person: person.filter((_, k) => k !== it.i) })}>Remove</button>
+                  </span>
+                </span>
+              </li>
+            );
+          }
           if (it.kind === "badge") {
             const b = plan.badges[it.i];
             return (
