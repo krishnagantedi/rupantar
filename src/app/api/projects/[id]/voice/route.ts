@@ -6,6 +6,7 @@ import { pickStyle } from "@/lib/styles";
 import { cueShots, moodsFrom, shotMenu } from "@/lib/shots";
 import { layOut, NEEDS_ITEMS, parseLoose, PHOTO_LAYOUTS, PlanSchema, POOLS, type DirectedLine, type PlannedLine } from "@/lib/server/layout";
 import { mixWav, musicFor, musicMood, within } from "@/lib/server/music";
+import { putFile } from "@/lib/server/store";
 import { addSfx, sfxSet } from "@/lib/server/sfx";
 import { geminiAllowed } from "@/lib/server/spend";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
@@ -184,7 +185,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await admin.from("generations").update({ output }).eq("id", gen.id);
       console.log("explainer video", id, body.index, `${story.scenes.length} scenes`, `${shots.length} shots`, heard ? "scribe" : "estimated");
       await record({ userId, projectId: id, video: videoId, kind: "explainer", credits: CREDITS.explainer, seconds: 0, usd: meter.usd, detail: { short: body.index, voice, scenes: story.scenes.length, parts: meter.parts, ...(musicCredit ? { musicCredit } : {}) } });
-      return NextResponse.json({
+      return keepAndSend(userId, {
         videoId,
         mode: "explainer",
         audio: performed.wav,
@@ -224,7 +225,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const chars = plan.lines.reduce((n, l) => n + l.say.length, 0);
     console.log("ai video", id, body.index, voice, "gemini" in speaker ? "gemini-voice" : "sarvam-voice", plan.source, `${plan.lines.length} lines`, `${chars} chars`);
     await record({ userId, projectId: id, video: videoId, kind: "ai_video", credits: CREDITS.ai_video, usd: meter.usd, detail: { short: body.index, voice, pictures: illustrations.length, parts: meter.parts, ...(musicCredit ? { musicCredit } : {}) } });
-    return NextResponse.json({
+    return keepAndSend(userId, {
       videoId,
       audio: performed.wav,
       format: "wav",
@@ -345,3 +346,8 @@ function fallbackPlan(short: { hook: string; body: string; cta: string }, moods:
 const NUMBER = /(?:[$₹€]\s?)?\d[\d,]*(?:\.\d+)?\s?(?:%|k|K|lakh|lakhs|crore|cr|L)?/;
 const STOP = new Set(["that", "this", "with", "from", "have", "your", "they", "will", "what", "when", "just", "only", "into", "like", "then", "also", "more", "very"]);
 
+/** Sends a finished video's plan to the phone and keeps a copy (with its voice), so it can be changed by typing */
+async function keepAndSend(userId: string | undefined, body: Record<string, unknown>) {
+  if (userId) await putFile(`renders/${userId}/${body.videoId}.json`, JSON.stringify(body), "application/json").catch((e) => console.warn("keeping the plan failed", e));
+  return NextResponse.json(body);
+}

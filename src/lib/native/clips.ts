@@ -24,6 +24,8 @@ export type VideoJob = {
   ytError?: string;
   /** Set when the post is scheduled: YouTube publishes it at this time (ISO) */
   ytPublishAt?: string | null;
+  /** The server's id for this video's plan (AI video, or a clip's scene graphics): it can be changed by typing */
+  videoId?: string | null;
 };
 
 type JobInfo = { projectId: string; projectTitle: string; shortIndex: number; title: string };
@@ -62,7 +64,7 @@ export interface ClipsPlugin {
     existing: number;
   }>;
   /** The whole AI video on the phone, so it survives the screen turning off (app builds from Nov 2026) */
-  makeAiFromServer(o: JobInfo & { baseUrl: string; body: Record<string, unknown> }): Promise<VideoJob>;
+  makeAiFromServer(o: JobInfo & { baseUrl: string; body?: Record<string, unknown>; replay?: string }): Promise<VideoJob>;
   makeAi(o: JobInfo & { presenterUrl?: string; audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; style?: unknown; lines: unknown[] }): Promise<VideoJob>;
   listJobs(): Promise<{ jobs: VideoJob[] }>;
   deleteJob(o: { id: string }): Promise<void>;
@@ -166,4 +168,51 @@ export function plainError(message: string | undefined) {
   if (/connection reset|timed? ?out|unable to resolve host|failed to connect|network|socket|eof|broken pipe|connection abort/i.test(m))
     return "The internet connection dropped while it was being made. Try again.";
   return m;
+}
+
+/* ---------- changing a finished video by typing ---------- */
+
+const CLIPS_KEPT = "rupantar.clipRequests";
+
+/** Keeps how a clip was made (its captions, look and steps), so it can be made again with changed scenes */
+export function keepClip(jobId: string, args: unknown) {
+  try {
+    const all = JSON.parse(localStorage.getItem(CLIPS_KEPT) || "{}") as Record<string, unknown>;
+    all[jobId] = args;
+    const ids = Object.keys(all);
+    for (const id of ids.slice(0, Math.max(0, ids.length - 12))) delete all[id];
+    localStorage.setItem(CLIPS_KEPT, JSON.stringify(all));
+  } catch {}
+}
+
+/** Whether this video can be changed by typing on this phone */
+export function canEdit(job: VideoJob) {
+  if (!job.videoId || job.stage !== "ready") return false;
+  if (job.kind === "ai") return true;
+  try {
+    return !!(JSON.parse(localStorage.getItem(CLIPS_KEPT) || "{}") as Record<string, unknown>)[job.id];
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Changes a finished video as asked ("change 200 to 999", "make it gold") and starts making the new version;
+ * the original stays. Returns what was changed, and the new video when there is one.
+ */
+export async function editVideo(job: VideoJob, request: string): Promise<{ reply: string; job?: VideoJob }> {
+  const res = await fetch("/api/edit/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ videoId: job.videoId, request }) });
+  const d = (await res.json().catch(() => ({}))) as { reply?: string; replay?: string | null; plan?: unknown; error?: string };
+  if (!res.ok) throw new Error(d.error || "Couldn't make that change.");
+  if (!d.replay) return { reply: d.reply || "Nothing to change there." };
+  const info = { projectId: job.projectId, projectTitle: job.projectTitle, shortIndex: job.shortIndex, title: job.title };
+  if (job.kind === "ai") {
+    const next = await Clips.makeAiFromServer({ ...info, baseUrl: window.location.origin, replay: d.replay });
+    return { reply: d.reply || "Done.", job: next };
+  }
+  const args = (JSON.parse(localStorage.getItem(CLIPS_KEPT) || "{}") as Record<string, Record<string, unknown>>)[job.id];
+  if (!args) throw new Error("This phone doesn't have how the clip was made. Make it again from its Short.");
+  const next = await Clips.makeFormula({ ...(args as Parameters<ClipsPlugin["makeFormula"]>[0]), baseUrl: window.location.origin, scenePlan: d.plan });
+  keepClip(next.id, { ...args, scenePlan: d.plan });
+  return { reply: d.reply || "Done.", job: next };
 }

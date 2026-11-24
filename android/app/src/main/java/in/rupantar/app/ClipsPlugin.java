@@ -326,6 +326,7 @@ public class ClipsPlugin extends Plugin {
                         notes.add("Made without scene graphics this time.");
                     }
                 }
+                if (scenePlan != null && !scenePlan.optString("planId", "").isEmpty()) job.videoId = scenePlan.optString("planId");
                 // Logos for named brands: official files in the site's /brands folder (a plain icon when there isn't one)
                 java.util.Map<String, Bitmap> logos = new java.util.HashMap<>();
                 org.json.JSONArray badgesIn = scenePlan == null ? null : scenePlan.optJSONArray("badges");
@@ -1028,7 +1029,9 @@ public class ClipsPlugin extends Plugin {
         String base = call.getString("baseUrl");
         String projectId = call.getString("projectId");
         JSObject body = call.getObject("body");
-        if (base == null || projectId == null || body == null) {
+        // An edited plan saved on the server: made again from it, with the same voice and pictures
+        String replay = call.getString("replay");
+        if (base == null || projectId == null || (body == null && replay == null)) {
             call.reject("Missing project.");
             return;
         }
@@ -1042,12 +1045,15 @@ public class ClipsPlugin extends Plugin {
         new Thread(() -> {
             try {
                 String api = base + "/api/projects/" + projectId;
-                JSONObject r = new JSONObject(new String(post(api + "/voice/", body.toString(), 250_000), java.nio.charset.StandardCharsets.UTF_8));
+                JSONObject r = new JSONObject(new String(replay != null
+                    ? get(base + "/api/render/?key=" + java.net.URLEncoder.encode(replay, "UTF-8"), 120_000)
+                    : post(api + "/voice/", body.toString(), 250_000), java.nio.charset.StandardCharsets.UTF_8));
                 if (r.optBoolean("needsVoice")) throw new IllegalStateException("Record your voice once in Profile, My voice, then make it again.");
                 if (r.has("error") && !r.has("audio")) throw new IllegalStateException(r.optString("error"));
                 if (!r.has("audio")) throw new IllegalStateException("The AI voice didn't work. Try again.");
                 job.note = r.optString("voiceNote", null);
                 if (job.note != null && job.note.isEmpty()) job.note = null;
+                job.videoId = r.optString("videoId", null);
                 job.percent = 45;
                 handler.post(() -> publishJobs(false));
 
@@ -1489,6 +1495,8 @@ public class ClipsPlugin extends Plugin {
 
     final class Job {
         String id, kind, title, projectId, projectTitle, stage = "queued", path, thumb, error, note;
+        // The server's id for an AI video's plan, so it can be changed by typing and made again
+        String videoId;
         // Posting to YouTube: "" | uploading | posted | failed
         String ytState = "", ytId, ytError, ytPublishAt;
         int ytPercent;
@@ -1546,6 +1554,7 @@ public class ClipsPlugin extends Plugin {
             o.put("thumb", thumb);
             o.put("error", error);
             o.put("note", note);
+            o.put("videoId", videoId);
             o.put("createdAt", createdAt);
             o.put("durationMs", durationMs);
             o.put("savedToGallery", savedToGallery);
@@ -1721,6 +1730,7 @@ public class ClipsPlugin extends Plugin {
                     j.thumb = o.optString("thumb", null);
                     j.error = o.optString("error", null);
                     j.note = o.optString("note", null);
+                    j.videoId = o.optString("videoId", null);
                     j.createdAt = o.optLong("createdAt");
                     j.durationMs = o.optLong("durationMs");
                     j.savedToGallery = o.optBoolean("savedToGallery");

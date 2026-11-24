@@ -7,6 +7,8 @@ import { isPremiumUser, withPremium } from "@/lib/server/premium";
 
 import { startMeter } from "@/lib/server/meter";
 import { record } from "@/lib/server/usage";
+import { getFile, putFile } from "@/lib/server/store";
+import { createHash } from "node:crypto";
 export const maxDuration = 60;
 
 // Illustrations per written week (about ₹4 each; three per AI video)
@@ -26,6 +28,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!visual || !palette) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   const style = ILLUSTRATION_STYLES[Math.abs(Number(body?.style) || 0) % ILLUSTRATION_STYLES.length];
 
+  // The same picture for the same video is kept, so a video made again after an edit doesn't pay for it twice
+  const { data: me } = await supabase.auth.getClaims();
+  const baseVideo = (body?.video ?? "").split("~")[0].replace(/[^\w-]/g, "").slice(0, 40);
+  const cacheKey = baseVideo && me?.claims?.sub ? `pictures/${me.claims.sub}/${baseVideo}/${createHash("sha1").update(`${visual}|${palette.name}|${style}`).digest("hex").slice(0, 16)}` : "";
+  if (cacheKey) {
+    const kept = await getFile(cacheKey).catch(() => null);
+    if (kept) return new Response(kept.stream, { headers: { "Content-Type": kept.contentType || "image/png", "Cache-Control": "no-store" } });
+  }
+
   const admin = createAdmin();
   const { data: gen } = await admin.from("generations").select("id, output").eq("project_id", id).order("created_at", { ascending: false }).limit(1).single();
   const output = gen?.output as (WeekOutput & { illustrations?: number }) | undefined;
@@ -40,5 +51,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   await record({ userId: who?.claims?.sub as string, projectId: id, video: body?.video?.slice(0, 40) || null, kind: "picture", usd: meter.usd, detail: { parts: meter.parts } });
   output.illustrations = (output.illustrations ?? 0) + 1;
   await admin.from("generations").update({ output }).eq("id", gen.id);
+  if (cacheKey) await putFile(cacheKey, Buffer.from(img.data), img.mime).catch(() => undefined);
   return new Response(new Uint8Array(img.data), { headers: { "Content-Type": img.mime, "Cache-Control": "no-store" } });
 }

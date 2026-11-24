@@ -71,7 +71,7 @@ export function phrasesFor(segments: Segment[] | undefined, range: { startSec: n
 
 /** Starts one Short with the formula. uri is needed for clip formulas; captionDoc carries captions edited by hand. */
 export async function runFormula(formula: Formula, project: ProjectRef, ref: ShortRef, uri: string | null, captionDoc?: unknown, scenePlan?: unknown) {
-  const { Clips, captionsFor, startAi } = await import("@/lib/native/clips");
+  const { Clips, captionsFor, startAi, keepClip } = await import("@/lib/native/clips");
   const info = { projectId: project.id, projectTitle: project.title, shortIndex: ref.index, title: ref.short.hook };
 
   if (formula.kind === "ai") {
@@ -99,7 +99,7 @@ export async function runFormula(formula: Formula, project: ProjectRef, ref: Sho
     .filter((x) => x.end > range.startSec && x.start < range.endSec)
     .map((x) => ({ ...x, end: Math.min(x.end, range.endSec) }));
   const seconds = range.endSec - range.startSec;
-  return Clips.makeFormula({
+  const args = {
     ...info,
     uri,
     startMs: Math.round(range.startSec * 1000),
@@ -120,5 +120,9 @@ export async function runFormula(formula: Formula, project: ProjectRef, ref: Sho
     steps: formula.steps,
     // Styled captions: the chosen (or a fresh) font pairing and colours, with the Indian-script font for this language
     captionLook: formula.steps.captionStyle === "styled" ? captionLook(formula.steps.captionPalette, formula.steps.captionFont, project.language ?? "en", formula.steps.captionMix) : undefined,
-  });
+  };
+  const job = await Clips.makeFormula(args);
+  // Kept on the phone, so the clip can be changed by typing and made again exactly the same way
+  keepClip(job.id, args);
+  return job;
 }

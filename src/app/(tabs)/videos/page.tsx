@@ -6,7 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { IconPlay, IconScript, IconUpload } from "@/components/icons";
 import { isApp } from "@/lib/native";
 import { useBackClose } from "@/lib/useBackClose";
-import { plainError, type VideoJob } from "@/lib/native/clips";
+import { canEdit, plainError, type VideoJob } from "@/lib/native/clips";
 import { WebVideos } from "./WebVideos";
 import { CloudList } from "./CloudList";
 
@@ -356,6 +356,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
             )}
           </>
         )}
+        {canEdit(job) && <ChangeBox job={job} onMade={onClose} />}
         {job.ytState === "uploading" && <p className="mt-2 text-[12.5px] text-teal" role="status">Posting to YouTube… {job.ytPercent ?? 0}%</p>}
         {job.ytState === "posted" && scheduled(job) && job.ytPublishAt && (
           <p className="mt-2 text-[12.5px] text-ink-soft">
@@ -642,6 +643,68 @@ function ScheduleSheet({ jobs, onClose, onDone }: { jobs: VideoJob[]; onClose: (
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const IDEAS = ["Change the colour to gold", "Change 200 to 999", "Make the headline shorter", "Remove the logo"];
+
+/** Change a finished video by typing: the plan is edited and a new version is made; the original stays */
+function ChangeBox({ job, onMade }: { job: VideoJob; onMade: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  async function go(ask: string) {
+    if (ask.trim().length < 3 || busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const { editVideo } = await import("@/lib/native/clips");
+      const r = await editVideo(job, ask.trim());
+      setMsg({ text: r.job ? `${r.reply} Making the new version now; it shows up in Videos.` : r.reply });
+      if (r.job) {
+        setText("");
+        setTimeout(onMade, 1800);
+      }
+    } catch (e) {
+      setMsg({ text: (e as Error).message, bad: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-4 rounded-[18px] border border-edge bg-surface p-3">
+      <label htmlFor="change-video" className="block text-[14px] font-semibold">Change something</label>
+      <p className="mt-0.5 text-[12px] text-ink-faint">Say it in a sentence. Text, numbers, colours and graphics change; the voice stays. About ₹2.</p>
+      <form
+        className="mt-2 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          go(text);
+        }}
+      >
+        <input
+          id="change-video"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={300}
+          placeholder="Change the colour to gold"
+          className="h-10 min-w-0 flex-1 rounded-[12px] border border-edge bg-raised px-3 text-[14px]"
+        />
+        <button type="submit" className="btn btn-teal btn-sm shrink-0" disabled={busy || text.trim().length < 3}>
+          {busy ? "Changing…" : "Change"}
+        </button>
+      </form>
+      {!text && !msg && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {IDEAS.map((x) => (
+            <button key={x} type="button" className="rounded-full border border-edge px-2.5 py-1 text-[12px] text-ink-soft" onClick={() => setText(x)}>
+              {x}
+            </button>
+          ))}
+        </div>
+      )}
+      {msg && <p className={`mt-2 text-[12.5px] ${msg.bad ? "text-danger" : "text-ink-soft"}`} role="status">{msg.text}</p>}
     </div>
   );
 }

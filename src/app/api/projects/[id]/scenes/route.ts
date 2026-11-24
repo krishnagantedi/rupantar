@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { startMeter } from "@/lib/server/meter";
 import { record } from "@/lib/server/usage";
 import { planScenes, type Phrase } from "@/lib/server/scenes";
+import { putFile } from "@/lib/server/store";
 
 export const maxDuration = 90;
 
@@ -28,7 +29,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const meter = startMeter();
   const plan = await planScenes({ phrases, clipMs, brief: [body?.brief, project.idea].filter(Boolean).join("\n"), language: project.content_language ?? "en", preset: body?.preset, type: body?.type });
   if (me?.claims?.sub && meter.usd > 0) await record({ userId: me.claims.sub as string, projectId: id, video: null, kind: "scenes", usd: meter.usd, detail: { short: body?.index ?? 0, graphics: plan.lines.length, around: plan.person.length, badges: plan.badges.length, parts: meter.parts } });
-  return NextResponse.json(plan);
+  // Kept so the clip can be changed by typing later; the phone remembers it by this id
+  const planId = `${id.slice(0, 8)}-s-${Date.now().toString(36)}`;
+  if (me?.claims?.sub) await putFile(`renders/${me.claims.sub}/${planId}.json`, JSON.stringify({ kind: "clip", plan: { ...plan, planId } }), "application/json").catch(() => undefined);
+  return NextResponse.json({ ...plan, planId });
 }
 
 
