@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listFiles, getBuffer } from "@/lib/server/store";
 import { MUSIC_MOODS, musicFor } from "@/lib/server/music";
+import { findFree, importFree } from "@/lib/server/freeMusic";
 
 export const maxDuration = 120;
 
@@ -8,6 +9,14 @@ export const maxDuration = 120;
 // base64 parts (?file=music/calm/x.pcm&part=0) so it can be listened to outside a video
 export async function GET(request: Request) {
   const q = new URL(request.url).searchParams;
+  // Free CC0 music from Openverse: ?find=calm lists candidates, ?import=calm&n=5 adds them to the library
+  const find = q.get("find"), imp = q.get("import");
+  if (find || imp) {
+    const mood = (find || imp)!;
+    if (!MUSIC_MOODS.includes(mood)) return NextResponse.json({ error: "Unknown mood" }, { status: 400 });
+    if (find) return NextResponse.json({ tracks: await findFree(mood) });
+    return NextResponse.json(await importFree(mood, Math.min(8, Number(q.get("n") || 5))));
+  }
   const make = q.get("make");
   if (make) {
     if (!MUSIC_MOODS.includes(make)) return NextResponse.json({ error: "Unknown mood" }, { status: 400 });
@@ -30,5 +39,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ parts: Math.ceil(wav.length / size), part, data: wav.subarray(part * size, (part + 1) * size).toString("base64") });
   }
   const all = (await listFiles("music/")).filter((f) => f.pathname.endsWith(".pcm"));
-  return NextResponse.json({ tracks: all.map((f) => ({ file: f.pathname, seconds: Math.round(f.size / 48000) })) });
+  return NextResponse.json({ tracks: all.map((f) => ({ file: f.pathname, seconds: Math.round(f.size / 48000), free: f.pathname.includes("/ov-") })) });
 }

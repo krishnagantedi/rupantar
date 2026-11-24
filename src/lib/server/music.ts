@@ -60,8 +60,11 @@ export async function musicFor(mood: string): Promise<Buffer | null> {
   }
   if (!stored.length) return null;
   const pick = stored[Math.floor(Math.random() * stored.length)];
-  const buf = await getBuffer(pick.pathname).catch(() => null);
-  if (!buf) return null;
+  const whole = await getBuffer(pick.pathname).catch(() => null);
+  if (!whole) return null;
+  // Long tracks start at a random point, so videos sharing a track don't all open the same way
+  const room = whole.length / 2 - RATE * 70;
+  const buf = room > 0 ? whole.subarray(Math.floor(Math.random() * room) * 2) : whole;
   return notPcm(buf) ? null : buf;
 }
 
