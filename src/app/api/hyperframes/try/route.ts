@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     if (!r.lines?.length || !r.audio || r.mode) continue;
     const t = Date.now();
     const html = await writeComposition(r);
-    return NextResponse.json({ ms: Date.now() - t, html, audio: r.audio, style: r.style, lines: r.lines.length, durationMs: r.durationMs });
+    return new Response(`<!-- ms=${Date.now() - t} lines=${r.lines.length} durationMs=${r.durationMs} fonts=${JSON.stringify(r.style?.fonts ?? {})} -->\n` + html, { headers: { "Content-Type": "text/plain" } });
   }
   return NextResponse.json({ error: "none" });
 }
