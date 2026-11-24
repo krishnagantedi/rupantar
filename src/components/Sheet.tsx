@@ -28,7 +28,7 @@ export function Sheet({ title, sub, onClose, footer, action, children }: { title
         <div className="mt-7">{children}</div>
       </div>
       {footer && (
-        <div className="fixed inset-x-0 bottom-0 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))] lg:max-w-[760px]">
+        <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[460px] px-4 pb-[max(14px,env(safe-area-inset-bottom))] lg:max-w-[760px]">
           <div className="frost rounded-[26px] p-3">{footer}</div>
         </div>
       )}

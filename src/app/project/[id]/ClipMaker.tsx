@@ -773,7 +773,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
               </div>
               {capLook.scenes && (
                 <button type="button" className="mt-3 h-9 rounded-full border border-edge px-3.5 text-[12.5px] font-medium" disabled={sceneBusy} onClick={() => (scenes?.sec === clipSec ? setSceneView(true) : reviewScenes())}>
-                  {sceneBusy ? "Placing scenes…" : scenes?.sec === clipSec ? `Review scenes (${scenes.plan.lines.length + (scenes.plan.person?.length ?? 0)})` : "Review scenes first (optional)"}
+                  {sceneBusy ? "Placing scenes… (up to a minute)" : scenes?.sec === clipSec ? `Review scenes (${scenes.plan.lines.length + (scenes.plan.person?.length ?? 0)})` : "Review scenes first (optional)"}
                 </button>
               )}
               {sceneError && <p className="mt-2 text-[12px] text-danger">{sceneError}</p>}
