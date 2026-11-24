@@ -1,0 +1,17 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "StartAndFollowRenders",
+      "Effect": "Allow",
+      "Action": ["states:StartExecution", "states:DescribeStateMachine", "states:DescribeExecution", "states:GetExecutionHistory", "states:DescribeMapRun"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "RenderBucket",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:ListBucket", "s3:GetBucketLocation", "s3:HeadObject", "s3:AbortMultipartUpload"],
+      "Resource": ["arn:aws:s3:::*hyperframes*", "arn:aws:s3:::*hyperframes*/*", "arn:aws:s3:::*rupantar-render*", "arn:aws:s3:::*rupantar-render*/*"]
+    }
+  ]
+}
