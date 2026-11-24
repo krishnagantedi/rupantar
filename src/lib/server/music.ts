@@ -1,5 +1,5 @@
 import "server-only";
-import { get, list, put } from "@vercel/blob";
+import { getBuffer, listFiles, putFile } from "@/lib/server/store";
 import { charge } from "@/lib/server/meter";
 
 // Quiet background music for AI videos. A small library per mood is made once with ElevenLabs Music
@@ -31,19 +31,19 @@ export function musicMood(moods: string[]) {
 }
 
 export function musicReady() {
-  return Boolean(process.env.ELEVENLABS_API_KEY && process.env.BLOB_READ_WRITE_TOKEN);
+  return Boolean(process.env.ELEVENLABS_API_KEY && (process.env.R2_BUCKET || process.env.BLOB_READ_WRITE_TOKEN));
 }
 
 /** One track for this mood, as 24 kHz mono 16-bit PCM: a stored one, or a new one while the library is still small */
 export async function musicFor(mood: string): Promise<Buffer | null> {
   if (!musicReady()) return null;
   const m = MOODS[mood] ? mood : "calm";
-  const { blobs } = await list({ prefix: `music/${m}/` }).catch(() => ({ blobs: [] as { pathname: string }[] }));
+  const blobs = await listFiles(`music/${m}/`).catch(() => [] as { pathname: string }[]);
   const stored = blobs.filter((b) => b.pathname.endsWith(".pcm"));
   // Grow the library to a few tracks per mood, then only reuse; a stored track is always the fallback
   if (stored.length < PER_MOOD) {
     // Store first with a placeholder check so a track is only paid for when it can be kept and reused
-    const canStore = await put(`music/${m}/.probe`, "ok", { access: "private", contentType: "text/plain", addRandomSuffix: false, allowOverwrite: true }).then(() => true, (e) => {
+    const canStore = await putFile(`music/${m}/.probe`, "ok", "text/plain").then(() => true, (e) => {
       console.warn("music library can't be saved, not making new music", e);
       return false;
     });
@@ -52,15 +52,14 @@ export async function musicFor(mood: string): Promise<Buffer | null> {
       return null;
     }) : null;
     if (made) {
-      await put(`music/${m}/${Date.now().toString(36)}.pcm`, made, { access: "private", contentType: "application/octet-stream", addRandomSuffix: false }).catch((e) => console.warn("music store failed", e));
+      await putFile(`music/${m}/${Date.now().toString(36)}.pcm`, made, "application/octet-stream").catch((e) => console.warn("music store failed", e));
       return made;
     }
   }
   if (!stored.length) return null;
   const pick = stored[Math.floor(Math.random() * stored.length)];
-  const file = await get(pick.pathname, { access: "private", useCache: false });
-  if (!file || file.statusCode !== 200 || !file.stream) return null;
-  const buf = Buffer.from(await new Response(file.stream).arrayBuffer());
+  const buf = await getBuffer(pick.pathname).catch(() => null);
+  if (!buf) return null;
   return notPcm(buf) ? null : buf;
 }
 

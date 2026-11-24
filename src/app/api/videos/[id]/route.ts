@@ -1,4 +1,4 @@
-import { del } from "@vercel/blob";
+import { deleteFiles } from "@/lib/server/store";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -12,7 +12,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
   const { data: v } = await supabase.from("videos").select("id, path").eq(uuid ? "id" : "local_id", id).maybeSingle();
   if (!v) return NextResponse.json({ ok: true });
-  await del(v.path).catch(() => undefined);
+  await deleteFiles(v.path).catch(() => undefined);
   await supabase.from("videos").delete().eq("id", v.id);
   return NextResponse.json({ ok: true });
 }

@@ -1,4 +1,4 @@
-import { del, get } from "@vercel/blob";
+import { deleteFiles, getFile } from "@/lib/server/store";
 import { NextResponse } from "next/server";
 import { audioContentType, startJob, uploadUrl } from "@/lib/server/sarvam";
 import { createAdmin, createClient } from "@/lib/supabase/server";
@@ -28,11 +28,11 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        const file = await get(path, { access: "private", useCache: false });
-        if (!file || file.statusCode !== 200 || !file.stream) throw new Error("upload not found in storage");
-        const small = file.blob.size <= 600 * 1024 * 1024;
+        const file = await getFile(path);
+        if (!file) throw new Error("upload not found in storage");
+        const small = file.size <= 600 * 1024 * 1024;
         const body = small ? Buffer.from(await new Response(file.stream).arrayBuffer()) : file.stream;
-        const length = small ? (body as Buffer).length : file.blob.size;
+        const length = small ? (body as Buffer).length : file.size;
         const put = await fetch(url, {
           method: "PUT",
           body,
@@ -58,6 +58,6 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     await admin.from("projects").update({ status: "failed", error: "The upload didn't reach the transcription service" }).eq("id", id);
     return NextResponse.json({ error: "The upload didn't go through. Try again." }, { status: 502 });
   } finally {
-    await del(path).catch(() => undefined);
+    await deleteFiles(path).catch(() => undefined);
   }
 }

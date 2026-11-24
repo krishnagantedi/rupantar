@@ -50,15 +50,9 @@ export async function uploadVideo(blob: Blob, meta: SyncMeta, onProgress?: (p: n
   try {
     const me = await fetch("/api/me/").then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (!me?.id) return;
-    const { upload } = await import("@vercel/blob/client");
+    const { uploadFile } = await import("@/lib/upload");
     const path = `videos/${me.id}/${meta.localId.replace(/[^\w-]/g, "_")}.mp4`;
-    await upload(path, blob, {
-      access: "private",
-      handleUploadUrl: "/api/videos/upload/",
-      contentType: "video/mp4",
-      multipart: blob.size > 50 * 1024 * 1024,
-      onUploadProgress: (e) => onProgress?.(e.percentage / 100),
-    });
+    await uploadFile(blob, { kind: "video", path, contentType: "video/mp4", blobHandler: "/api/videos/upload/", onProgress });
     const res = await fetch("/api/videos/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...meta, path, sizeBytes: blob.size }) });
     if (res.ok) {
       markSynced(meta.localId);

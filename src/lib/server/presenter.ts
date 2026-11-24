@@ -1,6 +1,6 @@
 import "server-only";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { del, put } from "@vercel/blob";
+import { deleteFiles, putFile } from "@/lib/server/store";
 import { createAdmin } from "@/lib/supabase/server";
 
 /*
@@ -74,7 +74,7 @@ export async function startPresenter(opts: { userId: string; projectId: string; 
   if (!avatar) return { error: "No presenter is available right now." };
   const key = randomUUID();
   const path = `presenter/${key}.wav`;
-  await put(path, Buffer.from(opts.wavBase64, "base64"), { access: "private", contentType: "audio/wav", addRandomSuffix: false });
+  await putFile(path, Buffer.from(opts.wavBase64, "base64"), "audio/wav");
   const audioUrl = `https://rupantar.vercel.app/api/presenter/audio/${key}/?sig=${sign(key)}`;
   const res = await fetch(`${API}/v3/videos`, {
     method: "POST",
@@ -95,7 +95,7 @@ export async function startPresenter(opts: { userId: string; projectId: string; 
   const heygenId = body.data?.video_id;
   if (!res.ok || !heygenId) {
     console.error("presenter start failed", res.status, JSON.stringify(body).slice(0, 400));
-    await del(path).catch(() => {});
+    await deleteFiles(path).catch(() => {});
     return { error: res.status === 402 ? "The presenter service is out of credit." : "The presenter couldn't be started." };
   }
   const { data: row } = await createAdmin()
@@ -116,13 +116,13 @@ export async function presenterStatus(userId: string, id: string) {
   const body = (await res.json().catch(() => ({}))) as { data?: { status?: string; video_url?: string; error?: unknown; failure_message?: string } };
   const st = String(body.data?.status ?? "").toLowerCase();
   if (st === "completed" && body.data?.video_url) {
-    if (row.audio_path) await del(row.audio_path).catch(() => {});
+    if (row.audio_path) await deleteFiles(row.audio_path).catch(() => {});
     await admin.from("presenter_videos").update({ status: "ready", audio_path: null }).eq("id", id);
     return { status: "ready" as const, url: body.data.video_url };
   }
   if (st === "failed" || st === "error") {
     console.error("presenter failed", JSON.stringify(body.data).slice(0, 400));
-    if (row.audio_path) await del(row.audio_path).catch(() => {});
+    if (row.audio_path) await deleteFiles(row.audio_path).catch(() => {});
     await admin.from("presenter_videos").update({ status: "failed", audio_path: null }).eq("id", id);
     return { status: "failed" as const };
   }

@@ -1,4 +1,4 @@
-import { issueSignedToken, presignUrl } from "@vercel/blob";
+import { readLink } from "@/lib/server/store";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,14 +13,7 @@ export async function GET() {
     .order("created_at", { ascending: false })
     .limit(200);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  const validUntil = Date.now() + 6 * 3600_000;
-  const token = data.length ? await issueSignedToken({ pathname: "*", operations: ["get"], validUntil }) : null;
-  const videos = await Promise.all(
-    data.map(async (v) => ({
-      ...v,
-      url: token ? (await presignUrl(token, { operation: "get", pathname: v.path, access: "private", validUntil })).presignedUrl : "",
-    })),
-  );
+  const videos = await Promise.all(data.map(async (v) => ({ ...v, url: await readLink(v.path).catch(() => "") })));
   return NextResponse.json({ videos });
 }
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { get, list, put } from "@vercel/blob";
+import { getBuffer, listFiles, putFile } from "@/lib/server/store";
 import { charge } from "@/lib/server/meter";
 import { notPcm, soft } from "@/lib/server/music";
 
@@ -18,23 +18,22 @@ const KINDS = {
 type Kind = keyof typeof KINDS;
 
 async function one(kind: Kind): Promise<Int16Array | null> {
-  const { blobs } = await list({ prefix: `sfx/${kind}/` }).catch(() => ({ blobs: [] as { pathname: string }[] }));
+  const blobs = await listFiles(`sfx/${kind}/`).catch(() => [] as { pathname: string }[]);
   const stored = blobs.filter((b) => b.pathname.endsWith(".pcm"));
   if (stored.length < PER_KIND) {
-    const canStore = await put(`sfx/${kind}/.probe`, "ok", { access: "private", contentType: "text/plain", addRandomSuffix: false, allowOverwrite: true }).then(() => true, () => false);
+    const canStore = await putFile(`sfx/${kind}/.probe`, "ok", "text/plain").then(() => true, () => false);
     const made = !canStore ? null : await make(kind).catch((e) => {
       console.warn("sound effect failed", kind, e);
       return null;
     });
     if (made) {
-      await put(`sfx/${kind}/${Date.now().toString(36)}.pcm`, made, { access: "private", contentType: "application/octet-stream", addRandomSuffix: false }).catch(() => {});
+      await putFile(`sfx/${kind}/${Date.now().toString(36)}.pcm`, made, "application/octet-stream").catch(() => {});
       return pcm16(made);
     }
   }
   if (!stored.length) return null;
-  const file = await get(stored[Math.floor(Math.random() * stored.length)].pathname, { access: "private", useCache: false });
-  if (!file || file.statusCode !== 200 || !file.stream) return null;
-  const buf = Buffer.from(await new Response(file.stream).arrayBuffer());
+  const buf = await getBuffer(stored[Math.floor(Math.random() * stored.length)].pathname).catch(() => null);
+  if (!buf) return null;
   return notPcm(buf) ? null : pcm16(buf);
 }
 
@@ -62,7 +61,7 @@ async function make(kind: Kind): Promise<Buffer> {
 
 /** The effects this video needs, by kind; missing ones are skipped */
 export async function sfxSet(): Promise<Partial<Record<Kind, Int16Array>>> {
-  if (!process.env.ELEVENLABS_API_KEY || !process.env.BLOB_READ_WRITE_TOKEN) return {};
+  if (!process.env.ELEVENLABS_API_KEY || !(process.env.R2_BUCKET || process.env.BLOB_READ_WRITE_TOKEN)) return {};
   const kinds = Object.keys(KINDS) as Kind[];
   const got = await Promise.all(kinds.map((k) => one(k).catch(() => null)));
   return Object.fromEntries(kinds.flatMap((k, i) => (got[i] ? [[k, got[i]]] : [])));

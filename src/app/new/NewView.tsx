@@ -9,7 +9,7 @@ import { LookPicker } from "@/components/LookPicker";
 import type { Summary } from "@/lib/data";
 import { DEFAULT_MAKE, type Look, type MakeSettings, SHORT_COUNTS, SHORT_LENGTHS, type ShortLength, saveDefaults, savedLook, savedMake } from "@/lib/make";
 import { languageOf, usePrefs } from "@/lib/prefs";
-import { upload } from "@vercel/blob/client";
+import { uploadFile } from "@/lib/upload";
 import { isApp } from "@/lib/native";
 import { YouTubePicker } from "@/components/YouTubePicker";
 
@@ -184,13 +184,13 @@ export function NewView({ summary }: { summary: Summary }) {
     setStage("uploading");
     setProgress(0);
     try {
-      await upload(uploadPath, file.file, {
-        access: "private",
-        handleUploadUrl: "/api/blob-upload/",
-        clientPayload: projectId,
+      await uploadFile(file.file, {
+        kind: "source",
+        path: uploadPath,
+        projectId,
+        blobHandler: "/api/blob-upload/",
         contentType: file.file.type || "application/octet-stream",
-        multipart: file.size > 50 * 1024 * 1024,
-        onUploadProgress: (e) => setProgress(e.percentage / 100),
+        onProgress: setProgress,
       });
     } catch {
       setError("The upload was interrupted. Check your connection and try again.");

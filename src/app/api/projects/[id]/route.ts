@@ -1,4 +1,4 @@
-import { del, list } from "@vercel/blob";
+import { deleteFiles, listFiles } from "@/lib/server/store";
 import { NextResponse } from "next/server";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 
@@ -16,8 +16,8 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
 
   // An unfinished upload may still have its file in Blob storage
   try {
-    const { blobs } = await list({ prefix: `${user.id}/${id}/` });
-    if (blobs.length) await del(blobs.map((b) => b.url));
+    const blobs = await listFiles(`${user.id}/${id}/`);
+    if (blobs.length) await deleteFiles(blobs.map((b) => b.pathname));
   } catch (e) {
     console.error("blob cleanup failed", e);
   }
