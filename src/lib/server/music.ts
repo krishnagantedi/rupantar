@@ -25,6 +25,8 @@ const MOODS: Record<string, string> = {
 // The director's moods map onto the music moods
 const FROM: Record<string, string> = { calm: "calm", editorial: "calm", data: "techy", techy: "techy", bold: "energetic", energetic: "energetic", playful: "playful", premium: "premium", cinematic: "cinematic" };
 
+export const MUSIC_MOODS = Object.keys(MOODS);
+
 export function musicMood(moods: string[]) {
   for (const m of moods) if (FROM[m]) return FROM[m];
   return "calm";
@@ -64,6 +66,20 @@ export async function musicFor(mood: string): Promise<Buffer | null> {
 }
 
 async function compose(mood: string): Promise<Buffer> {
+  // ElevenLabs sometimes answers "busy" (429) or fails briefly; two more tries a few seconds apart
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await composeOnce(mood);
+    } catch (e) {
+      const busy = /music (429|5\d\d)/.test(String(e));
+      if (!busy || attempt >= 3) throw e;
+      console.warn("music busy, trying again", attempt);
+      await new Promise((r) => setTimeout(r, 4000 * attempt));
+    }
+  }
+}
+
+async function composeOnce(mood: string): Promise<Buffer> {
   const res = await fetch(`https://api.elevenlabs.io/v1/music?output_format=pcm_${RATE}`, {
     method: "POST",
     headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY!, "Content-Type": "application/json" },
