@@ -134,16 +134,28 @@ export function mixUnder(voice: Buffer, music: Buffer, level = 1): Buffer {
     r = on[f] ? 1 : Math.max(0, r - 1 / 20); // rises back over ~400 ms after a word
     duck[f] = Math.max(duck[f], r);
   }
-  const low = 0.04 * level, high = 0.085 * level; // about -28 dB under speech, -21 dB in pauses
+  const low = 0.045 * level, high = 0.095 * level; // music evened to about -18 dB, then about -27 dB under speech and -20 dB in pauses
   const fadeIn = RATE * 0.6, fadeOut = RATE * 1.2, xfade = Math.round(RATE * 0.8);
+  // Even loudness: a track can open loud and settle down, so each half second is brought to the same level
+  const block = RATE / 2, blocks = Math.ceil(m / block);
+  const even = new Float32Array(blocks);
+  for (let k = 0; k < blocks; k++) {
+    let sum = 0;
+    const end = Math.min(m, (k + 1) * block);
+    for (let i = k * block; i < end; i++) sum += (music.readInt16LE(i * 2) / 32768) ** 2;
+    const rms = Math.sqrt(sum / Math.max(1, end - k * block));
+    even[k] = rms > 0.005 ? Math.min(3, Math.max(0.15, 0.12 / rms)) : 1;
+  }
+  for (let k = 1; k < blocks; k++) even[k] = even[k - 1] * 0.3 + even[k] * 0.7; // glides, no jumps
+  const raw = (p: number) => (music.readInt16LE(p * 2) / 32768) * even[Math.floor(p / block)];
   // Music with a seamless loop: the end of each pass crossfades into the start of the next
   const loopLen = Math.max(1, m - xfade);
   const musicAt = (i: number) => {
     const p = i % loopLen;
-    const a = music.readInt16LE(p * 2) / 32768;
+    const a = raw(p);
     if (i >= loopLen && p < xfade && p + loopLen < m) {
       const k = p / xfade;
-      return a * k + (music.readInt16LE((p + loopLen) * 2) / 32768) * (1 - k);
+      return a * k + raw(p + loopLen) * (1 - k);
     }
     return a;
   };
