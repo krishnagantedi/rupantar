@@ -35,6 +35,7 @@ Plan the edit:
      "number": a figure exactly as said ("2,000+", "100K", "70%"). "label": what it is ("subscribers").
      "icon": one of ${ICONS.join(", ")}
      "items": 2-6 of {"icon","label","sub","number"} for lists, steps, flows (A then B), comparisons (with numbers) and trends.
+     For a search shot, "kicker" is what gets typed in the search bar ("how to learn") and the items are the suggestions.
      Never use the same shot twice.
 2. "badges": while on the face, a small logo or icon above the head when the speaker names an app or brand, or a key object (max one per 4 seconds, 0.8-2 s each): {"at": beat number, "brand": one of ${BRANDS.join(", ")} or "", "icon": an icon from the list when no brand, "label": the name as said (max 2 words)}. Only real mentions.
 3. "moods": 2-3 of ${MOOD_TAGS.join(", ")} for the whole video.

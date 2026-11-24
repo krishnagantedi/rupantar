@@ -31,17 +31,3 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   return NextResponse.json(plan);
 }
 
-// TEMPORARY: plans scenes for a sample speech so the planner can be checked without a project (removed after testing)
-export async function GET(request: Request) {
-  if (new URL(request.url).searchParams.get("demo") !== "scenes-check-7f3a") return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const s = [
-    ["Just 20 days lo naaku", 0, 1600], ["2,000+ subscribers vachaaru.", 1600, 3600], ["Naaku ardhamaina tips konni", 3600, 5600],
-    ["YouTube is all about quality.", 5600, 7800], ["Nuvvu entha quality stuff istavo, neeku antha reach peruguthundhi.", 7800, 11400],
-    ["Because Instagram is more about trends and quantity.", 11400, 14200], ["Nuvvu enni reels upload chesthunnav, enni shares, enni likes vachini.", 14200, 17800],
-    ["But YouTube is how much quality you deliver to the audience.", 17800, 20600], ["Endhukante YouTube loki velle prathi okkaru edho okati nerchukundaam ani velthaaru.", 20600, 24400],
-    ["Entertainment ki Instagram undhi, Twitter undhi.", 24400, 26400], ["So YouTube primary purpose enti? Edhaina nerchukundham ani velthaaru kabbatti", 26400, 29000],
-    ["you need that quality. Comment YOUTUBE, I'll share that document which can help you!", 29000, 31600],
-  ].map(([text, startMs, endMs]) => ({ text: text as string, startMs: startMs as number, endMs: endMs as number }));
-  const plan = await planScenes({ phrases: s, clipMs: 31600, language: "te" });
-  return NextResponse.json({ ...plan, style: { palette: plan.style.palette.name, type: plan.style.type } });
-}
