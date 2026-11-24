@@ -44,6 +44,19 @@ export function applyChanges<T>(plan: T, kind: keyof typeof ALLOWED, changes: Ch
     (node as Record<string, unknown>)[last] = v;
     applied++;
   }
+  // A new background decides light or dark: text and panels follow it, unless the edit set them too
+  const pal = (copy.style as { palette?: Record<string, unknown> } | undefined)?.palette;
+  const bgSet = changes.some((c) => /palette\.bg$/.test(c.path)) && pal && typeof pal.bg === "string";
+  if (bgSet) {
+    const n = parseInt(String(pal.bg).slice(1), 16);
+    const lum = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+    const dark = lum < 0.5;
+    pal.dark = dark;
+    const set = (k: string, v: string) => { if (!changes.some((c) => c.path.endsWith(`palette.${k}`))) pal[k] = v; };
+    set("ink", dark ? "#F7F8F7" : "#0C1310");
+    set("soft", dark ? "#A3ADA8" : "#4D5652");
+    set("surface", dark ? "#15201C" : "#FFFFFF");
+  }
   return { plan: copy as T, applied };
 }
 
@@ -59,7 +72,7 @@ Their request: "${request.slice(0, 400)}"
 Make the smallest set of changes to the plan that does exactly what they asked. Each change is {"op":"set","path":"dot.path.to.field","value":...} or {"op":"remove","path":"array.index"}.
 - Paths use the plan's own field names and array indexes, e.g. "lines.2.scene.number", "lines.0.scene.main", "person.1.comp.elements.0.value", "style.palette.a1", "scenes.3.title".
 - Colours are hex like "#D4AF37" (gold). "a1" is the main accent, "a2" the second; for a different background change "bg" (and "surface" a little lighter).
-- On-screen text keeps the plan's style: *stars* around the key word, the same length or shorter.
+- On-screen text keeps the plan's style: *stars* around the key word, the same length or shorter. Keep everything on screen consistent with the change (adding a fourth point to a list headed "Three changes" → "Four changes").
 - Changing a number in a graphic: change it everywhere it's shown in that graphic (value, number, items, labels).
 - You can't change what is spoken, its timing, or the voice: if that's what they want, return no changes and say in "reply" that it needs a new video.
 ${kind === "ai" ? "- In this video graphics can't be removed (the voice runs under them); change them instead.\n" : "- You can remove a graphic or a logo (lines, person, badges).\n"}
