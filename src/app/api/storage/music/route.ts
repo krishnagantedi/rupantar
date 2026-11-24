@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { listFiles, getBuffer } from "@/lib/server/store";
 import { MUSIC_MOODS, musicFor } from "@/lib/server/music";
-import { findFree, importFree } from "@/lib/server/freeMusic";
+import { findFree, importFree, rawSearch } from "@/lib/server/freeMusic";
 
 export const maxDuration = 120;
 
@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   const q = new URL(request.url).searchParams;
   // Free CC0 music from Openverse: ?find=calm lists candidates, ?import=calm&n=5 adds them to the library
   const find = q.get("find"), imp = q.get("import");
+  if (q.get("raw")) return NextResponse.json(await rawSearch(q.get("raw")!));
   if (find || imp) {
     const mood = (find || imp)!;
     if (!MUSIC_MOODS.includes(mood)) return NextResponse.json({ error: "Unknown mood" }, { status: 400 });
