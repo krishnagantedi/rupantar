@@ -5,6 +5,7 @@ import { fitsFor, layOut, LineSchema, parseLoose, POOLS, type DirectedLine } fro
 import { moodsFrom, SHOTS, shotMenu } from "@/lib/shots";
 import { BASE_PALETTES, pickStyle } from "@/lib/styles";
 import { BRANDS, SCENES_VERSION, scenesPrompt } from "@/prompts/scenes.v1";
+import { checkComp, cleanComp, reviewComps, type Comp } from "@/lib/server/compose";
 
 // The scene builder for talking-head clips: full-screen motion graphics that cut in on the words they show,
 // and small brand or icon badges over the face. Times are ms from the clip's start, before pauses are cut.
@@ -14,7 +15,7 @@ export type Beat = { i: number; text: string; startMs: number; endMs: number };
 export type SceneLine = { say: string; startMs: number; endMs: number; scene: Record<string, unknown>; alts: string[] };
 export type Badge = { startMs: number; endMs: number; brand: string; icon: string; label: string };
 export const PERSON_LOOKS = ["number", "list", "flow", "versus", "chart", "search", "word"] as const;
-export type PersonMoment = { startMs: number; endMs: number; say: string; look: string; main: string; label: string; number: string; icon: string; query: string; items: { icon: string; label: string; number: string }[]; looks: string[] };
+export type PersonMoment = { startMs: number; endMs: number; say: string; look: string; main: string; label: string; number: string; icon: string; query: string; items: { icon: string; label: string; number: string }[]; looks: string[]; comp?: Comp };
 export type ScenePlan = { lines: SceneLine[]; person: PersonMoment[]; badges: Badge[]; style: ReturnType<typeof pickStyle>; moods: string[]; source: string };
 
 /** Which on-person looks these words can fill */
@@ -121,12 +122,17 @@ export async function planScenes(o: { phrases: Phrase[]; clipMs: number; brief?:
     const looks = looksFor(m);
     const want = clean(p.g.look, 10);
     const look = (looks as string[]).includes(want) ? want : looks[0];
-    person.push({
-      startMs: Math.max(0, beats[p.from].startMs - 100),
-      endMs: Math.max(beats[p.from].startMs + 1200, beats[p.to].endMs + 200),
-      say: beats.slice(p.from, p.to + 1).map((b) => b.text).join(" "),
-      look, main: m.main, label: clean(p.g.label, 28), number: m.number, icon: clean(p.g.icon, 20), query: m.query, items, looks,
-    });
+    const startMs = Math.max(0, beats[p.from].startMs - 100), endMs = Math.max(beats[p.from].startMs + 1200, beats[p.to].endMs + 200);
+    // The composed graphic, made safe to draw; the simple look is the backup
+    const comp = cleanComp(p.g.comp, (endMs - startMs) / 1000) ?? undefined;
+    person.push({ startMs, endMs, say: beats.slice(p.from, p.to + 1).map((b) => b.text).join(" "), look, main: m.main, label: clean(p.g.label, 28), number: m.number, icon: clean(p.g.icon, 20), query: m.query, items, looks, comp });
+  }
+  // Self-check: text that won't fit or pieces that collide get fixed by rule, then a second look by the model
+  const flagged = person.flatMap((m, i) => (m.comp ? [{ i, say: m.say, dur: (m.endMs - m.startMs) / 1000, comp: m.comp, issues: checkComp(m.comp) }] : [])).filter((x) => x.issues.length);
+  if (flagged.length) {
+    const fixed = await reviewComps(flagged);
+    for (const [i, c] of fixed) person[i].comp = c;
+    console.log("composition check", flagged.length, "flagged,", fixed.size, "fixed");
   }
   const directed: { line: DirectedLine; from: number; to: number }[] = [];
   for (const p of picked.filter((x) => x.g.place === "screen")) {
@@ -158,7 +164,7 @@ export async function planScenes(o: { phrases: Phrase[]; clipMs: number; brief?:
     if (badges.some((x) => startMs < x.endMs + 2500)) continue;
     badges.push({ startMs, endMs, brand, icon: b.data.icon, label: b.data.label.slice(0, 24) });
   }
-  console.log("person", person.map((m) => `${(m.startMs / 1000).toFixed(1)}-${(m.endMs / 1000).toFixed(1)}:${m.look}`).join(" "));
+  console.log("person", person.map((m) => `${(m.startMs / 1000).toFixed(1)}-${(m.endMs / 1000).toFixed(1)}:${m.comp ? `comp/${m.comp.region}/${m.comp.elements.map((e) => e.type).join("+")}` : m.look}`).join(" "));
   console.log("scenes", lines.map((l) => `${(l.startMs / 1000).toFixed(1)}-${(l.endMs / 1000).toFixed(1)}:${l.scene.template}`).join(" "), "badges", badges.map((b) => b.brand || b.icon).join(","));
   return { lines, person, badges, style, moods, source: SCENES_VERSION };
 }

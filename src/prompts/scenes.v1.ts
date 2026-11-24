@@ -2,7 +2,7 @@ import { ICONS } from "./director.v1";
 import { KINDS } from "./director.v3";
 import { MOOD_TAGS } from "@/lib/shots";
 
-export const SCENES_VERSION = "scenes.v2";
+export const SCENES_VERSION = "scenes.v3";
 
 // Brands the app can show as a badge when the speaker names one (official logo files added by the owner)
 export const BRANDS = ["youtube", "instagram", "facebook", "whatsapp", "x", "linkedin", "telegram", "snapchat", "spotify", "netflix", "amazon", "flipkart", "google", "chatgpt", "claude", "gemini", "apple", "android", "windows", "zomato", "swiggy", "paytm", "phonepe", "gpay"] as const;
@@ -25,14 +25,23 @@ ${beats.map((b) => `[${b.i}] ${b.at.toFixed(1)}s ${b.text}`).join("\n")}
 
 Plan the edit:
 1. "graphics": moments where a graphic appears while those words are said. Each covers beats "from" to "to" (inclusive) and lasts 1.2 to 4 seconds.
-   - Most graphics float AROUND THE SPEAKER, on the video, with no background ("place":"person"): beside the face, across the chest, above the head. Pick the "look" that shows the words:
-     "number": a figure counting up beside the face (needs "number", and "label" = what it counts)
-     "list": 2-4 items ticking in beside the face ("items", each with "icon" and a 1-3 word "label")
-     "flow": A moving/turning into B, an arrow arcing across the chest from A to B (exactly 2 "items": A then B)
-     "versus": two options on either side of the face (exactly 2 "items")
-     "chart": 2-4 bars growing beside the face (2-4 "items" each with a "number")
-     "search": a search bar beside the head typing "query" (what's searched, max 5 words), suggestions as "items"
-     "word": one key word slammed in under the chin ("main", 1-2 words) for a strong statement
+   - Most graphics float AROUND THE SPEAKER, on the video, with no background ("place":"person"). COMPOSE each one fresh from building blocks so it shows exactly these words, like a top motion designer would: "comp": {"region": ..., "elements": [...]}.
+     Regions (you place elements inside with x,y from 0 to 1): "side" = the open space beside the face (x 0 is the edge next to the face, x 1 the frame edge; it moves to the chest if there's no room), "chest" = across the body below the chin (wide, about 900 x 500 px), "head" = above the head (about 900 x 350 px).
+     Elements (all optional fields have sensible defaults; "at" = seconds after the graphic starts, stagger them so it builds):
+       {"type":"text","text":"max 5 words, *key* word in stars","x","y","size":"xs|s|m|l|xl|xxl","weight":"bold|heavy","color":"white|accent|accent2|muted","align":"start|center|end","at","anim":"pop|rise|slam|type|fade|wipe"}
+       {"type":"count","value":"2,000+","x","y","size","align","at","dur"}  a number counting up
+       {"type":"icon","name":one of the icons,"bg":"none|disc|ring","color","x","y","size","at","anim":"pop|drop"}
+       {"type":"logo","brand":one of the brands,"x","y","size","at"}
+       {"type":"arrow","x","y","x2","y2","bend":-0.6..0.6,"dashed":true,"dot":true,"at","dur"}  draws from (x,y) to (x2,y2) with a dot riding it
+       {"type":"bars","values":[3,5,9],"labels":["Jan","Feb","Mar"],"mark":2,"x","y","w","h","at","dur"}
+       {"type":"line","values":[2,3,8,13],"x","y","w","h","at","dur"}  a line chart drawing itself
+       {"type":"ring","value":0.82,"text":"82%","x","y","size","at","dur"}  a progress ring
+       {"type":"underline","x","y","w","align","at"}  {"type":"circle","x","y","w","h","at"}  a hand-drawn circle around something
+       {"type":"check","x","y","size","at"}  {"type":"chip","text":"max 4 words","name":icon,"x","y","size","align","at"}  a small pill (search bar, tag, app name)
+       {"type":"burst","x","y","size","at"}  a little celebration burst
+     Design rules: 2-7 elements; one clear focal element (big number, key word, or the arrow) and supporting ones smaller; sizes: xxl/xl for the focal number or word, l/m for labels, s/xs for small notes; text never wider than its region (xxl fits about 6 characters across "side", 10 across "chest"); leave 0.12 of space between rows; keep everything inside 0.03-0.97; nothing in the last 0.4 s; vary layouts across the video (don't repeat the same composition).
+     Examples: "money moves from savings to stocks" → chest: icon disc "wallet" at x .1, arrow .2→.8 bent -0.35, icon disc "chart" at x .9, labels under each. "2,000 subscribers in 20 days" → side: count "2,000+" xxl at top, "subscribers" l accent under it, underline, "in just *20 days*" m. "is it worth it? 82% say yes" → side: ring 0.82 with "82%", text "say *yes*" under.
+     Also give "look" (one of number, list, flow, versus, chart, search, word) as a simple backup, with "main", "label", "number", "query" and "items" filled for it.
    - Now and then (at most one per 20 seconds, never the first) a FULL-SCREEN graphic cuts in instead ("place":"screen"), for something big: a growth story, a process, a comparison with numbers. For these also give "kind" (one of ${KINDS.join(", ")}) and "shots": the 3 best shot ids from THE SHOT LIST, best first.
    - Graphics cover 40-60% of the runtime in all. Open on the face (nothing in the first 1.5 s) and end on the face (nothing on the last 2 beats). Leave at least one beat with no graphic between two graphics. Vary the looks.
    - Put graphics on beats that say something you can SHOW: numbers, results, comparisons, lists, steps, a change from A to B, apps, searches, growth. Opinions, feelings and jokes stay plain.
@@ -45,5 +54,5 @@ THE SHOT LIST (id: when to use it (moods)), grouped by the kind of line it suits
 ${menu}
 
 Return ONLY compact JSON (leave out empty fields), covering the WHOLE speech to the end:
-{"moods":[""],"graphics":[{"from":0,"to":0,"place":"person","look":"","main":"","label":"","number":"","query":"","icon":"","items":[{"icon":"","label":"","number":""}]},{"from":0,"to":0,"place":"screen","kind":"","shots":["","",""],"icon":"","kicker":"","main":"","sub":"","number":"","label":"","items":[{"icon":"","label":"","sub":"","number":""}]}],"badges":[{"at":0,"brand":"","icon":"","label":""}]}`;
+{"moods":[""],"graphics":[{"from":0,"to":0,"place":"person","comp":{"region":"side","elements":[{"type":"count","value":"","x":0,"y":0.2,"size":"xxl","align":"start","at":0}]},"look":"","main":"","label":"","number":"","query":"","icon":"","items":[{"icon":"","label":"","number":""}]},{"from":0,"to":0,"place":"screen","kind":"","shots":["","",""],"icon":"","kicker":"","main":"","sub":"","number":"","label":"","items":[{"icon":"","label":"","sub":"","number":""}]}],"badges":[{"at":0,"brand":"","icon":"","label":""}]}`;
 }
