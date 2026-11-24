@@ -124,9 +124,9 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     try {
       const v = JSON.parse(localStorage.getItem("rupantar.aiStyle") ?? "");
       if (v && (v.look === "explainer" || v.look === "motion"))
-        return { look: v.look, mood: typeof v.mood === "string" ? v.mood : "", feel: Array.isArray(v.feel) ? v.feel.filter((f: unknown) => typeof f === "string") : [], note: typeof v.note === "string" ? v.note : "", music: v.music !== false };
+        return { look: v.look, mood: typeof v.mood === "string" ? v.mood : "", feel: Array.isArray(v.feel) ? v.feel.filter((f: unknown) => typeof f === "string") : [], note: typeof v.note === "string" ? v.note : "", music: v.music !== false, sfx: v.sfx !== false };
     } catch {}
-    return { look: "explainer", mood: "", feel: [], note: "", music: true };
+    return { look: "explainer", mood: "", feel: [], note: "", music: true, sfx: true };
   });
   // What the creator wants this video to feel like, in words the director reads
   const brief = [aiStyle.feel.length ? `Feel: ${aiStyle.feel.join(", ")}.` : "", aiStyle.note.trim()].filter(Boolean).join(" ");
@@ -317,7 +317,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       setStage({ kind: "working", label: "Starting", percent: 0 });
       try {
         const r = await makeAiOnWeb({
-          projectId, projectTitle, index, short, voice, look: aiStyle.look, mood: aiStyle.mood, brief, music: aiStyle.music, preset: look.preset, type: look.type,
+          projectId, projectTitle, index, short, voice, look: aiStyle.look, mood: aiStyle.mood, brief, music: aiStyle.music, sfx: aiStyle.sfx, preset: look.preset, type: look.type,
           onProgress: (p, label) => setStage({ kind: "working", label, percent: Math.round(p * 100) }),
         });
         setStage({ kind: "done", ai: true, url: r.url, name: r.name, note: r.note });
@@ -333,7 +333,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     try {
       await Clips.makeAiFromServer({
         baseUrl: window.location.origin,
-        body: { index, voice, preset: look.preset || null, type: look.type || null, presenter: false, look: aiStyle.look, mood: aiStyle.mood || null, brief: brief || null, music: aiStyle.music },
+        body: { index, voice, preset: look.preset || null, type: look.type || null, presenter: false, look: aiStyle.look, mood: aiStyle.mood || null, brief: brief || null, music: aiStyle.music, sfx: aiStyle.sfx },
         title: short.hook,
         projectId,
         projectTitle,
@@ -586,12 +586,19 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             </div>
           )}
 
-          <label className="-mt-4 mb-9 flex cursor-pointer items-center justify-between gap-3 rounded-[16px] border border-edge bg-surface px-3.5 py-3">
+          <label className="-mt-4 mb-2 flex cursor-pointer items-center justify-between gap-3 rounded-[16px] border border-edge bg-surface px-3.5 py-3">
             <span>
               <span className="block text-[14px] font-semibold">Background music</span>
               <span className="mt-0.5 block text-[12px] text-ink-faint">Soft music under the voice, matched to the video&apos;s feel</span>
             </span>
             <input type="checkbox" role="switch" checked={aiStyle.music} onChange={(e) => setAiStyle({ ...aiStyle, music: e.target.checked })} className="h-5 w-5 accent-teal" />
+          </label>
+          <label className="mb-9 flex cursor-pointer items-center justify-between gap-3 rounded-[16px] border border-edge bg-surface px-3.5 py-3">
+            <span>
+              <span className="block text-[14px] font-semibold">Sound effects</span>
+              <span className="mt-0.5 block text-[12px] text-ink-faint">Soft whooshes and pops as scenes change</span>
+            </span>
+            <input type="checkbox" role="switch" checked={aiStyle.sfx} onChange={(e) => setAiStyle({ ...aiStyle, sfx: e.target.checked })} className="h-5 w-5 accent-teal" />
           </label>
 
           <h3 className="text-[19px] font-semibold tracking-[-0.025em]">Voice</h3>
@@ -826,7 +833,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
 }
 
 /** Small pictures of the two AI video styles */
-type AiStyle = { look: "explainer" | "motion"; mood: string; feel: string[]; note: string; music: boolean };
+type AiStyle = { look: "explainer" | "motion"; mood: string; feel: string[]; note: string; music: boolean; sfx: boolean };
 const FEELS = ["Calm", "Bold", "Playful", "Premium", "Techy", "Data-heavy", "Cinematic", "Energetic"];
 
 function StylePreview({ kind, mood }: { kind: "explainer" | "motion"; mood: Mood }) {

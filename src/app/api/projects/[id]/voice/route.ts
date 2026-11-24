@@ -7,6 +7,7 @@ import { complete, extractJson } from "@/lib/server/llm";
 import { pickStyle } from "@/lib/styles";
 import { cueShots, moodScore, moodsFrom, SHOTS, shotMenu } from "@/lib/shots";
 import { mixWav, musicFor, musicMood, within } from "@/lib/server/music";
+import { addSfx, sfxSet } from "@/lib/server/sfx";
 import { geminiAllowed } from "@/lib/server/spend";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
@@ -67,7 +68,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: project } = await supabase.from("projects").select("id, status, content_language, idea, prompt").eq("id", id).maybeSingle();
   if (!project || project.status !== "ready") return NextResponse.json({ error: "Video not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string; look?: string; mood?: string; brief?: string; music?: boolean; explainerOnly?: boolean } | null;
+  const body = (await request.json().catch(() => null)) as { index?: number; voice?: string; preset?: string; type?: string; presenter?: boolean; pictures?: boolean; camera?: boolean; transitions?: string; look?: string; mood?: string; brief?: string; music?: boolean; sfx?: boolean; explainerOnly?: boolean } | null;
   const voice = (body?.voice ?? "male") as VoiceId | ExpressiveId | "mine";
   if (typeof body?.index !== "number" || !(voice === "mine" || voice in VOICES || voice in EXPRESSIVE)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   let myVoice: string | null = null;
@@ -148,6 +149,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     let voiceNote = voice in EXPRESSIVE && !("gemini" in speaker) ? "The expressive voice isn't available right now, so the standard voice was used." : "";
     const spoken = story ? story.lines : plan.lines;
     // Background music is fetched (or made, while the library is small) alongside the voice
+    const effects = body.sfx === false ? Promise.resolve({}) : within(sfxSet(), 45_000);
     const musicTrack = body.music === false ? Promise.resolve(null) : within(musicFor(musicMood(story ? ["cinematic"] : plan.moods)), 90_000);
     const performed = await performLines(spoken, language, speaker).catch((e) => {
       if (!("gemini" in speaker)) throw e;
@@ -164,6 +166,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const track = await musicTrack;
     if (track) performed.wav = mixWav(performed.wav, track);
     console.log("music", track ? musicMood(story ? ["cinematic"] : plan.moods) : "none");
+    // Soft effects on scene changes (a pop where a list or chart builds)
+    const fx = (await effects) ?? {};
+    performed.wav = addSfx(performed.wav, performed.timings.map((t) => t.startMs), fx, story ? [] : plan.lines.map((l) => NEEDS_ITEMS.has(l.scene.template)));
+    console.log("sound effects", Object.keys(fx).join(",") || "none");
     if (story) {
       // Explainer: every word's moment (Scribe listens to the voice when it's set up), then shots and captions
       const heard = scribeReady()

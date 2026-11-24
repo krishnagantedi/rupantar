@@ -116,12 +116,12 @@ async function illustrations(projectId: string, r: VoiceReply, onStep: (done: nu
 }
 
 /** Makes one Short's AI video (explainer, or motion graphics). Returns the MP4 and the reply's title and notes. */
-export async function makeExplainer(o: { projectId: string; index: number; voice: string; mood: string; brief?: string; music?: boolean; look?: "explainer" | "motion"; preset?: string; type?: string; onProgress: (p: number, label: string) => void; signal?: AbortSignal }) {
+export async function makeExplainer(o: { projectId: string; index: number; voice: string; mood: string; brief?: string; music?: boolean; sfx?: boolean; look?: "explainer" | "motion"; preset?: string; type?: string; onProgress: (p: number, label: string) => void; signal?: AbortSignal }) {
   o.onProgress(0.03, "Writing scenes and recording the voice");
   const res = await fetch(`/api/projects/${o.projectId}/voice/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ index: o.index, voice: o.voice, look: o.look ?? "explainer", mood: o.mood || null, brief: o.brief || null, music: o.music !== false, preset: o.preset || null, type: o.type || null, presenter: false }),
+    body: JSON.stringify({ index: o.index, voice: o.voice, look: o.look ?? "explainer", mood: o.mood || null, brief: o.brief || null, music: o.music !== false, sfx: o.sfx !== false, preset: o.preset || null, type: o.type || null, presenter: false }),
     signal: o.signal,
   });
   const r = (await res.json().catch(() => ({}))) as VoiceReply & { needsVoice?: boolean; needsPlan?: boolean };
