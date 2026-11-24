@@ -278,6 +278,7 @@ function ClipEdits({ s, set }: { s: ClipSteps; set: (p: Partial<ClipSteps>) => v
       <Row label={I.evenVolume.label} hint={I.evenVolume.hint} ai={false} on={s.evenVolume} onChange={(v) => set({ evenVolume: v })}
         disabled={dubbing} why="Skipped when dubbing: the AI voice is already even" />
       <Row label={I.pictures.label} hint={I.pictures.hint} ai on={s.pictures} onChange={(v) => set({ pictures: v })} />
+      <Row label={I.scenes.label} hint={I.scenes.hint} ai on={!!s.scenes} onChange={(v) => set({ scenes: v })} disabled={dubbing} why="Not with dubbing yet: the graphics follow your own voice" />
       <Row label={I.dub.label} hint={I.dub.hint} ai on={s.dub} onChange={(v) => set({ dub: v })}>
         <p className="label mb-2">LANGUAGE</p>
         <Chips label="Dub language" value={s.dubLanguage} onChange={(v) => set({ dubLanguage: v })} options={(Object.keys(DUB_LANGUAGES) as DubLanguage[]).map((k) => [k, DUB_LANGUAGES[k]])} />

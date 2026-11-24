@@ -10,6 +10,7 @@ import { WaitCard } from "@/components/WaitCard";
 import { MOODS, type Mood } from "@/lib/explainerLook";
 import { FONT_SETS } from "@/lib/styles";
 import { LookPicker } from "@/components/LookPicker";
+import { SceneTimeline, type ScenePlan } from "@/components/SceneTimeline";
 import { Sheet, Switch } from "@/components/Sheet";
 import { ApplySheet } from "@/components/formulas/ApplySheet";
 import { BUILT_IN, type Formula } from "@/lib/formulas";
@@ -80,13 +81,18 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
       localStorage.setItem("rupantar.framing", v);
     } catch {}
   };
-  const [capLook, setCapLookState] = useState<{ preset: string; type: string; place: "smart" | "bottom"; ifCaptioned: "skip" | "top"; mix: boolean }>(() => {
+  const [capLook, setCapLookState] = useState<{ preset: string; type: string; place: "smart" | "bottom"; ifCaptioned: "skip" | "top"; mix: boolean; scenes: boolean }>(() => {
     try {
-      return { preset: "", type: "", place: "smart", ifCaptioned: "skip", mix: false, ...JSON.parse(localStorage.getItem("rupantar.captionLook") ?? "{}") };
+      return { preset: "", type: "", place: "smart", ifCaptioned: "skip", mix: false, scenes: true, ...JSON.parse(localStorage.getItem("rupantar.captionLook") ?? "{}") };
     } catch {
-      return { preset: "", type: "", place: "smart", ifCaptioned: "skip", mix: false };
+      return { preset: "", type: "", place: "smart", ifCaptioned: "skip", mix: false, scenes: true };
     }
   });
+  // Scene builder: graphics planned for one clip length, reviewed in the timeline before making (optional)
+  const [scenes, setScenes] = useState<{ sec: number; plan: ScenePlan } | null>(null);
+  const [sceneView, setSceneView] = useState(false);
+  const [sceneBusy, setSceneBusy] = useState(false);
+  const [sceneError, setSceneError] = useState("");
   const setCapLook = (v: typeof capLook) => {
     setCapLookState(v);
     try {
@@ -216,6 +222,29 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     setEditor({ uri: uri0, startMs: Math.round(range.startSec * 1000), endMs: Math.round(range.endSec * 1000), phrases: phrasesFor(segments, range) });
   }
 
+  /** Plans the scene graphics for this clip and opens the timeline */
+  async function reviewScenes() {
+    const range = clipRange(short, segments, clipSec >= sectionSec ? 0 : clipSec);
+    if (!range) return;
+    setSceneBusy(true);
+    setSceneError("");
+    try {
+      const res = await fetch(`/api/projects/${projectId}/scenes/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ index, phrases: phrasesFor(segments, range), clipMs: Math.round((range.endSec - range.startSec) * 1000) }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? "Couldn't plan the scenes. Try again.");
+      setScenes({ sec: clipSec, plan: body as ScenePlan });
+      setSceneView(true);
+    } catch (e) {
+      setSceneError((e as Error).message);
+    } finally {
+      setSceneBusy(false);
+    }
+  }
+
   async function makeClip(seconds: number, pick = false, doc?: CapDoc) {
     const uri0 = pick ? await chooseVideo() : await knownVideo();
     if (!uri0) {
@@ -268,6 +297,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             captionPlace: capLook.place,
             ifCaptioned: capLook.ifCaptioned,
             captionMix: capLook.mix,
+            scenes: capLook.scenes,
             length: seconds >= sectionSec ? 0 : (seconds as 15 | 30 | 45 | 60),
           },
         },
@@ -275,6 +305,8 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         { index, short },
         uri0,
         doc ? renderDoc(doc, language ?? "en") : undefined,
+        // Scenes reviewed for this length go as they are; otherwise the phone plans them
+        capLook.scenes && scenes?.sec === seconds ? scenes.plan : undefined,
       );
       setStage({ kind: "queued", ai: false });
       return;
@@ -730,6 +762,23 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
               </button>
             ))}
           </div>
+          {app && (
+            <div className="mb-5 rounded-[18px] border border-edge bg-surface p-3.5">
+              <div className="flex items-center gap-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14px] font-semibold">Scene graphics</span>
+                  <span className="block text-[12px] text-ink-faint">Motion graphics cut in on what you say (numbers, lists, A to B), and app logos when you name them</span>
+                </span>
+                <Switch on={capLook.scenes} onChange={(v) => setCapLook({ ...capLook, scenes: v })} label="Scene graphics" />
+              </div>
+              {capLook.scenes && (
+                <button type="button" className="mt-3 h-9 rounded-full border border-edge px-3.5 text-[12.5px] font-medium" disabled={sceneBusy} onClick={() => (scenes?.sec === clipSec ? setSceneView(true) : reviewScenes())}>
+                  {sceneBusy ? "Placing scenes…" : scenes?.sec === clipSec ? `Review scenes (${scenes.plan.lines.length})` : "Review scenes first (optional)"}
+                </button>
+              )}
+              {sceneError && <p className="mt-2 text-[12px] text-danger">{sceneError}</p>}
+            </div>
+          )}
           <div className="mb-5 flex items-center gap-3">
             <span className="min-w-0 flex-1">
               <span className="block text-[14px] font-medium">Mix fonts within the video</span>
@@ -771,6 +820,21 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             ))}
           </div>
         </Sheet>
+      )}
+
+      {sceneView && scenes && (
+        <SceneTimeline
+          plan={scenes.plan}
+          onChange={(plan) => setScenes({ ...scenes, plan })}
+          onClose={() => setSceneView(false)}
+          makeLabel={`Make ${scenes.sec}s clip with these scenes`}
+          onMake={() => {
+            setSceneView(false);
+            const range = clipRange(short, segments, scenes.sec >= sectionSec ? 0 : scenes.sec);
+            const doc = range ? loadDoc(projectId, index, Math.round(range.startSec * 1000), Math.round(range.endSec * 1000), { font: capLook.type, palette: capLook.preset }) : null;
+            makeClip(scenes.sec, false, doc ?? undefined);
+          }}
+        />
       )}
 
       {stage.kind === "need-video" && (

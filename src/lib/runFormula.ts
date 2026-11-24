@@ -70,7 +70,7 @@ export function phrasesFor(segments: Segment[] | undefined, range: { startSec: n
 }
 
 /** Starts one Short with the formula. uri is needed for clip formulas; captionDoc carries captions edited by hand. */
-export async function runFormula(formula: Formula, project: ProjectRef, ref: ShortRef, uri: string | null, captionDoc?: unknown) {
+export async function runFormula(formula: Formula, project: ProjectRef, ref: ShortRef, uri: string | null, captionDoc?: unknown, scenePlan?: unknown) {
   const { Clips, captionsFor, startAi } = await import("@/lib/native/clips");
   const info = { projectId: project.id, projectTitle: project.title, shortIndex: ref.index, title: ref.short.hook };
 
@@ -114,6 +114,8 @@ export async function runFormula(formula: Formula, project: ProjectRef, ref: Sho
     // Whole phrases, even past the clip's end: the words are timed against the full phrase, then cut at the end
     phrases: phrasesFor(project.segments, range),
     captionDoc,
+    // Scenes reviewed in the timeline; without them the phone plans them itself when the formula asks
+    scenePlan: scenePlan ?? undefined,
     baseUrl: window.location.origin,
     steps: formula.steps,
     // Styled captions: the chosen (or a fresh) font pairing and colours, with the Indian-script font for this language

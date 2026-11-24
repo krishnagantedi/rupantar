@@ -370,4 +370,104 @@ final class FormulaOverlays {
             return frames[6];
         }
     }
+
+    /* ---------- the scene builder: full-screen motion graphics that cut in while the words are said ---------- */
+
+    /** One piece's window onto the clip's cut-in graphics (one renderer shared by every piece) */
+    static final class CutIns extends Timed {
+        private final KeynoteRenderer renderer;
+
+        CutIns(KeynoteRenderer renderer, long offsetUs) {
+            super(offsetUs, 0f, 0f);
+            this.renderer = renderer;
+        }
+
+        @Override
+        Bitmap at(long clipUs) {
+            return renderer.frameAt(clipUs);
+        }
+    }
+
+    /** When and what a badge shows (finished-clip time); each piece of the clip draws it from its own overlay */
+    static final class BadgeSpec {
+        final long fromUs, toUs;
+        final Bitmap logo;
+        final String icon, label;
+
+        BadgeSpec(long fromUs, long toUs, Bitmap logo, String icon, String label) {
+            this.fromUs = fromUs;
+            this.toUs = toUs;
+            this.logo = logo;
+            this.icon = icon;
+            this.label = label;
+        }
+    }
+
+    /** A small logo or icon that pops in above the speaker's head when they name it, with its name under it */
+    static final class Badge extends Timed {
+        static final int BW = 420, BH = 330;
+        private final long fromUs, toUs;
+        private final Bitmap logo;
+        private final String icon, label;
+        private final Bitmap frame = Bitmap.createBitmap(BW, BH, Bitmap.Config.ARGB_8888);
+        private final Canvas c = new Canvas(frame);
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final Icons icons = new Icons();
+        private final Paint clear = new Paint();
+
+        Badge(AssetManager assets, BadgeSpec b, long offsetUs) {
+            super(offsetUs, 0f, 0.6f);
+            this.fromUs = b.fromUs;
+            this.toUs = b.toUs;
+            this.logo = b.logo;
+            this.icon = b.icon == null || b.icon.isEmpty() ? "sparkle" : b.icon;
+            this.label = b.label == null ? "" : b.label;
+            tp.setTypeface(inter(assets, 700));
+            tp.setTextSize(44);
+            tp.setColor(Color.WHITE);
+            tp.setTextAlign(Paint.Align.CENTER);
+            tp.setShadowLayer(14, 0, 3, 0x99000000);
+            clear.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
+        }
+
+        @Override
+        Bitmap at(long t) {
+            if (t < fromUs || t >= toUs) return null;
+            float s = (t - fromUs) / 1e6f, left = (toUs - t) / 1e6f;
+            // Springs in, settles, then shrinks away
+            float in = s < 0.32f ? spring(s / 0.32f) : 1f, out = left < 0.2f ? Math.max(0, left / 0.2f) : 1f;
+            float k = in * out;
+            c.drawPaint(clear);
+            if (k <= 0.01f) return frame;
+            c.save();
+            c.scale(k, k, BW / 2f, 120);
+            int alpha = (int) (255 * Math.min(1, out * 1.2f));
+            float size = 170, x = (BW - size) / 2f, y = 120 - size / 2f;
+            if (logo != null) {
+                p.setAlpha(alpha);
+                float r = Math.min(size / logo.getWidth(), size / logo.getHeight());
+                float w = logo.getWidth() * r, h = logo.getHeight() * r;
+                c.drawBitmap(logo, null, new RectF((BW - w) / 2f, 120 - h / 2f, (BW + w) / 2f, 120 + h / 2f), p);
+            } else {
+                // A glassy tile with the icon
+                p.setColor(Color.argb((int) (alpha * 0.9f), 255, 255, 255));
+                p.setShadowLayer(22, 0, 8, 0x66000000);
+                c.drawRoundRect(new RectF(x, y, x + size, y + size), 44, 44, p);
+                p.clearShadowLayer();
+                icons.draw(c, icon, x + 35, y + 35, size - 70, Color.argb(alpha, 13, 13, 17));
+            }
+            if (!label.isEmpty()) {
+                tp.setAlpha(alpha);
+                c.drawText(label, BW / 2f, 120 + size / 2f + 64, tp);
+            }
+            c.restore();
+            return frame;
+        }
+
+        private static float spring(float x) {
+            x = Math.max(0, Math.min(1, x));
+            return (float) (1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2));
+        }
+    }
 }

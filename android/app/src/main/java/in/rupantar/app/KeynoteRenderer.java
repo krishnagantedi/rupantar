@@ -356,7 +356,34 @@ final class KeynoteRenderer extends BitmapOverlay {
     @Override
     public Bitmap getBitmap(long presentationTimeUs) {
         if (baseUs < 0) baseUs = presentationTimeUs;
-        long tUs = presentationTimeUs - baseUs;
+        return drawAt(presentationTimeUs - baseUs);
+    }
+
+    /* Cut-ins: graphics that show inside a talking-head clip only while their words are said */
+    private boolean cutIns;
+    private Bitmap blank;
+
+    /** Makes this renderer draw only during its lines (each ends at its own end), and nothing in between */
+    KeynoteRenderer cutIns() {
+        cutIns = true;
+        for (Line l : lines) l.sceneEndUs = l.endUs;
+        blank = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+        return this;
+    }
+
+    /** The frame at this moment of the finished clip: a graphic, or an empty frame between graphics */
+    Bitmap frameAt(long clipUs) {
+        for (Line l : lines) if (clipUs >= l.startUs && clipUs < l.endUs) return drawAt(clipUs);
+        return blank;
+    }
+
+    /** Whether a cut-in is on screen at this moment (captions and badges make way or move) */
+    boolean showing(long clipUs) {
+        for (Line l : lines) if (clipUs >= l.startUs && clipUs < l.endUs) return true;
+        return false;
+    }
+
+    private Bitmap drawAt(long tUs) {
         flip ^= 1;
         Bitmap bmp = frames[flip];
         Canvas c = new Canvas(bmp);
@@ -10862,6 +10889,7 @@ final class KeynoteRenderer extends BitmapOverlay {
     }
 
     private int lineAt(long tUs) {
+        if (cutIns) for (int i = 0; i < lines.size(); i++) if (tUs >= lines.get(i).startUs && tUs < lines.get(i).endUs) return i;
         for (int i = 0; i < lines.size(); i++) if (tUs < lines.get(i).sceneEndUs) return i;
         return lines.size() - 1;
     }

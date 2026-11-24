@@ -222,6 +222,8 @@ public class ClipsPlugin extends Plugin {
         final JSArray phrasesIn = call.getArray("phrases", new JSArray());
         // Captions the creator edited in the caption editor: used exactly as given
         final JSObject captionDoc = call.getObject("captionDoc");
+        // Scene builder: graphics and badges planned (and maybe reviewed) in the app; planned here when not given
+        final JSObject scenePlanIn = call.getObject("scenePlan");
         VideoWorkService.start(getContext());
         Job job = newJob("clip", call);
         job.stage = "preparing";
@@ -309,6 +311,33 @@ public class ClipsPlugin extends Plugin {
                         String m = e.getMessage();
                         notes.add(m != null && m.length() < 160 ? m : "Made without AI pictures this time.");
                     }
+                }
+                // 2b. Scene builder: motion graphics that cut in on the words they show, and badges over the face
+                JSONObject scenePlan = null;
+                if (voice == null && scenePlanIn != null) scenePlan = new JSONObject(scenePlanIn.toString());
+                else if (voice == null && steps.optBoolean("scenes") && phrasesIn.length() >= 2) {
+                    try {
+                        JSONObject q = new JSONObject();
+                        q.put("index", shortIndex);
+                        q.put("phrases", new org.json.JSONArray(phrasesIn.toString()));
+                        q.put("clipMs", endMs - startMs);
+                        scenePlan = new JSONObject(new String(post(api + "/scenes/", q.toString(), 85_000), java.nio.charset.StandardCharsets.UTF_8));
+                    } catch (Exception e) {
+                        notes.add("Made without scene graphics this time.");
+                    }
+                }
+                // Logos for named brands: official files in the site's /brands folder (a plain icon when there isn't one)
+                java.util.Map<String, Bitmap> logos = new java.util.HashMap<>();
+                org.json.JSONArray badgesIn = scenePlan == null ? null : scenePlan.optJSONArray("badges");
+                for (int i = 0; badgesIn != null && i < badgesIn.length(); i++) {
+                    String brand = badgesIn.getJSONObject(i).optString("brand", "");
+                    if (brand.isEmpty() || logos.containsKey(brand)) continue;
+                    Bitmap logo = null;
+                    try {
+                        byte[] img = get(base + "/brands/" + brand + ".png", 15_000);
+                        logo = android.graphics.BitmapFactory.decodeByteArray(img, 0, img.length);
+                    } catch (Exception ignored) { }
+                    logos.put(brand, logo);
                 }
                 job.percent = 30;
                 handler.post(() -> publishJobs(false));
@@ -434,6 +463,34 @@ public class ClipsPlugin extends Plugin {
                 final float gain = scan.gain;
                 final boolean captionsTop = capsTop;
                 final SmartFrame.FaceTrack faceTrack = track;
+                // Scene graphics and badges, moved onto the edited timeline
+                org.json.JSONArray sceneLines = null;
+                JSONObject sceneStyle = null;
+                List<FormulaOverlays.BadgeSpec> badges = new ArrayList<>();
+                if (scenePlan != null) {
+                    org.json.JSONArray ls = scenePlan.optJSONArray("lines");
+                    if (ls != null && ls.length() > 0) {
+                        sceneLines = new org.json.JSONArray();
+                        for (int i = 0; i < ls.length(); i++) {
+                            JSONObject l = new JSONObject(ls.getJSONObject(i).toString());
+                            long a = out.applyAsLong(Math.max(0, l.optLong("startMs"))), b = out.applyAsLong(Math.max(0, l.optLong("endMs")));
+                            if (b - a < 600) continue;
+                            l.put("startMs", a);
+                            l.put("endMs", b);
+                            sceneLines.put(l);
+                        }
+                        if (sceneLines.length() == 0) sceneLines = null;
+                        sceneStyle = scenePlan.optJSONObject("style");
+                    }
+                    for (int i = 0; badgesIn != null && i < badgesIn.length(); i++) {
+                        JSONObject bd = badgesIn.getJSONObject(i);
+                        long a = out.applyAsLong(Math.max(0, bd.optLong("startMs"))), b = out.applyAsLong(Math.max(0, bd.optLong("endMs")));
+                        if (b - a < 400) continue;
+                        badges.add(new FormulaOverlays.BadgeSpec(a * 1000, b * 1000, logos.get(bd.optString("brand", "")), bd.optString("icon", ""), bd.optString("label", "")));
+                    }
+                }
+                final org.json.JSONArray cutLines = sceneLines;
+                final JSONObject cutStyle = sceneStyle;
                 job.note = notes.isEmpty() ? null : String.join(" ", notes);
                 handler.post(() -> {
                     job.stage = "queued";
@@ -441,7 +498,7 @@ public class ClipsPlugin extends Plugin {
                     publishJobs(true);
                     enqueue(job, () -> {
                         job.stage = "rendering";
-                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook, captionsTop, captionDoc);
+                        formulaOnMain(job, uri, steps, title, aspect, shots, pieces, finalCaps, picUs, picFrames, totalUs, gain, voiceFile, faceTrack, captionLook, captionsTop, captionDoc, cutLines, cutStyle, badges);
                     });
                 });
                 voice = null; // handed to the render, which cleans it up
@@ -614,8 +671,18 @@ public class ClipsPlugin extends Plugin {
 
     private void formulaOnMain(Job job, Uri uri, JSObject steps, String title, float aspect, List<SmartFrame.Shot> shots, List<long[]> pieces,
                                List<FormulaOverlays.Cap> caps, List<Long> picUs, List<Bitmap[]> picFrames, long totalUs, float gain, File voice,
-                               SmartFrame.FaceTrack track, JSObject captionLook, boolean captionsTop, JSObject captionDoc) {
+                               SmartFrame.FaceTrack track, JSObject captionLook, boolean captionsTop, JSObject captionDoc,
+                               org.json.JSONArray cutLines, JSONObject cutStyle, List<FormulaOverlays.BadgeSpec> badges) {
         try {
+            // One renderer draws every cut-in graphic; each piece looks through it at its own times
+            KeynoteRenderer cutIns = null;
+            if (cutLines != null && cutLines.length() > 0) {
+                try {
+                    cutIns = new KeynoteRenderer(getContext().getAssets(), KeynoteRenderer.parse(cutLines), totalUs, cutStyle).cutIns();
+                } catch (Exception e) {
+                    cutIns = null;
+                }
+            }
             File out = new File(videosDir(), "rupantar-" + System.currentTimeMillis() + ".mp4");
             android.content.res.AssetManager assets = getContext().getAssets();
             float window = Math.min(1f, (9f / 16f) / aspect);
@@ -683,6 +750,9 @@ public class ClipsPlugin extends Plugin {
                     }
                     if (hook && offUs < 3_000_000 && !title.isEmpty()) overlays.add(new FormulaOverlays.Hook(assets, title, offUs, 3_000_000));
                 }
+                // Scene graphics cover the frame while their words are said; badges sit above the head
+                if (cutIns != null) overlays.add(new FormulaOverlays.CutIns(cutIns, offUs));
+                for (FormulaOverlays.BadgeSpec bd : badges) if (bd.fromUs < offUs + lenUs && bd.toUs > offUs) overlays.add(new FormulaOverlays.Badge(assets, bd, offUs));
                 if (styledLook != null) {
                     // Styled captions: placed around the face (where it is in the finished frame)
                     final long pieceSrc = pc[0], pieceOff = offUs;
@@ -1093,6 +1163,21 @@ public class ClipsPlugin extends Plugin {
         for (ExplainerRenderer.Scene sc : scenes) if (sc.image != null) drawn++;
         if (n > 0 && drawn == 0) throw new IllegalStateException("Google's picture service is busy right now. Try again in a few minutes.");
         return scenes;
+    }
+
+    /** GET a file from Rupantar's server (a brand logo); throws when it isn't there */
+    private byte[] get(String url, int timeoutMs) throws Exception {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        try {
+            c.setConnectTimeout(15_000);
+            c.setReadTimeout(timeoutMs);
+            String cookie = android.webkit.CookieManager.getInstance().getCookie(url);
+            if (cookie != null) c.setRequestProperty("Cookie", cookie);
+            if (c.getResponseCode() != 200) throw new IllegalStateException("not found");
+            return readBody(c.getInputStream());
+        } finally {
+            c.disconnect();
+        }
     }
 
     /** POST JSON to Rupantar's server as the signed-in creator (the app's own cookies) */

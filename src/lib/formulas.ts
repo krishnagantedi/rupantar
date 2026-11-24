@@ -30,6 +30,8 @@ export type ClipSteps = {
   progressBar: boolean;
   evenVolume: boolean;
   pictures: boolean;
+  /** Scene builder: motion graphics cut in on the words they show, and brand or icon badges over the face */
+  scenes?: boolean;
   dub: boolean;
   dubLanguage: DubLanguage;
   dubVoice: FormulaVoice;
@@ -85,6 +87,7 @@ export const CLIP_STEP_INFO = {
   progressBar: { label: "Progress bar", hint: "A thin bar along the top that fills as it plays", cost: "free" },
   evenVolume: { label: "Even out volume", hint: "Lifts quiet speech so every clip sounds as loud", cost: "free" },
   pictures: { label: "AI pictures", hint: "Two pictures that match what's said, popped in at the right moments", cost: "ai" },
+  scenes: { label: "Scene graphics", hint: "Motion graphics cut in on what you're saying (numbers, lists, A to B), plus app logos when you name them", cost: "ai" },
   dub: { label: "Dub in another language", hint: "Translates and reads it in an AI voice; captions follow", cost: "ai" },
 } as const;
 
@@ -156,6 +159,15 @@ export const BUILT_IN: Formula[] = [
     builtIn: true,
     steps: { ...CLIP_BASE, pictures: true },
     art: { bg: "#33200f", ink: "#f5f5f7", accent: "#ffc857" },
+  },
+  {
+    id: "scene-builder",
+    name: "Explained on screen",
+    blurb: "Talking head with motion graphics that cut in on what you say: counters, lists, flows and app logos.",
+    kind: "clip",
+    builtIn: true,
+    steps: { ...CLIP_BASE, framing: "track", scenes: true },
+    art: { bg: "#101418", ink: "#f5f5f7", accent: "#ff4d4d" },
   },
   {
     id: "dub",
