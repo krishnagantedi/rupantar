@@ -230,3 +230,67 @@ export async function captionsFor(token: string, videoId: string, language: stri
   if (!res.ok) throw new YouTubeError(res.status, (await res.text()).slice(0, 300));
   return { srt: await res.text(), language: best.snippet?.language ?? "", auto: best.snippet?.trackKind?.toLowerCase() === "asr" };
 }
+
+/* ---------- the Shorts this channel has posted or scheduled ---------- */
+
+export type Post = { id: string; title: string; thumb: string; privacy: string; publishAt: string | null; publishedAt: string; uploadStatus: string; durationSec: number };
+type VideoStatus = { privacyStatus?: string; publishAt?: string; uploadStatus?: string; selfDeclaredMadeForKids?: boolean; embeddable?: boolean; license?: string; publicStatsViewable?: boolean; containsSyntheticMedia?: boolean };
+
+/** The channel's latest Shorts, with whether each is public, private or scheduled */
+export async function listPosts(token: string): Promise<Post[]> {
+  const ch = await yt<{ items?: { contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] }>(token, "/channels?part=contentDetails&mine=true");
+  const uploads = ch.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+  if (!uploads) return [];
+  const pl = await yt<{ items?: { contentDetails?: { videoId?: string } }[] }>(token, `/playlistItems?part=contentDetails&maxResults=50&playlistId=${uploads}`);
+  const ids = (pl.items ?? []).map((i) => i.contentDetails?.videoId).filter(Boolean) as string[];
+  if (!ids.length) return [];
+  const v = await yt<{ items?: { id: string; snippet?: { title?: string; publishedAt?: string; thumbnails?: Record<string, { url: string }> }; contentDetails?: { duration?: string }; status?: VideoStatus }[] }>(
+    token,
+    `/videos?part=snippet,contentDetails,status&id=${ids.join(",")}`,
+  );
+  return (v.items ?? [])
+    .map((x) => ({
+      id: x.id,
+      title: x.snippet?.title ?? "",
+      thumb: x.snippet?.thumbnails?.medium?.url ?? x.snippet?.thumbnails?.default?.url ?? "",
+      privacy: x.status?.privacyStatus ?? "",
+      publishAt: x.status?.publishAt ?? null,
+      publishedAt: x.snippet?.publishedAt ?? "",
+      uploadStatus: x.status?.uploadStatus ?? "",
+      durationSec: seconds(x.contentDetails?.duration ?? ""),
+    }))
+    .filter((x) => x.durationSec <= 180)
+    .sort((a, b) => (b.publishAt ?? b.publishedAt).localeCompare(a.publishAt ?? a.publishedAt));
+}
+
+async function ytSend(token: string, method: "PUT" | "DELETE", path: string, body?: unknown) {
+  const res = await fetch(`${YT}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) throw new YouTubeError(res.status, (await res.text()).slice(0, 300));
+}
+
+/** Moves a post's go-live time, or with null cancels the schedule (it stays private) */
+export async function reschedule(token: string, id: string, publishAt: string | null) {
+  const v = await yt<{ items?: { id: string; status?: VideoStatus }[] }>(token, `/videos?part=status&id=${encodeURIComponent(id)}`);
+  const cur = v.items?.[0]?.status;
+  if (!cur) throw new YouTubeError(404, "not found");
+  const status: VideoStatus = {
+    privacyStatus: "private",
+    selfDeclaredMadeForKids: cur.selfDeclaredMadeForKids ?? false,
+    embeddable: cur.embeddable,
+    license: cur.license,
+    publicStatsViewable: cur.publicStatsViewable,
+    containsSyntheticMedia: cur.containsSyntheticMedia,
+    ...(publishAt ? { publishAt } : {}),
+  };
+  await ytSend(token, "PUT", "/videos?part=status", { id, status });
+}
+
+/** Deletes a post from YouTube */
+export async function deletePost(token: string, id: string) {
+  await ytSend(token, "DELETE", `/videos?id=${encodeURIComponent(id)}`);
+}

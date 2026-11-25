@@ -9,6 +9,7 @@ import { useBackClose } from "@/lib/useBackClose";
 import { canEdit, plainError, type VideoJob } from "@/lib/native/clips";
 import { WebVideos } from "./WebVideos";
 import { CloudList } from "./CloudList";
+import { YouTubePosts } from "./YouTubePosts";
 
 const noop = () => () => {};
 
@@ -65,6 +66,7 @@ export default function VideosPage() {
   const [posting, setPosting] = useState<VideoJob | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   // Picking several videos to schedule on YouTube
+  const [showPosts, setShowPosts] = useState(false);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [planning, setPlanning] = useState(false);
@@ -117,6 +119,11 @@ export default function VideosPage() {
         <h1 className="h-large">Videos</h1>
         <div className="mb-1 flex items-center gap-3">
           {active > 0 && <span className="font-mono text-[12px] text-teal">{active} rendering</span>}
+          {!picking && (
+            <button type="button" onClick={() => setShowPosts(true)} className="rounded-full border border-edge bg-surface px-3 py-1.5 text-[12.5px] font-semibold">
+              On YouTube
+            </button>
+          )}
           {(jobs ?? []).some(canPost) && (
             <button
               type="button"
@@ -227,6 +234,7 @@ export default function VideosPage() {
       </ul>
 
       <CloudList hereIds={(jobs ?? []).map((j) => j.id)} />
+      {showPosts && <YouTubePosts onClose={() => setShowPosts(false)} />}
 
       {open && (
         <Viewer
@@ -361,10 +369,10 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
         {job.ytState === "uploading" && <p className="mt-2 text-[12.5px] text-teal" role="status">Posting to YouTube… {job.ytPercent ?? 0}%</p>}
         {job.ytState === "posted" && scheduled(job) && job.ytPublishAt && (
           <p className="mt-2 text-[12.5px] text-ink-soft">
-            Uploaded and scheduled. YouTube makes it public on <span className="font-semibold text-ink">{when(job.ytPublishAt)}</span>, even if your phone is off. Until Google approves the app, YouTube keeps it private, so check it in YouTube Studio.
+            Uploaded and scheduled for <span className="font-semibold text-ink">{when(job.ytPublishAt)}</span>. Until YouTube finishes reviewing Rupantar, it keeps app uploads private and won&apos;t make them public at that time. See it in On YouTube.
           </p>
         )}
-        {job.ytState === "posted" && !scheduled(job) && <p className="mt-2 text-[12.5px] text-ink-soft">On YouTube as private until Google approves the app. Make it public in YouTube Studio.</p>}
+        {job.ytState === "posted" && !scheduled(job) && <p className="mt-2 text-[12.5px] text-ink-soft">On YouTube as private: YouTube keeps app uploads private until it finishes reviewing Rupantar.</p>}
         {job.ytState === "failed" && <p className="mt-2 text-[12.5px] font-medium text-danger">{job.ytError || "Couldn't post to YouTube."}</p>}
 
         {working && (

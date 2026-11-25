@@ -1,5 +1,5 @@
 import "server-only";
-import { completeWithClaude, extractJson } from "@/lib/server/llm";
+import { completeWithClaude } from "@/lib/server/llm";
 import { mkdtemp, mkdir, writeFile, copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,7 +11,7 @@ import path from "node:path";
 
 export const HF_VERSION = "0.9.91";
 /** Bumped when the scene prompt or assembly changes, so kept compositions are written again */
-export const SCENES_REV = 2;
+export const SCENES_REV = 3;
 
 type Line = { say: string; startMs: number; endMs: number; scene: Record<string, unknown> };
 export type Render = {
@@ -49,7 +49,10 @@ ${prev ? `The previous scene used the "${prev}" layout: use a different layout.`
 COLOURS: only these CSS variables: var(--bg) background, var(--surface) panels, var(--ink) text, var(--soft) soft text, var(--a1) accent, var(--a2) second accent.
 FONTS: font-family "Display" for headlines, "Body" for everything else.
 
-Reply with JSON only: {"css": "...", "html": "...", "js": "..."}
+Reply with exactly three tagged parts and nothing else:
+<css>...</css>
+<html>...</html>
+<js>...</js>
 - html: the scene's content (no wrapper; it goes inside a full-frame 1080x1920 box). Draw every visual with HTML/CSS/inline SVG: shapes, icons, charts, arrows. No images.
 - css: scope EVERY selector under #S (replaced with the scene's id), e.g. "#S .title{...}". Position elements absolutely in px.
 - js: GSAP calls on the existing paused timeline \`tl\`, with times as \`t0 + seconds\` (t0 = when this line starts). Select elements with q(".title") (scoped to this scene). Only tl.set / tl.to / tl.from / tl.fromTo animating opacity, x, y, scale, scaleX, scaleY, rotation, width, height, strokeDashoffset, visibility. Count-ups: const o={v:0}; tl.to(o,{v:200,duration:1,ease:"power2.out",onUpdate:()=>{q(".n")[0].textContent=Math.round(o.v)}},t0+0.3). No Math.random, Date, fetch or timers.
@@ -69,22 +72,46 @@ RULES (this is a premium video: it must look far richer than a slide; a sparse s
 - Accent on the key word and the focal shapes; the second accent for supporting details. Panels: rounded corners 24-40 px, soft shadow.`;
 }
 
+/** The model's three parts, in <css>, <html> and <js> tags (raw code, so nothing needs escaping or can break JSON) */
+export function parseScene(text: string): Scene {
+  const part = (tag: string) => {
+    const m = new RegExp(`<${tag}>([\\s\\S]*?)(?:</${tag}>|<(?:css|html|js)>|$)`, "i").exec(text);
+    return (m?.[1] ?? "").replace(/^\s*```[a-z]*\s*/i, "").replace(/```\s*$/, "").trim();
+  };
+  return { css: part("css"), html: part("html"), js: part("js") };
+}
+
+const HARD = /empty|scripts|external|non-deterministic|parse/;
+
+/** A plain scene for a line the model couldn't design, so one bad scene never sinks the whole video */
+function plainScene(l: Line): Scene {
+  const esc = l.say.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  return {
+    css: "#S .bg{position:absolute;inset:0;background:radial-gradient(circle at 30% 25%,var(--surface),var(--bg) 70%)} #S .t{position:absolute;left:80px;right:80px;top:560px;font-family:Display,sans-serif;font-weight:800;font-size:104px;line-height:1.05;color:var(--ink)} #S .bar{position:absolute;left:80px;top:500px;width:160px;height:14px;border-radius:7px;background:var(--a1)}",
+    html: `<div class="bg"></div><div class="bar"></div><div class="t">${esc}</div>`,
+    js: 'tl.from(q(".bar"),{scaleX:0,transformOrigin:"0 50%",duration:0.5,ease:"power4.out"},t0+0.1);tl.from(q(".t"),{y:60,opacity:0,duration:0.6,ease:"back.out(1.6)"},t0+0.2);',
+  };
+}
+
 async function writeScene(r: Render, i: number, spent: { usd: number }): Promise<Scene> {
-  let last: unknown;
+  const began = Date.now();
+  let best: Scene | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
+    // A second try only if it can finish inside the request's time
+    if (attempt > 0 && Date.now() - began > 110_000) break;
     try {
-      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with JSON only.", user: scenePrompt(r, i), maxTokens: 9000, task: "plan" });
+      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with the three tagged parts only.", user: scenePrompt(r, i), maxTokens: 10000, task: "plan" });
       spent.usd += res.costUsd;
-      const s = extractJson(res.text) as Partial<Scene>;
-      const scene = { css: String(s.css ?? ""), html: String(s.html ?? ""), js: String(s.js ?? "") };
+      const scene = parseScene(res.text);
       const problems = checkScene(scene);
       if (!problems.length) return scene;
-      last = new Error(problems.join("; "));
+      if (!problems.some((p) => HARD.test(p))) best = scene; // only thin: usable if nothing better comes
+      console.warn(`premium scene ${i + 1}: ${problems.join("; ")}`);
     } catch (e) {
-      last = e;
+      console.warn(`premium scene ${i + 1} failed`, e);
     }
   }
-  throw new Error(`scene ${i + 1}: ${last instanceof Error ? last.message : String(last)}`);
+  return best ?? plainScene((r.lines ?? [])[i]);
 }
 
 export function checkScene(s: Scene): string[] {

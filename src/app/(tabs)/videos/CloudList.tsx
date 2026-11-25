@@ -6,7 +6,7 @@ import { cloudVideos, deleteCloud, type CloudVideo } from "@/lib/sync";
 
 const len = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}`;
 
-/** In the app: videos on this account that weren't made on this phone (made on the website, or another phone) */
+/** In the app: videos kept in this account that aren't on this phone (made on the website, another phone, or before a reinstall) */
 export function CloudList({ hereIds }: { hereIds: string[] }) {
   const [list, setList] = useState<CloudVideo[] | null>(null);
   const [open, setOpen] = useState<CloudVideo | null>(null);
@@ -21,8 +21,8 @@ export function CloudList({ hereIds }: { hereIds: string[] }) {
   if (!shown.length) return null;
   return (
     <section className="mt-9" aria-labelledby="elsewhere">
-      <h2 id="elsewhere" className="h-card">From the website</h2>
-      <p className="mt-0.5 text-[12.5px] text-ink-faint">Made on rupantar.vercel.app with this account</p>
+      <h2 id="elsewhere" className="h-card">Saved in your account</h2>
+      <p className="mt-0.5 text-[12.5px] text-ink-faint">Made on the website, another phone, or before you reinstalled</p>
       <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">
         {shown.map((v) => (
           <li key={v.id}>
