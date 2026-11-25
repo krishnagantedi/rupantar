@@ -85,7 +85,7 @@
         "s3:PutEncryptionConfiguration",
         "s3:PutLifecycleConfiguration",
         "s3:PutObject",
-        "s3:PutPublicAccessBlock",
+        "s3:PutBucketPublicAccessBlock",
         "states:CreateStateMachine",
         "states:DeleteStateMachine",
         "states:DescribeExecution",
