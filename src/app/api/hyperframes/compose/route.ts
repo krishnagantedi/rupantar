@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getBuffer, putFile } from "@/lib/server/store";
-import { writeComposition, type Render } from "@/lib/server/hyperframes";
+import { SCENES_REV, writeComposition, type Render } from "@/lib/server/hyperframes";
 import { record } from "@/lib/server/usage";
 
 // Premium video for rendering on the phone: the AI designs each line as a HyperFrames scene, and the phone plays
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   const videoId = String(((await request.json().catch(() => ({}))) as { videoId?: string }).videoId ?? "").replace(/[^\w~-]/g, "").slice(0, 60);
   if (!videoId) return NextResponse.json({ error: "Which video?" }, { status: 400 });
 
-  const keptHtml = await getBuffer(`hyperframes/${user}/${videoId}.html`).catch(() => null);
+  const keptHtml = await getBuffer(`hyperframes/${user}/${videoId}.r${SCENES_REV}.html`).catch(() => null);
   if (keptHtml) return new Response(keptHtml.toString(), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
   const kept = await getBuffer(`renders/${user}/${videoId}.json`).catch(() => null);
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     // Fonts load from this site, since the phone opens the page with the site as its address
     const made = await writeComposition(render);
     const html = made.html.replace(/assets\/fonts\//g, "/fonts/full/");
-    await putFile(`hyperframes/${user}/${videoId}.html`, html, "text/html");
+    await putFile(`hyperframes/${user}/${videoId}.r${SCENES_REV}.html`, html, "text/html");
     await record({ userId: user, video: videoId, kind: "premium_scenes", usd: made.usd, detail: { lines: render.lines.length } });
     return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {

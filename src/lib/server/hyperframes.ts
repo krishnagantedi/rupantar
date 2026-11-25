@@ -10,6 +10,8 @@ import path from "node:path";
 // it as a project folder for AWS Lambda.
 
 export const HF_VERSION = "0.9.91";
+/** Bumped when the scene prompt or assembly changes, so kept compositions are written again */
+export const SCENES_REV = 2;
 
 type Line = { say: string; startMs: number; endMs: number; scene: Record<string, unknown> };
 export type Render = {
@@ -52,19 +54,26 @@ Reply with JSON only: {"css": "...", "html": "...", "js": "..."}
 - css: scope EVERY selector under #S (replaced with the scene's id), e.g. "#S .title{...}". Position elements absolutely in px.
 - js: GSAP calls on the existing paused timeline \`tl\`, with times as \`t0 + seconds\` (t0 = when this line starts). Select elements with q(".title") (scoped to this scene). Only tl.set / tl.to / tl.from / tl.fromTo animating opacity, x, y, scale, scaleX, scaleY, rotation, width, height, strokeDashoffset, visibility. Count-ups: const o={v:0}; tl.to(o,{v:200,duration:1,ease:"power2.out",onUpdate:()=>{q(".n")[0].textContent=Math.round(o.v)}},t0+0.3). No Math.random, Date, fetch or timers.
 
-RULES:
-- Safe zone: text at least 80 px from the sides, 160 px from the top, 320 px from the bottom. Big and bold: headlines 96-180 px, labels 44-64 px, at most ~6 words on screen.
-- SHOW what is said: numbers count up (about 1 s), lists build item by item, comparisons split the screen, A→B moves along a drawn path, growth draws a chart.
-- Motion: enter with a small overshoot (ease "back.out(1.6)" or "power4.out"), staggered about 0.2 s apart; first element by t0+0.15; nothing new after t0+${Math.max(0.5, dur - 0.5).toFixed(2)}; key visuals stay at least 1.5 s. Don't animate exits or a camera move: that is done for you.
+RULES (this is a premium video: it must look far richer than a slide; a sparse scene is a failure):
+- FILL THE FRAME. Use the whole area from y=160 to y=1440 (below 1440 is kept for captions). Three layers:
+  1. BACKGROUND that moves the whole time: e.g. a huge soft gradient shape, a subtle grid or dotted field, big outlined numerals or words at 10% opacity, drifting rings or blobs. Built with CSS/SVG, slowly moving or rotating for the whole line.
+  2. HERO VISUAL, big (at least 700 px wide or tall): a custom inline-SVG illustration of what is said, e.g. a phone or laptop with UI inside, a person silhouette at a desk, a rising chart with axes and data points, a flow of connected nodes, a map with a moving path, a rocket, a stack of coins, a gauge, a funnel. Detailed: several shapes, lines, small labels and icons, not one rounded box.
+  3. TYPOGRAPHY: the key phrase very big (110-190 px), revealed word by word or with a mask/slide; the key word in the accent with an underline or highlight bar that draws in.
+- At least 15 visible elements and at least 12 animations per scene. Small supporting details add richness: tags, arrows, sparkles, tick marks, labels, mini-stats, progress bars.
+- SHOW what is said: numbers count up (about 1 s), lists build item by item, comparisons split the screen, A→B moves along a drawn path (strokeDashoffset), growth draws a chart.
+- KEEP IT ALIVE: after the entrances, something keeps moving until the line ends: floating (y ±12 px, yoyo), pulsing glows, rotating rings, a cursor clicking, a progress bar filling. Use repeat with yoyo, but make every repeat finish before t0+${dur.toFixed(2)}.
+- DEPTH: soft shadows, slight 3D tilts (rotationX/rotationY up to 15° with transformPerspective:1200), parallax (background and foreground drift at different speeds).
+- Motion: enter with overshoot (ease "back.out(1.6)" or "power4.out"), staggered about 0.12-0.2 s; first element by t0+0.15; nothing new after t0+${Math.max(0.5, dur - 0.5).toFixed(2)}. Don't animate the scene's exit or a whole-scene camera move: that is done for you.
+- Text 80 px from the sides. Never style #S itself with position, size or margin (it is placed for you); put a full-frame background element inside instead.
 - To rotate or scale anything inside an <svg>, give GSAP svgOrigin:"x y" in viewBox units (e.g. a clock hand turns around the clock's centre); a CSS transform-origin is ignored there.
-- Accent only on the key word and the focal shape. Panels: rounded corners 24-40 px, soft shadow.`;
+- Accent on the key word and the focal shapes; the second accent for supporting details. Panels: rounded corners 24-40 px, soft shadow.`;
 }
 
 async function writeScene(r: Render, i: number, spent: { usd: number }): Promise<Scene> {
   let last: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with JSON only.", user: scenePrompt(r, i), maxTokens: 5000, task: "plan" });
+      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with JSON only.", user: scenePrompt(r, i), maxTokens: 9000, task: "plan" });
       spent.usd += res.costUsd;
       const s = extractJson(res.text) as Partial<Scene>;
       const scene = { css: String(s.css ?? ""), html: String(s.html ?? ""), js: String(s.js ?? "") };
@@ -81,6 +90,8 @@ async function writeScene(r: Render, i: number, spent: { usd: number }): Promise
 export function checkScene(s: Scene): string[] {
   const p: string[] = [];
   if (!s.html.trim()) p.push("empty scene");
+  if ((s.html.match(/<[a-z]/gi) ?? []).length < 14) p.push("too sparse");
+  if ((s.js.match(/\b(?:to|from|fromTo|set)\(/g) ?? []).length < 8) p.push("too few animations");
   if (/<script|<img\s|<video|<audio|<link/i.test(s.html)) p.push("scripts or media in the html");
   if (/url\(\s*["']?http/i.test(s.css)) p.push("external assets in css");
   if (/Math\.random|Date\.|fetch\(|setTimeout|setInterval|requestAnimationFrame|window\.__timelines|gsap\.timeline/.test(s.js)) p.push("non-deterministic or timeline code");
@@ -119,14 +130,36 @@ export function assemble(r: Render, scenes: Scene[]) {
     `:root{--bg:${pal.bg};--surface:${pal.surface};--ink:${pal.ink};--soft:${pal.soft};--a1:${pal.a1};--a2:${pal.a2}}`,
     `*{box-sizing:border-box;margin:0;padding:0}html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg)}`,
     `#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Body"${ind},sans-serif}`,
-    `.clip{position:absolute;inset:0;overflow:hidden}.cam{position:absolute;inset:0}`,
+    `.clip{position:absolute!important;left:0!important;top:0!important;width:1080px!important;height:1920px!important;margin:0!important;overflow:hidden}`,
+    `.cam{position:absolute!important;left:0!important;top:0!important;width:1080px!important;height:1920px!important;margin:0!important}`,
     `.wipe{position:absolute;left:0;top:0;width:1080px;height:1920px;background:var(--a1);z-index:50}`,
+    `.cap{z-index:40;pointer-events:none}.cap span{position:absolute;left:80px;right:80px;top:1520px;text-align:center;font-family:"Display"${ind},sans-serif;font-weight:800;font-size:84px;line-height:1.1;color:var(--ink);text-shadow:0 2px 18px var(--bg),0 0 4px var(--bg)}.cap b{color:var(--a1)}`,
     `h1,h2,h3,.display{font-family:"Display"${ind},sans-serif}`,
-    ...scenes.map((s, i) => s.css.replace(/#S\b/g, `#s${i}`)),
+    // A rule for the scene itself ("#S {") styles its inner box, so it can't move the scene off the frame
+    ...scenes.map((s, i) => s.css.replace(/#S(\s*[{,:])/g, `#s${i} > .cam$1`).replace(/#S\b/g, `#s${i}`)),
   ].join("\n");
   const sections = scenes
     .map((s, i) => `<section class="clip" id="s${i}" data-start="${at[i].from}" data-duration="${+(at[i].to - at[i].from).toFixed(2)}" data-track-index="0"><div class="cam">${s.html}</div></section>`)
     .join("\n");
+  // Captions of the voice, a few words at a time, in the band kept free below the scenes
+  const caps: { from: number; to: number; html: string }[] = [];
+  lines.forEach((l, i) => {
+    const words = l.say.split(/\s+/).filter(Boolean);
+    if (!words.length) return;
+    const chunks: string[][] = [];
+    for (let k = 0; k < words.length; k += 3) chunks.push(words.slice(k, k + 3));
+    const start = sec(l.startMs), end = i === lines.length - 1 ? total : Math.min(sec(l.endMs) + 0.15, at[i].to);
+    let t = start;
+    chunks.forEach((c) => {
+      const d = ((end - start) * c.length) / words.length;
+      const key = c.reduce((a, w) => (w.replace(/\W/g, "").length > a.replace(/\W/g, "").length ? w : a), "");
+      const esc = (w: string) => w.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      caps.push({ from: +t.toFixed(2), to: +(t + d).toFixed(2), html: c.map((w) => (w === key ? `<b>${esc(w)}</b>` : esc(w))).join(" ") });
+      t += d;
+    });
+  });
+  const capHtml = caps.map((c, k) => `<div class="cap clip" id="c${k}" data-start="${c.from}" data-duration="${+(c.to - c.from).toFixed(2)}" data-track-index="3"><span>${c.html}</span></div>`).join("\n");
+  const capJs = caps.map((c, k) => `tl.from("#c${k} span",{y:28,opacity:0,scale:0.92,duration:0.18,ease:"back.out(2)"},${c.from});`).join("\n");
   const wipeAt = (i: number) => Math.max(0, at[i].from - 0.2).toFixed(2);
   const wipes = lines.slice(1).map((_, k) => `<div class="wipe clip" id="w${k + 1}" data-start="${wipeAt(k + 1)}" data-duration="0.4" data-track-index="2"></div>`).join("\n");
   const js = scenes
@@ -134,10 +167,10 @@ export function assemble(r: Render, scenes: Scene[]) {
       const { from, to } = at[i];
       const d = +(to - from).toFixed(2);
       return `// scene ${i + 1}
-(function(t0){const root=document.getElementById("s${i}");const q=(sel)=>root.querySelectorAll(sel);
+(function(t0,tl){const root=document.getElementById("s${i}");const q=(sel)=>root.querySelectorAll(sel);
 tl.fromTo(root.querySelector(".cam"),{scale:1},{scale:1.035,duration:${d},ease:"none"},t0);
 try{${s.js}}catch(e){}
-})(${from});`;
+})(${from},safe);`;
     })
     .join("\n");
   const wipeJs = lines.slice(1).map((_, k) => `tl.fromTo("#w${k + 1}",{x:-1080},{x:1080,duration:0.4,ease:"power3.inOut"},${wipeAt(k + 1)});`).join("\n");
@@ -149,11 +182,15 @@ try{${s.js}}catch(e){}
 <div id="root" data-composition-id="main" data-start="0" data-duration="${total}" data-width="1080" data-height="1920">
 <audio id="voice" src="assets/voice.wav" data-start="0" data-duration="${total}" data-track-index="1"></audio>
 ${sections}
+${capHtml}
 ${wipes}
 </div>
 <script>
 const tl = gsap.timeline({ paused: true });
+function guard(v){if(v&&typeof v==="object")["onUpdate","onStart","onComplete"].forEach(function(k){var f=v[k];if(typeof f==="function")v[k]=function(){try{return f.apply(this,arguments)}catch(e){}}});return v}
+const safe={set:function(a,v,p){if(a)tl.set(a,guard(v),p);return safe},to:function(a,v,p){if(a)tl.to(a,guard(v),p);return safe},from:function(a,v,p){if(a)tl.from(a,guard(v),p);return safe},fromTo:function(a,f,v,p){if(a)tl.fromTo(a,f,guard(v),p);return safe}};
 ${js}
+${capJs}
 ${wipeJs}
 window.__timelines = window.__timelines || {};
 window.__timelines["main"] = tl;

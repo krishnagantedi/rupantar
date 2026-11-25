@@ -42,8 +42,17 @@ final class PremiumRenderer {
         "e.style.visibility=(t>=s&&t<s+d)?'visible':'hidden';}" +
         "window.__timelines.main.seek(t,false);return 1;};" +
         "document.querySelectorAll('audio,video').forEach(function(m){m.muted=true;m.pause();});1";
+    // Scales the 1080x1920 page to fill the WebView, and loads every font now (a font used only in a later scene
+    // would otherwise start loading when that scene appears, and its first frames would use a fallback)
+    private static final String FIT =
+        "(function(){var w=window.innerWidth,h=window.innerHeight,s=w/1080;" +
+        "[document.documentElement,document.body].forEach(function(e){e.style.setProperty('width',w+'px','important');" +
+        "e.style.setProperty('height',h+'px','important');e.style.setProperty('margin','0','important');e.style.setProperty('overflow','hidden','important');});" +
+        "var r=document.getElementById('root');r.style.transformOrigin='0 0';r.style.transform='scale('+s+')';" +
+        "window.__hfFonts=0;var f=[];document.fonts.forEach(function(x){f.push(x.load().catch(function(){}));});" +
+        "Promise.all(f).then(function(){window.__hfFonts=1;});return 1;})()";
     private static final String READY =
-        "(window.gsap&&window.__timelines&&window.__timelines.main&&document.fonts&&document.fonts.status==='loaded')?1:0";
+        "(window.gsap&&window.__timelines&&window.__timelines.main&&window.__hfFonts===1)?1:0";
 
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -65,8 +74,11 @@ final class PremiumRenderer {
                 web = new WebView(activity);
                 WebSettings s = web.getSettings();
                 s.setJavaScriptEnabled(true);
-                s.setUseWideViewPort(true);
-                s.setLoadWithOverviewMode(true);
+                // The page is laid out at its own 1080x1920 and scaled to the WebView (see FIT), so the
+                // phone's screen density and zoom settings never change the frame
+                s.setUseWideViewPort(false);
+                s.setLoadWithOverviewMode(false);
+                s.setTextZoom(100);
                 s.setMediaPlaybackRequiresUserGesture(true);
                 web.setVerticalScrollBarEnabled(false);
                 web.setHorizontalScrollBarEnabled(false);
@@ -80,7 +92,7 @@ final class PremiumRenderer {
                     public void onPageFinished(WebView v, String url) {
                         if (started) return;
                         started = true;
-                        waitReady(System.currentTimeMillis(), () -> web.evaluateJavascript(SEEK, r -> capture(0, durationMs, dir, progress, done)), done);
+                        web.evaluateJavascript(FIT, f -> waitReady(System.currentTimeMillis(), () -> web.evaluateJavascript(SEEK, r -> capture(0, durationMs, dir, progress, done)), done));
                     }
                 });
                 web.loadDataWithBaseURL(baseUrl + "/", html, "text/html", "utf-8", null);
