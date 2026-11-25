@@ -9,7 +9,7 @@ import { rm } from "node:fs/promises";
 export const maxDuration = 300;
 
 const configured = () => !!(process.env.HF_AWS_KEY_ID && process.env.HF_AWS_SECRET && process.env.HF_BUCKET && process.env.HF_STATE_MACHINE);
-const region = () => process.env.HF_REGION || "ap-south-1";
+const region = () => process.env.HF_REGION || "us-east-1";
 const credentials = () => ({ accessKeyId: process.env.HF_AWS_KEY_ID!.trim(), secretAccessKey: process.env.HF_AWS_SECRET!.trim() });
 const clean = (v: string | null | undefined) => String(v ?? "").replace(/[^\w~-]/g, "").slice(0, 60);
 type Job = { executionArn: string; outputS3Uri: string; startedAt: string };
