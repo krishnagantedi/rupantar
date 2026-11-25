@@ -356,6 +356,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
             )}
           </>
         )}
+        {job.kind === "ai" && job.stage === "ready" && job.videoId && !job.title.endsWith("(premium)") && <PremiumBox job={job} onMade={onClose} />}
         {canEdit(job) && <ChangeBox job={job} onMade={onClose} />}
         {job.ytState === "uploading" && <p className="mt-2 text-[12.5px] text-teal" role="status">Posting to YouTube… {job.ytPercent ?? 0}%</p>}
         {job.ytState === "posted" && scheduled(job) && job.ytPublishAt && (
@@ -650,6 +651,39 @@ function ScheduleSheet({ jobs, onClose, onDone }: { jobs: VideoJob[]; onClose: (
 const IDEAS = ["Change the colour to gold", "Change 200 to 999", "Make the headline shorter", "Remove the logo"];
 
 /** Change a finished video by typing: the plan is edited and a new version is made; the original stays */
+function PremiumBox({ job, onMade }: { job: VideoJob; onMade: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  return (
+    <div className="mt-4 rounded-[18px] border border-edge bg-surface p-3">
+      <p className="text-[14px] font-semibold">Premium version</p>
+      <p className="mt-0.5 text-[12px] text-ink-faint">AI designs a custom animated scene for every line, with the same voice. About ₹25. Drawing takes a few minutes; keep Rupantar open.</p>
+      <button
+        type="button"
+        className="btn btn-teal btn-sm mt-2 w-full"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setMsg(null);
+          try {
+            const { makePremium } = await import("@/lib/native/clips");
+            await makePremium(job);
+            setMsg({ text: "Making the premium version; it shows up in Videos." });
+            setTimeout(onMade, 1800);
+          } catch (e) {
+            setMsg({ text: (e as Error).message, bad: true });
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? "Starting…" : "Make premium version"}
+      </button>
+      {msg && <p className={`mt-2 text-[12.5px] ${msg.bad ? "text-danger" : "text-ink-soft"}`} role="status">{msg.text}</p>}
+    </div>
+  );
+}
+
 function ChangeBox({ job, onMade }: { job: VideoJob; onMade: () => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);

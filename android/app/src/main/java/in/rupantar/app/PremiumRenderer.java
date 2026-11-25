@@ -1,0 +1,166 @@
+package in.rupantar.app;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.effect.BitmapOverlay;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.util.Locale;
+
+/**
+ * Premium videos rendered on the phone. The server writes the video as a HyperFrames composition (HTML + GSAP); this
+ * plays it in a hidden WebView, moving its timeline one frame at a time and saving a picture of each frame. The
+ * frames then go through the same encoder as every other AI video, with the voice (see {@link Frames}).
+ */
+@UnstableApi
+final class PremiumRenderer {
+    static final int FPS = 30;
+
+    interface Progress { void at(int frame, int total); }
+    interface Done { void done(int frames, String error); }
+
+    // Shows the clips that cover time t (HyperFrames' runtime does this when it renders), then seeks the timeline
+    private static final String SEEK =
+        "window.__hfSeek=function(t){var c=document.querySelectorAll('[data-start]');" +
+        "for(var i=0;i<c.length;i++){var e=c[i];if(e.id==='root'||e.tagName==='AUDIO')continue;" +
+        "var s=parseFloat(e.getAttribute('data-start'))||0,d=parseFloat(e.getAttribute('data-duration'))||0;" +
+        "e.style.visibility=(t>=s&&t<s+d)?'visible':'hidden';}" +
+        "window.__timelines.main.seek(t,false);return 1;};" +
+        "document.querySelectorAll('audio,video').forEach(function(m){m.muted=true;m.pause();});1";
+    private static final String READY =
+        "(window.gsap&&window.__timelines&&window.__timelines.main&&document.fonts&&document.fonts.status==='loaded')?1:0";
+
+    private final Activity activity;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private WebView web;
+    private Bitmap frame;
+    private boolean stopped;
+
+    PremiumRenderer(Activity activity) { this.activity = activity; }
+
+    void stop() { stopped = true; }
+
+    /** Renders the composition into dir/f00000.jpg … ; calls back on the main thread */
+    @SuppressLint("SetJavaScriptEnabled")
+    void render(String baseUrl, String html, long durationMs, File dir, Progress progress, Done done) {
+        main.post(() -> {
+            try {
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                web = new WebView(activity);
+                WebSettings s = web.getSettings();
+                s.setJavaScriptEnabled(true);
+                s.setUseWideViewPort(true);
+                s.setLoadWithOverviewMode(true);
+                s.setMediaPlaybackRequiresUserGesture(true);
+                web.setVerticalScrollBarEnabled(false);
+                web.setHorizontalScrollBarEnabled(false);
+                web.setBackgroundColor(0xFF000000);
+                // Laid out at the video's size, under the app's own screen so it's never seen
+                ViewGroup root = activity.findViewById(android.R.id.content);
+                root.addView(web, 0, new FrameLayout.LayoutParams(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H));
+                web.setWebViewClient(new WebViewClient() {
+                    boolean started;
+                    @Override
+                    public void onPageFinished(WebView v, String url) {
+                        if (started) return;
+                        started = true;
+                        waitReady(System.currentTimeMillis(), () -> web.evaluateJavascript(SEEK, r -> capture(0, durationMs, dir, progress, done)), done);
+                    }
+                });
+                web.loadDataWithBaseURL(baseUrl + "/", html, "text/html", "utf-8", null);
+            } catch (Throwable e) {
+                finish();
+                done.done(0, "The premium video couldn't start: " + e.getMessage());
+            }
+        });
+    }
+
+    private void waitReady(long since, Runnable go, Done done) {
+        if (stopped) { finish(); done.done(0, "Cancelled"); return; }
+        web.evaluateJavascript(READY, r -> {
+            if ("1".equals(r)) go.run();
+            else if (System.currentTimeMillis() - since > 45_000) { finish(); done.done(0, "The premium scenes didn't load. Check your internet connection and try again."); }
+            else main.postDelayed(() -> waitReady(since, go, done), 250);
+        });
+    }
+
+    private void capture(int i, long durationMs, File dir, Progress progress, Done done) {
+        int total = (int) Math.ceil(durationMs / 1000.0 * FPS);
+        if (stopped) { finish(); done.done(0, "Cancelled"); return; }
+        if (i >= total) { finish(); done.done(total, null); return; }
+        double t = i / (double) FPS;
+        web.evaluateJavascript(String.format(Locale.US, "window.__hfSeek(%.4f)", t), r ->
+            // Waits until the page has drawn this frame before taking its picture
+            web.postVisualStateCallback(i, new WebView.VisualStateCallback() {
+                @Override
+                public void onComplete(long id) {
+                    try {
+                        if (frame == null) frame = Bitmap.createBitmap(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Bitmap.Config.ARGB_8888);
+                        frame.eraseColor(0xFF000000);
+                        web.draw(new Canvas(frame));
+                        try (OutputStream os = new FileOutputStream(Frames.file(dir, i))) {
+                            frame.compress(Bitmap.CompressFormat.JPEG, 90, os);
+                        }
+                        progress.at(i + 1, total);
+                        main.post(() -> capture(i + 1, durationMs, dir, progress, done));
+                    } catch (Throwable e) {
+                        finish();
+                        done.done(0, "The premium video couldn't be drawn: " + e.getMessage());
+                    }
+                }
+            }));
+    }
+
+    private void finish() {
+        if (web != null) {
+            ViewGroup parent = (ViewGroup) web.getParent();
+            if (parent != null) parent.removeView(web);
+            web.setVisibility(View.GONE);
+            web.destroy();
+            web = null;
+        }
+        if (frame != null) { frame.recycle(); frame = null; }
+    }
+
+    /** The saved frames as the video's picture, one per 1/30 s */
+    static final class Frames extends BitmapOverlay {
+        private final File dir;
+        private final int count;
+        private int shown = -1;
+        private Bitmap bitmap;
+
+        Frames(File dir, int count) {
+            this.dir = dir;
+            this.count = count;
+        }
+
+        static File file(File dir, int i) { return new File(dir, String.format(Locale.US, "f%05d.jpg", i)); }
+
+        @Override
+        public Bitmap getBitmap(long presentationTimeUs) {
+            int i = (int) Math.max(0, Math.min(count - 1, Math.floor(presentationTimeUs * FPS / 1_000_000.0 + 0.001)));
+            if (i != shown || bitmap == null) {
+                // A new bitmap per frame: the overlay uploads a picture only when it's a different object
+                Bitmap b = BitmapFactory.decodeFile(file(dir, i).getAbsolutePath());
+                if (b != null) { bitmap = b; shown = i; }
+            }
+            return bitmap;
+        }
+    }
+}

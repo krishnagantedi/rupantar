@@ -32,7 +32,7 @@ export async function POST(request: Request) {
 
   let dir = "";
   try {
-    const html = await writeComposition(render);
+    const { html } = await writeComposition(render);
     dir = await buildProject(render, html, Buffer.from(render.audio, "base64"));
     const { S3Client } = await import("@aws-sdk/client-s3");
     const { SFNClient } = await import("@aws-sdk/client-sfn");

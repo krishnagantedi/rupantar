@@ -1139,6 +1139,86 @@ public class ClipsPlugin extends Plugin {
     }
 
     /**
+     * Premium version of an AI video: the server designs every line as a HyperFrames scene, the phone plays the
+     * composition frame by frame (PremiumRenderer), and the frames are encoded with the same voice.
+     */
+    @PluginMethod
+    public void makePremium(PluginCall call) {
+        String base = call.getString("baseUrl");
+        String videoId = call.getString("videoId");
+        if (base == null || videoId == null) {
+            call.reject("Missing video.");
+            return;
+        }
+        VideoWorkService.start(getContext());
+        Job job = newJob("ai", call);
+        job.title = call.getString("title", "Video") + " (premium)";
+        job.stage = "preparing";
+        job.percent = 3;
+        publishJobs(true);
+        call.resolve(job.toJs());
+
+        new Thread(() -> {
+            try {
+                JSONObject q = new JSONObject().put("videoId", videoId);
+                String html = new String(post(base + "/api/hyperframes/compose/", q.toString(), 280_000), java.nio.charset.StandardCharsets.UTF_8);
+                job.percent = 30;
+                handler.post(() -> publishJobs(false));
+                JSONObject r = new JSONObject(new String(get(base + "/api/render/?key=" + java.net.URLEncoder.encode(videoId, "UTF-8"), 120_000), java.nio.charset.StandardCharsets.UTF_8));
+                if (!r.has("audio")) throw new IllegalStateException("This video's voice isn't kept any more. Make it again from its Short.");
+                job.videoId = videoId;
+                JSObject a = new JSObject();
+                a.put("audioBase64", r.optString("audio"));
+                a.put("format", r.optString("format", "wav"));
+                a.put("durationMs", r.optLong("durationMs"));
+                a.put("hook", r.optString("hook", job.title));
+                a.put("title", job.title);
+                Args args = new Args(a);
+                long ms = r.optLong("durationMs");
+                if (ms <= 0) throw new IllegalStateException("The video's length is missing. Make it again from its Short.");
+                handler.post(() -> {
+                    job.stage = "queued";
+                    job.percent = 0;
+                    publishJobs(true);
+                    enqueue(job, () -> {
+                        job.stage = "rendering";
+                        job.note = "Drawing the scenes. Keep Rupantar open.";
+                        File frames = new File(getContext().getCacheDir(), "premium-" + System.currentTimeMillis());
+                        premium = new PremiumRenderer(getActivity());
+                        premium.render(base, html, ms, frames, (i, total) -> {
+                            int p = Math.round(70f * i / total);
+                            if (p != job.percent) { job.percent = p; publishJobs(false); }
+                        }, (count, error) -> {
+                            premium = null;
+                            if (error != null) {
+                                deleteDir(frames);
+                                job.fail(error);
+                                return;
+                            }
+                            job.note = null;
+                            args.frames = frames;
+                            args.frameCount = count;
+                            makeAiOnMain(job, args, null);
+                        });
+                    });
+                });
+            } catch (Exception e) {
+                String m = e.getMessage();
+                handler.post(() -> job.fail(m == null || m.isEmpty() ? "The premium video couldn't be made. Try again." : m));
+            }
+        }).start();
+    }
+
+    private static void deleteDir(File dir) {
+        if (dir == null) return;
+        File[] files = dir.listFiles();
+        if (files != null) for (File f : files) //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        //noinspection ResultOfMethodCallIgnored
+        dir.delete();
+    }
+
+    /**
      * The explainer's pictures: the first one alone, then the rest four at a time with the first as a style
      * reference so they share one look. A picture that fails leaves a soft glow; its shots still run.
      */
@@ -1335,7 +1415,8 @@ public class ClipsPlugin extends Plugin {
         String format = call.getString("format", "mp3");
         JSArray linesJs = call.getArray("lines");
         final boolean explainer = call.scenes != null;
-        if (audioBase64 == null || (!explainer && (linesJs == null || linesJs.length() == 0))) {
+        final boolean premiumFrames = call.frames != null;
+        if (audioBase64 == null || (!explainer && !premiumFrames && (linesJs == null || linesJs.length() == 0))) {
             job.fail("Missing voice or script.");
             return;
         }
@@ -1356,7 +1437,7 @@ public class ClipsPlugin extends Plugin {
             if (voiceMs <= 0 && given != null) voiceMs = given;
             if (voiceMs <= 0) throw new IllegalStateException("The AI voice couldn't be read.");
 
-            List<KeynoteRenderer.Line> lines = explainer ? new ArrayList<>() : KeynoteRenderer.parse(new org.json.JSONArray(linesJs.toString()));
+            List<KeynoteRenderer.Line> lines = explainer || premiumFrames ? new ArrayList<>() : KeynoteRenderer.parse(new org.json.JSONArray(linesJs.toString()));
             JSONObject style = explainer ? new JSONObject().put("palette", new JSONObject().put("bg", call.d.optJSONObject("mood") == null ? "#0F1114" : call.d.optJSONObject("mood").optString("bg", "#0F1114"))) : call.d.optJSONObject("style");
             boolean dark = style == null || style.optJSONObject("palette") == null || style.optJSONObject("palette").optBoolean("dark", true);
             int baseColor = 0xFF040605;
@@ -1397,12 +1478,14 @@ public class ClipsPlugin extends Plugin {
                     )))
                     .build();
             } else {
-                TextureOverlay drawer = explainer
+                TextureOverlay drawer = premiumFrames
+                    ? new PremiumRenderer.Frames(call.frames, call.frameCount)
+                    : explainer
                     ? new ExplainerRenderer(getContext().getAssets(), call.scenes, ExplainerRenderer.shots(call.d.optJSONArray("shots")), ExplainerRenderer.groups(call.d.optJSONArray("captions")), call.d.optJSONObject("mood"), call.getString("language", "en"))
                     : new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, style);
                 picture = new EditedMediaItem.Builder(
                     new MediaItem.Builder().setUri(Uri.fromFile(blank)).setImageDurationMs(voiceMs).build())
-                    .setFrameRate(explainer ? 30 : 60)
+                    .setFrameRate(explainer || premiumFrames ? 30 : 60)
                     .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
                         Presentation.createForWidthAndHeight(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
                         new OverlayEffect(ImmutableList.of(drawer))
@@ -1424,6 +1507,7 @@ public class ClipsPlugin extends Plugin {
                     public void onCompleted(Composition c, ExportResult r) {
                         finish();
                         delete(voiceFile, baseFile, presenterFile);
+                        deleteDir(call.frames);
                         JSObject ret = new JSObject();
                         ret.put("path", out.getAbsolutePath());
                         ret.put("durationMs", r.durationMs);
@@ -1435,6 +1519,7 @@ public class ClipsPlugin extends Plugin {
                     public void onError(Composition c, ExportResult r, ExportException e) {
                         finish();
                         delete(voiceFile, baseFile, presenterFile);
+                        deleteDir(call.frames);
                         job.fail("The AI video couldn't be made: " + e.getMessage());
                     }
                 })
@@ -1480,6 +1565,8 @@ public class ClipsPlugin extends Plugin {
     static final class Args {
         final JSObject d;
         List<ExplainerRenderer.Scene> scenes; // explainer pictures, decoded once
+        File frames; // premium: the composition's frames, drawn on the phone
+        int frameCount;
         Args(JSObject d) { this.d = d; }
         String getString(String k) { return d.has(k) && !d.isNull(k) ? d.optString(k) : null; }
         String getString(String k, String def) { String v = getString(k); return v == null ? def : v; }
@@ -1775,6 +1862,7 @@ public class ClipsPlugin extends Plugin {
                 target.cancelled = true;
                 if (target == current) {
                     if (transformer != null) transformer.cancel();
+                    if (premium != null) premium.stop();
                     finish();
                     current = null;
                     busy = false;
@@ -2007,6 +2095,8 @@ public class ClipsPlugin extends Plugin {
         getContext().startActivity(chooser);
         call.resolve();
     }
+
+    private PremiumRenderer premium;
 
     private void finish() {
         transformer = null;

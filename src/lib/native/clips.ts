@@ -65,6 +65,8 @@ export interface ClipsPlugin {
   }>;
   /** The whole AI video on the phone, so it survives the screen turning off (app builds from Nov 2026) */
   makeAiFromServer(o: JobInfo & { baseUrl: string; body?: Record<string, unknown>; replay?: string }): Promise<VideoJob>;
+  /** A premium version of a finished AI video: AI-designed HyperFrames scenes, drawn on the phone (app builds from Nov 25 2026) */
+  makePremium(o: JobInfo & { baseUrl: string; videoId: string }): Promise<VideoJob>;
   makeAi(o: JobInfo & { presenterUrl?: string; audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; style?: unknown; lines: unknown[] }): Promise<VideoJob>;
   listJobs(): Promise<{ jobs: VideoJob[] }>;
   deleteJob(o: { id: string }): Promise<void>;
@@ -215,4 +217,16 @@ export async function editVideo(job: VideoJob, request: string): Promise<{ reply
   const next = await Clips.makeFormula({ ...(args as Parameters<ClipsPlugin["makeFormula"]>[0]), baseUrl: window.location.origin, scenePlan: d.plan });
   keepClip(next.id, { ...args, scenePlan: d.plan });
   return { reply: d.reply || "Done.", job: next };
+}
+
+/** Starts the premium version of a finished AI video */
+export async function makePremium(job: VideoJob): Promise<VideoJob> {
+  if (!job.videoId) throw new Error("This video can't be made premium. Make it again from its Short.");
+  try {
+    return await Clips.makePremium({ projectId: job.projectId, projectTitle: job.projectTitle, shortIndex: job.shortIndex, title: job.title, baseUrl: window.location.origin, videoId: job.videoId });
+  } catch (e) {
+    const m = (e as Error).message || "";
+    if (/not implemented|unimplemented/i.test(m)) throw new Error("Install the latest Rupantar app to make premium videos.");
+    throw e;
+  }
 }

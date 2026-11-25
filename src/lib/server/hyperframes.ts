@@ -60,11 +60,12 @@ RULES:
 - Accent only on the key word and the focal shape. Panels: rounded corners 24-40 px, soft shadow.`;
 }
 
-async function writeScene(r: Render, i: number): Promise<Scene> {
+async function writeScene(r: Render, i: number, spent: { usd: number }): Promise<Scene> {
   let last: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with JSON only.", user: scenePrompt(r, i), maxTokens: 5000, task: "plan" });
+      spent.usd += res.costUsd;
       const s = extractJson(res.text) as Partial<Scene>;
       const scene = { css: String(s.css ?? ""), html: String(s.html ?? ""), js: String(s.js ?? "") };
       const problems = checkScene(scene);
@@ -92,11 +93,12 @@ export function checkScene(s: Scene): string[] {
 }
 
 /** The whole video: every line's scene, written in parallel */
-export async function writeComposition(r: Render): Promise<string> {
+export async function writeComposition(r: Render): Promise<{ html: string; usd: number }> {
   const lines = r.lines ?? [];
   if (!lines.length) throw new Error("no lines");
-  const scenes = await Promise.all(lines.map((_, i) => writeScene(r, i)));
-  return assemble(r, scenes);
+  const spent = { usd: 0 };
+  const scenes = await Promise.all(lines.map((_, i) => writeScene(r, i, spent)));
+  return { html: assemble(r, scenes), usd: spent.usd };
 }
 
 /** Puts the scenes into one HyperFrames composition: sections on the timeline, camera drift, transitions, voice */
