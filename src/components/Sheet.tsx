@@ -4,14 +4,18 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useBackClose } from "@/lib/useBackClose";
 
+let locks = 0;
+
 /** A full-screen step with a pinned action at the bottom */
 export function Sheet({ title, sub, onClose, footer, action, children }: { title: string; sub?: string; onClose: () => void; footer?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
   useBackClose(onClose);
   useEffect(() => {
-    const prev = document.body.style.overflow;
+    // Counted, so a sheet opening as another closes can't leave the page locked (or unlocked under a sheet)
+    locks++;
     document.body.style.overflow = "hidden";
     return () => {
-      document.body.style.overflow = prev;
+      locks = Math.max(0, locks - 1);
+      if (!locks) document.body.style.overflow = "";
     };
   }, []);
   if (typeof document === "undefined") return null;
