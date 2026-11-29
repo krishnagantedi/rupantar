@@ -66,6 +66,49 @@ public class ClipsPlugin extends Plugin {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     /** Opens the phone's file picker for the original video and keeps permission to read it later. */
+    /**
+     * Uploads a finished video file to a signed storage link, straight from the phone. (The page can't read the file
+     * itself: it's served from the website, and the phone's file server is another origin.)
+     */
+    @PluginMethod
+    public void uploadFile(PluginCall call) {
+        String path = call.getString("path");
+        String url = call.getString("url");
+        String type = call.getString("contentType", "video/mp4");
+        if (path == null || url == null) {
+            call.reject("Missing file or link.");
+            return;
+        }
+        new Thread(() -> {
+            java.net.HttpURLConnection c = null;
+            try {
+                File f = new File(path.startsWith("file://") ? Uri.parse(path).getPath() : path);
+                if (!f.exists()) throw new IllegalStateException("The video file isn't on this phone any more.");
+                c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setRequestMethod("PUT");
+                c.setDoOutput(true);
+                c.setConnectTimeout(30_000);
+                c.setReadTimeout(120_000);
+                c.setRequestProperty("Content-Type", type);
+                c.setFixedLengthStreamingMode(f.length());
+                try (InputStream in = new FileInputStream(f); OutputStream out = c.getOutputStream()) {
+                    byte[] buf = new byte[256 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                int code = c.getResponseCode();
+                if (code < 200 || code >= 300) throw new IllegalStateException("Upload failed (" + code + ")");
+                JSObject r = new JSObject();
+                r.put("size", f.length());
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage() == null ? "Upload failed" : e.getMessage());
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }).start();
+    }
+
     @PluginMethod
     public void pickVideo(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);

@@ -66,6 +66,8 @@ export interface ClipsPlugin {
   /** The whole AI video on the phone, so it survives the screen turning off (app builds from Nov 2026) */
   makeAiFromServer(o: JobInfo & { baseUrl: string; body?: Record<string, unknown>; replay?: string }): Promise<VideoJob>;
   /** A premium version of a finished AI video: AI-designed HyperFrames scenes, drawn on the phone (app builds from Nov 25 2026) */
+  /** PUTs a file on this phone to a signed storage link (app builds from Nov 29 2026) */
+  uploadFile(o: { path: string; url: string; contentType: string }): Promise<{ size: number }>;
   makePremium(o: JobInfo & { baseUrl: string; videoId: string }): Promise<VideoJob>;
   makeAi(o: JobInfo & { presenterUrl?: string; audioBase64: string; format?: "wav" | "mp3"; durationMs?: number; hook: string; theme: "dark" | "light"; style?: unknown; lines: unknown[] }): Promise<VideoJob>;
   listJobs(): Promise<{ jobs: VideoJob[] }>;

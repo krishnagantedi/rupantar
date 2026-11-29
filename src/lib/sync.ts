@@ -73,3 +73,26 @@ export async function deleteCloud(idOrLocal: string) {
   await fetch(`/api/videos/${encodeURIComponent(idOrLocal)}/`, { method: "DELETE" }).catch(() => undefined);
   window.dispatchEvent(new Event("rupantar-cloud"));
 }
+
+/** In the app: uploads a finished video from the phone's own storage, then records it */
+export async function uploadFromPhone(path: string, meta: SyncMeta) {
+  if (isSynced(meta.localId) || inFlight.has(meta.localId)) return;
+  inFlight.add(meta.localId);
+  try {
+    const me = await fetch("/api/me/").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!me?.id) return;
+    const key = `videos/${me.id}/${meta.localId.replace(/[^\w-]/g, "_")}.mp4`;
+    const res = await fetch("/api/storage/upload-url/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "video", path: key, contentType: "video/mp4" }) });
+    const d = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+    if (!res.ok || !d.url) throw new Error(d.error || "No upload link");
+    const { Clips } = await import("@/lib/native/clips");
+    const { size } = await Clips.uploadFile({ path, url: d.url, contentType: "video/mp4" });
+    const saved = await fetch("/api/videos/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...meta, path: key, sizeBytes: size }) });
+    if (saved.ok) {
+      markSynced(meta.localId);
+      window.dispatchEvent(new Event("rupantar-cloud"));
+    }
+  } finally {
+    inFlight.delete(meta.localId);
+  }
+}

@@ -49,15 +49,22 @@ export function NativeBridge() {
       });
       // Finished videos go to the account's cloud storage too, so the website shows them
       const syncJobs = async (jobs: import("@/lib/native/clips").VideoJob[]) => {
-        const { uploadVideo, isSynced } = await import("@/lib/sync");
+        const { uploadVideo, uploadFromPhone, isSynced } = await import("@/lib/sync");
         const { Capacitor } = await import("@capacitor/core");
         for (const j of jobs) {
           const localId = `app-${j.id}`;
           if (j.stage !== "ready" || !j.path || isSynced(localId) || syncing.has(localId)) continue;
           syncing.add(localId);
+          const meta = { localId, kind: j.kind, title: j.title, projectId: j.projectId || null, projectTitle: j.projectTitle, shortIndex: j.shortIndex, durationMs: j.durationMs ?? 0, thumb: j.thumb ?? "", madeOn: "app" as const };
           try {
-            const blob = await (await fetch(Capacitor.convertFileSrc(j.path))).blob();
-            await uploadVideo(new Blob([blob], { type: "video/mp4" }), { localId, kind: j.kind, title: j.title, projectId: j.projectId || null, projectTitle: j.projectTitle, shortIndex: j.shortIndex, durationMs: j.durationMs ?? 0, thumb: j.thumb ?? "", madeOn: "app" });
+            // Newer apps upload the file natively; older ones read it through the page (which can fail across origins)
+            try {
+              await uploadFromPhone(j.path, meta);
+            } catch (e) {
+              if (!/not implemented|unimplemented/i.test((e as Error).message || "")) throw e;
+              const blob = await (await fetch(Capacitor.convertFileSrc(j.path))).blob();
+              await uploadVideo(new Blob([blob], { type: "video/mp4" }), meta);
+            }
           } catch {
             /* tried again next time the app opens */
           } finally {
