@@ -1,7 +1,7 @@
 # Graph Report - rupantar  (2026-11-29)
 
 ## Corpus Check
-- 271 files · ~248,918 words
+- 271 files · ~248,980 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 5, .example 1, .ico 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0904ef8d`
+- Built from commit: `bb56d531`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -607,15 +607,15 @@ Nodes (11): fetchPosts(), local(), Post, state(), when(), YouTubePosts(), Sheet(
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `next` connect `createClient` to `data.ts`, `broll/route.ts`, `youtube.ts`, `store.ts`, `dependencies`, `NewView.tsx`, `icons.tsx`, `tts.ts`, `sarvam.ts`, `generation.ts`, `sign-in/page.tsx`, `isApp`, `ProjectView.tsx`, `videos/page.tsx`, `hyperframes.ts`, `runFormula.ts`, `prefs.tsx`, `lib/brief.ts`, `WebVideos.tsx`, `ClipMaker.tsx`, `ReviewView.tsx`, `[id]/voice/route.ts`, `@supabase/ssr`, `ai-services/page.tsx`, `server-only`, `choices/route.ts`, `package.json`?**
-  _High betweenness centrality (0.098) - this node is a cross-community bridge._
+  _High betweenness centrality (0.097) - this node is a cross-community bridge._
 - **Should `motionPainter` be split into smaller, more focused modules?**
   _Cohesion score 0.06839389321141146 - nodes in this community are weakly interconnected._
 - **Why does `motionPainter()` connect `motionPainter` to `explainerPaint.ts`, `motionPaint.ts`?**
-  _High betweenness centrality (0.083) - this node is a cross-community bridge._
+  _High betweenness centrality (0.077) - this node is a cross-community bridge._
 - **Should `data.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.07403846153846154 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `captionDoc.ts`, `data.ts`, `CaptionEditor.tsx`, `dependencies`, `styles.ts`, `NewView.tsx`, `icons.tsx`, `FormulaLibrary.tsx`, `isApp`, `FormulaEditor`, `FormulaEditor.tsx`, `ProjectView.tsx`, `videos/page.tsx`, `hyperframes.ts`, `runFormula.ts`, `prefs.tsx`, `LayerKit.tsx`, `lib/brief.ts`, `WebVideos.tsx`, `ClipMaker.tsx`, `ReviewView.tsx`, `react`, `ai-services/page.tsx`, `package.json`, `StyleFrames.tsx`, `useBackClose`?**
-  _High betweenness centrality (0.062) - this node is a cross-community bridge._
+- **Why does `soft()` connect `motionPainter` to `[id]/voice/route.ts`, `store.ts`?**
+  _High betweenness centrality (0.058) - this node is a cross-community bridge._
 - **Should `broll/route.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.05351170568561873 - nodes in this community are weakly interconnected._
 - **Should `youtube.ts` be split into smaller, more focused modules?**
