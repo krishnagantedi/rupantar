@@ -4,7 +4,7 @@ import type { Segment } from "@/lib/data";
 import type { Formula } from "@/lib/formulas";
 import type { ShortScript } from "@/lib/mock";
 import { FONT_SETS, PALETTES, pickStyle } from "@/lib/styles";
-import { BRIEF_DEFAULTS, type Brief } from "@/lib/brief";
+import { BRIEF_DEFAULTS } from "@/lib/brief";
 import { earlierTakes } from "@/lib/retakes";
 
 /* Runs a formula on one Short: hands everything to the phone, which works in the background */
@@ -102,11 +102,8 @@ export async function runFormula(formula: Formula, project: ProjectRef, ref: Sho
     .filter((x) => x.end > range.startSec && x.start < range.endSec)
     .map((x) => ({ ...x, end: Math.min(x.end, range.endSec) }));
   const seconds = range.endSec - range.startSec;
-  // The creator's standing brief: tight pauses, later take wins, even loudness, caption length
-  const brief = await fetch("/api/settings/brief/", { cache: "no-store" })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((d: { brief?: Brief } | null) => d?.brief ?? BRIEF_DEFAULTS)
-    .catch(() => BRIEF_DEFAULTS);
+  // The creator's production template for raw videos: tight pauses, later take wins, even loudness, caption length
+  const brief = BRIEF_DEFAULTS;
   const startMs = Math.round(range.startSec * 1000);
   const retakes = brief.laterTakeWins ? earlierTakes(phrasesFor(project.segments, range)).map(([a, b]) => [startMs + a, startMs + b]) : [];
   const args = {

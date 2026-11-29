@@ -1,6 +1,6 @@
 /*
-  The creator's standing video brief: how every video should be cut, captioned, voiced and finished. Shared by the
-  brief screen and the server. Per-video parts of the brief (the hook, the script) are given when a video is made.
+  The video brief, from the creator's production template: how a video is cut, captioned, voiced and finished.
+  The AI fills it in for each video (see src/lib/server/brief.ts); the template's fixed rules are the defaults here.
 */
 
 export type GraphicRule = { when: string; show: string };
@@ -27,6 +27,8 @@ export type Brief = {
   approveStyleFrames: boolean;
   /** The frame holds still: no camera zoom, pan or drifting background */
   stillFrame: boolean;
+  /** The first line to say (per video) */
+  hook?: string;
 };
 
 export const BRIEF_DEFAULTS: Brief = {
@@ -44,7 +46,8 @@ export const BRIEF_DEFAULTS: Brief = {
   sfx: "few",
   spellings: [],
   cta: "Follow for more",
-  approveStyleFrames: true,
+  // Fully automatic: the AI plans, designs and checks without waiting for an OK
+  approveStyleFrames: false,
   stillFrame: true,
 };
 
@@ -68,12 +71,14 @@ export function cleanBrief(raw: unknown): Brief {
   if (r.sfx === "none" || r.sfx === "few" || r.sfx === "normal") b.sfx = r.sfx;
   if (Array.isArray(r.spellings)) b.spellings = r.spellings.map((s) => str(s, 40)).filter(Boolean).slice(0, 30);
   if (typeof r.cta === "string") b.cta = str(r.cta, 80);
+  if (typeof r.hook === "string" && r.hook.trim()) b.hook = str(r.hook, 200);
   return b;
 }
 
 /** The brief as instructions for the script writer and the scene designer */
 export function briefText(b: Brief): string {
   const lines = [
+    b.hook ? `HOOK: the first line says "${b.hook}"` : "",
     b.style && b.style !== "my-style" ? `STYLE: ${b.style}` : "",
     b.spellings.length ? `SPELLINGS (write these exactly): ${b.spellings.join(", ")}` : "",
     b.cta ? `CTA: the last line ends with "${b.cta}"` : "",

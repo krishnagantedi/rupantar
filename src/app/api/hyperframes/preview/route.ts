@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getBuffer } from "@/lib/server/store";
 import { SCENES_REV, steady } from "@/lib/server/hyperframes";
-import { getBrief } from "@/lib/server/brief";
+import { BRIEF_DEFAULTS, cleanBrief, type Brief } from "@/lib/brief";
 import { graphicsFor } from "@/lib/brief";
 
 // What the creator checks before the full video is drawn: the plan, the designed composition (for the 3 style
 // frames, drawn in the page) and a QA sheet against their brief. Reads only what's already made: costs nothing.
 type Line = { say: string; startMs: number; endMs: number };
-type Kept = { lines?: Line[]; hfLines?: number[]; durationMs?: number; hook?: string; loudness?: { before: number | null; target: number } };
+type Kept = { brief?: unknown; lines?: Line[]; hfLines?: number[]; durationMs?: number; hook?: string; loudness?: { before: number | null; target: number } };
 
 export async function GET(request: Request) {
   const { data: me } = await (await createClient()).auth.getClaims();
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   if (!kept || !html) return NextResponse.json({ error: "This video's scenes aren't ready yet." }, { status: 404 });
   const r = JSON.parse(kept.toString()) as Kept;
   const lines = (r.lines ?? []).map((l) => ({ say: l.say, startMs: l.startMs, endMs: l.endMs }));
-  const brief = await getBrief();
+  const brief: Brief = r.brief ? cleanBrief(r.brief) : BRIEF_DEFAULTS;
   const script = lines.map((l) => l.say).join(" ");
   const last = lines[lines.length - 1]?.say ?? "";
   const hf = r.hfLines ?? lines.map((_, i) => i);

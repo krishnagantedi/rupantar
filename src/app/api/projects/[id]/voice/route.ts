@@ -9,8 +9,8 @@ import { mixWav, musicFor, musicMood, within } from "@/lib/server/music";
 import { putFile } from "@/lib/server/store";
 import { addSfx, sfxSet } from "@/lib/server/sfx";
 import { getChoices } from "@/lib/server/choices";
-import { getBrief } from "@/lib/server/brief";
-import { briefText } from "@/lib/brief";
+import { videoBrief } from "@/lib/server/brief";
+import { BRIEF_DEFAULTS, briefText } from "@/lib/brief";
 import { normalizeWav } from "@/lib/server/loudness";
 import { hyperframesLines } from "@/lib/server/library";
 import { geminiAllowed } from "@/lib/server/spend";
@@ -137,8 +137,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (meter.usd > 0) await record({ userId, projectId: id, video: videoId, kind: "failed", usd: meter.usd, detail: { short: body.index, parts: meter.parts } });
       return NextResponse.json({ error: "The AI couldn't plan the explainer right now (its writing service is unavailable). Try again in a few minutes." }, { status: 503 });
     }
-    // The creator's standing brief (style, spellings, CTA, graphics rules) goes to the script writer with this video's
-    const standing = await getBrief();
+    // The creator's production template, filled in by the AI for this video (style, hook, graphics, spellings, CTA);
+    // explainers keep the fixed rules only
+    const standing = story ? { ...BRIEF_DEFAULTS } : await videoBrief(short, language, creatorBrief(project, body.brief));
     const plan: Plan = story ? { theme: "dark", topic: story.topic, lines: [], source: story.source, moods: [] } : await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short, creatorBrief(project, body.brief, briefText(standing))));
     // 2. Each line is voiced separately with its own pace, then joined with real pauses
     // Expressive voices need the Gemini key; without it they fall back to the Sarvam voice of the same kind
@@ -270,6 +271,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       ...(engine === "rupantar" ? {} : { hfLines }),
       // The brief's process: stop for the plan and 3 style frames before drawing (HyperFrames scenes can be previewed)
       approve: engine !== "rupantar" && standing.approveStyleFrames,
+      brief: standing,
       loudness: { before: Number.isFinite(loud.before) ? +loud.before.toFixed(1) : null, target: standing.lufs },
       durationMs: performed.durationMs,
       hook: short.hook,
