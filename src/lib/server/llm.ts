@@ -219,6 +219,27 @@ async function freellm({ system, user, maxTokens }: Message): Promise<LlmResult>
   return { text, model, tokensIn: data.usage?.prompt_tokens ?? 0, tokensOut: data.usage?.completion_tokens ?? 0, costUsd: 0 };
 }
 
+/**
+ * The owner wants every text step written only by FreeLLMAPI's free pool: no Gemini, no Sarvam. On while the pool is set
+ * up; set FREE_ONLY=false in Vercel to go back to Gemini first. A failed try is repeated (the pool moves to another model
+ * each time) and, if all fail, the step reports it rather than quietly paying for another service.
+ */
+const freeOnly = () => freeReady() && process.env.FREE_ONLY !== "false";
+
+async function onlyFree(msg: Message): Promise<LlmResult> {
+  let last: unknown;
+  for (let i = 0; i < 3; i++) {
+    try {
+      return await freellm(msg);
+    } catch (e) {
+      last = e;
+      console.error(`FreeLLMAPI try ${i + 1} of 3 failed:`, e);
+      if (i < 2) await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+  throw last instanceof Error ? last : new Error("FreeLLMAPI failed");
+}
+
 /** FreeLLMAPI when it's set up, else Sarvam: the step after Gemini */
 async function freeThenSarvam(msg: Message): Promise<LlmResult> {
   if (freeReady()) {
@@ -255,6 +276,7 @@ async function chosen(msg: Message): Promise<LlmResult | null> {
 }
 
 export async function complete(msg: Message): Promise<LlmResult> {
+  if (freeOnly()) return onlyFree(msg);
   const picked = await chosen(msg);
   if (picked) return picked;
   return completeDefault(msg);
@@ -292,6 +314,7 @@ async function completeDefault(msg: Message): Promise<LlmResult> {
 
 /** The planning writer: the service chosen for planning, else Claude when allowed, else Gemini then Sarvam */
 export async function completeWithClaude(msg: Message): Promise<LlmResult> {
+  if (freeOnly()) return onlyFree(msg);
   const picked = await chosen({ ...msg, purpose: msg.purpose ?? "planning" });
   if (picked) return picked;
   if (!CLAUDE_OFF && process.env.ANTHROPIC_API_KEY) {
