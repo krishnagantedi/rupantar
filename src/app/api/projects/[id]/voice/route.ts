@@ -8,6 +8,7 @@ import { layOut, NEEDS_ITEMS, parseLoose, PHOTO_LAYOUTS, PlanSchema, POOLS, type
 import { mixWav, musicFor, musicMood, within } from "@/lib/server/music";
 import { putFile } from "@/lib/server/store";
 import { addSfx, sfxSet } from "@/lib/server/sfx";
+import { getChoices } from "@/lib/server/choices";
 import { geminiAllowed } from "@/lib/server/spend";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
@@ -149,8 +150,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     let voiceNote = voice in EXPRESSIVE && !("gemini" in speaker) ? "The expressive voice isn't available right now, so the standard voice was used." : "";
     const spoken = story ? story.lines : plan.lines;
     // Background music is fetched (or made, while the library is small) alongside the voice
-    const effects = body.sfx === false ? Promise.resolve({}) : within(sfxSet(), 45_000);
-    const musicTrack = body.music === false ? Promise.resolve(null) : within(musicFor(musicMood(story ? ["cinematic"] : plan.moods)), 90_000);
+    const picks = await getChoices();
+    const effects = body.sfx === false || picks.sfx === "off" ? Promise.resolve({}) : within(sfxSet(), 45_000);
+    const musicTrack = body.music === false || picks.music === "off" ? Promise.resolve(null) : within(musicFor(musicMood(story ? ["cinematic"] : plan.moods)), 90_000);
     const performed = await performLines(spoken, language, speaker).catch((e) => {
       if (!("gemini" in speaker)) throw e;
       // Gemini voice busy or failing: read it with the Sarvam voice of the same kind instead

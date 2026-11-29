@@ -100,7 +100,7 @@ async function writeScene(r: Render, i: number, spent: { usd: number }): Promise
     // A second try only if it can finish inside the request's time
     if (attempt > 0 && Date.now() - began > 110_000) break;
     try {
-      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with the three tagged parts only.", user: scenePrompt(r, i), maxTokens: 10000, task: "plan" });
+      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with the three tagged parts only.", user: scenePrompt(r, i), maxTokens: 10000, task: "plan", purpose: "premium" });
       spent.usd += res.costUsd;
       const scene = parseScene(res.text);
       const problems = checkScene(scene);

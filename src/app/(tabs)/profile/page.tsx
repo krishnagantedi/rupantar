@@ -39,6 +39,7 @@ export default function Profile() {
     { href: "/formulas/", tone: "teal", Icon: IconSliders, label: "Formulas", value: "Your edits, saved" },
     { href: "/library/", tone: "plum", Icon: IconSliders, label: "Scene library", value: "448 animations" },
     { href: "/voice/", tone: "coral", Icon: IconWave, label: "Your voice", value: "For AI videos" },
+    { href: "/ai-services/", tone: "amber", Icon: IconChart, label: "AI services and costs", value: "Choose and track" },
     { href: "/usage/", tone: "teal", Icon: IconChart, label: "Usage", value: "This month" },
     { href: "/plan/", tone: "amber", Icon: IconRupee, label: "Plan & billing", value: "" },
   ] as const;

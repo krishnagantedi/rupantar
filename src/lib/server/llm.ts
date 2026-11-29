@@ -2,6 +2,7 @@ import "server-only";
 import { addSpend, geminiAllowed } from "@/lib/server/spend";
 import { premiumNow } from "@/lib/server/premium";
 import { charge } from "@/lib/server/meter";
+import { choice } from "@/lib/server/choices";
 
 /*
   One interface for the writing model, so the provider can be swapped with an env var:
@@ -14,7 +15,7 @@ import { charge } from "@/lib/server/meter";
 
 export type LlmResult = { text: string; model: string; tokensIn: number; tokensOut: number; costUsd: number };
 /** "plan": turning a script into scenes and shots (a faster, cheaper model does this well) */
-type Message = { system: string; user: string; maxTokens: number; task?: "write" | "plan" };
+type Message = { system: string; user: string; maxTokens: number; task?: "write" | "plan"; model?: string; purpose?: "writing" | "planning" | "premium" };
 
 const INR_PER_USD = 88;
 
@@ -57,9 +58,9 @@ async function sarvam({ system, user, maxTokens }: Message): Promise<LlmResult> 
   return { text: msg?.content?.trim() ? msg.content : msg?.reasoning_content ?? "", model, tokensIn, tokensOut, costUsd: costInr / INR_PER_USD };
 }
 
-async function claude({ system, user, maxTokens, task }: Message): Promise<LlmResult> {
+async function claude({ system, user, maxTokens, task, model: msg_model }: Message): Promise<LlmResult> {
   // Writing the week uses CLAUDE_MODEL; planning video scenes uses CLAUDE_PLAN_MODEL (Sonnet by default)
-  const model = task === "plan" ? process.env.CLAUDE_PLAN_MODEL || "claude-sonnet-5-5" : process.env.CLAUDE_MODEL || "claude-haiku-5-5";
+  const model = msg_model ?? (task === "plan" ? process.env.CLAUDE_PLAN_MODEL || "claude-sonnet-5-5" : process.env.CLAUDE_MODEL || "claude-haiku-5-5");
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
@@ -148,7 +149,32 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
   return { text, model, tokensIn, tokensOut, costUsd };
 }
 
+/**
+ * The service chosen in Settings for this step runs first; if it fails, the usual chain takes over so a video never
+ * stops. "auto" keeps the server's default behaviour.
+ */
+async function chosen(msg: Message): Promise<LlmResult | null> {
+  const step = msg.purpose ?? (msg.task === "plan" ? "planning" : "writing");
+  const c = await choice(step).catch(() => "auto");
+  if (c === "auto") return null;
+  try {
+    if (c === "claude-haiku" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-haiku-5-5" });
+    if (c === "claude-sonnet" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-sonnet-5-5" });
+    if (c === "gemini-flash" && process.env.GEMINI_API_KEY && (await geminiAllowed("text"))) return await gemini(msg);
+    if (c === "sarvam") return await sarvam(msg);
+  } catch (e) {
+    console.error(`${c} (chosen for ${step}) failed, using the usual chain:`, e);
+  }
+  return null;
+}
+
 export async function complete(msg: Message): Promise<LlmResult> {
+  const picked = await chosen(msg);
+  if (picked) return picked;
+  return completeDefault(msg);
+}
+
+async function completeDefault(msg: Message): Promise<LlmResult> {
   const provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
   if (provider === "claude") {
     try {
@@ -179,6 +205,8 @@ export async function complete(msg: Message): Promise<LlmResult> {
 
 /** Claude (the planning model, Sonnet) writes this, whatever the writing provider is; falls back to the usual chain */
 export async function completeWithClaude(msg: Message): Promise<LlmResult> {
+  const picked = await chosen({ ...msg, purpose: msg.purpose ?? "planning" });
+  if (picked) return picked;
   if (process.env.ANTHROPIC_API_KEY) {
     try {
       return await claude({ ...msg, task: "plan" });
@@ -186,7 +214,7 @@ export async function completeWithClaude(msg: Message): Promise<LlmResult> {
       console.error("Claude failed, using the usual writer:", e);
     }
   }
-  return complete(msg);
+  return completeDefault(msg);
 }
 
 /** Pulls the first JSON object out of a model reply (some models wrap it in prose or fences). */
