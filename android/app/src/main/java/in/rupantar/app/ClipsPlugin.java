@@ -443,11 +443,14 @@ public class ClipsPlugin extends Plugin {
                 AudioScan.Result scan = AudioScan.scan(env, from, to, trim, even);
                 if ((trim || even) && !scan.hadAudio) notes.add("This video has no sound track, so pauses and volume were left as they are.");
 
-                // 4. Pieces: each framing shot, minus the cut pauses, in order
+                // The brief's "later take wins": earlier takes of a repeated line are cut too
+                final List<long[]> kept = minus(scan.keep, steps.optJSONArray("dropRanges"));
+
+                // 4. Pieces: each framing shot, minus the cut pauses and earlier takes, in order
                 List<long[]> pieces = new ArrayList<>(); // {srcStart, srcEnd, shotIndex}
                 for (int si = 0; si < shots.size(); si++) {
                     SmartFrame.Shot sh = shots.get(si);
-                    for (long[] k : scan.keep) {
+                    for (long[] k : kept) {
                         long a = Math.max(sh.startMs, k[0]), b = Math.min(sh.endMs, k[1]);
                         if (b - a >= 120) pieces.add(new long[]{a, b, si});
                     }
@@ -458,7 +461,7 @@ public class ClipsPlugin extends Plugin {
                 for (long[] pc : pieces) totalMs += pc[1] - pc[0];
 
                 // Source time (from the clip start) to time in the finished clip
-                final List<long[]> keep = scan.keep;
+                final List<long[]> keep = kept;
                 java.util.function.LongUnaryOperator out = rel -> {
                     long abs = from + rel, acc = 0;
                     for (long[] k : keep) {
@@ -1336,6 +1339,27 @@ public class ClipsPlugin extends Plugin {
             if (end > start) out.add(new long[] { start, end });
         }
         return out.toArray(new long[0][]);
+    }
+
+    /** The kept ranges with the given ranges (absolute source ms, [[a, b], ...]) taken out */
+    private static List<long[]> minus(List<long[]> keep, org.json.JSONArray drop) {
+        if (drop == null || drop.length() == 0) return keep;
+        List<long[]> out = new ArrayList<>(keep);
+        for (int d = 0; d < drop.length(); d++) {
+            org.json.JSONArray r = drop.optJSONArray(d);
+            if (r == null || r.length() < 2) continue;
+            long a = r.optLong(0), b = r.optLong(1);
+            if (b <= a) continue;
+            List<long[]> next = new ArrayList<>();
+            for (long[] k : out) {
+                if (b <= k[0] || a >= k[1]) { next.add(k); continue; }
+                if (a > k[0]) next.add(new long[]{k[0], a});
+                if (b < k[1]) next.add(new long[]{b, k[1]});
+            }
+            out = next;
+        }
+        // Never everything: a clip that would be empty keeps what it had
+        return out.isEmpty() ? keep : out;
     }
 
     private static void deleteDir(File dir) {

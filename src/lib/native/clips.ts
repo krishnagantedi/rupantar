@@ -113,12 +113,12 @@ export function forgetVideo(projectId: string) {
 }
 
 /** Splits transcript lines into short caption chunks timed across each line */
-export function captionsFor(segments: { start: number; end: number; text: string }[], clipStartSec: number): Caption[] {
+export function captionsFor(segments: { start: number; end: number; text: string }[], clipStartSec: number, perLine = 4): Caption[] {
   const out: Caption[] = [];
   for (const seg of segments) {
     const words = seg.text.split(/\s+/).filter(Boolean);
     const chunks: string[] = [];
-    for (let i = 0; i < words.length; i += 4) chunks.push(words.slice(i, i + 4).join(" "));
+    for (let i = 0; i < words.length; i += perLine) chunks.push(words.slice(i, i + perLine).join(" "));
     const total = chunks.reduce((n, c) => n + c.length, 0) || 1;
     let t = (seg.start - clipStartSec) * 1000;
     const span = Math.max(0, (seg.end - seg.start) * 1000);
