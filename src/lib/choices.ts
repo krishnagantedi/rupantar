@@ -4,11 +4,19 @@
   rate in src/lib/server). "A typical AI video" = a 40-second Short with about 8 lines.
 */
 
-export type Step = "writing" | "planning" | "premium" | "pictures" | "music" | "sfx" | "transcribe" | "voice";
+export type Step = "engine" | "writing" | "planning" | "premium" | "pictures" | "music" | "sfx" | "transcribe" | "voice";
 export type Option = { id: string; label: string; cost: string; note?: string };
 export type StepInfo = { step: Step; title: string; what: string; options: Option[]; fixed?: boolean };
 
 export const STEPS: StepInfo[] = [
+  {
+    step: "engine", title: "How AI videos are drawn", what: "Pick one, make a video, compare. You can switch any time.",
+    options: [
+      { id: "rupantar", label: "Rupantar scenes", cost: "₹0 extra", note: "The built-in scenes: titles, counters, lists, charts, pictures. Draws fastest." },
+      { id: "hyperframes", label: "HyperFrames", cost: "About ₹15–25 per video with Claude Sonnet, ₹1–3 with Haiku", note: "Every line is designed as its own animated scene, starting from the closest Scene library design. No AI pictures. Takes a few minutes longer to draw." },
+      { id: "both", label: "Both in sync", cost: "About half the HyperFrames cost", note: "Lines that match a Scene library design use HyperFrames; the rest use Rupantar scenes, in one video." },
+    ],
+  },
   {
     step: "writing", title: "Writing scripts", what: "Turns a transcript into Shorts, titles, hashtags and AI video scripts.",
     options: [
@@ -30,7 +38,7 @@ export const STEPS: StepInfo[] = [
     ],
   },
   {
-    step: "premium", title: "Premium scenes", what: "Designs a custom animated scene for every line (Make premium version).",
+    step: "premium", title: "HyperFrames scene designer", what: "The AI that designs HyperFrames scenes (when HyperFrames or Both is picked above).",
     options: [
       { id: "claude-sonnet", label: "Claude Sonnet", cost: "About ₹20–25 per video", note: "Richest designs" },
       { id: "claude-haiku", label: "Claude Haiku", cost: "About ₹1–3 per video", note: "Plainer designs" },
@@ -69,7 +77,7 @@ export const STEPS: StepInfo[] = [
 ];
 
 export type Choices = Record<Step, string>;
-export const DEFAULTS: Choices = { writing: "auto", planning: "auto", premium: "claude-sonnet", pictures: "on", music: "library", sfx: "on", transcribe: "sarvam", voice: "sarvam" };
+export const DEFAULTS: Choices = { engine: "rupantar", writing: "auto", planning: "auto", premium: "claude-sonnet", pictures: "on", music: "library", sfx: "on", transcribe: "sarvam", voice: "sarvam" };
 
 /** Keeps only known steps and options */
 export function cleanChoices(raw: unknown): Choices {

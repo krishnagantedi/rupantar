@@ -9,6 +9,7 @@ import { mixWav, musicFor, musicMood, within } from "@/lib/server/music";
 import { putFile } from "@/lib/server/store";
 import { addSfx, sfxSet } from "@/lib/server/sfx";
 import { getChoices } from "@/lib/server/choices";
+import { hyperframesLines } from "@/lib/server/library";
 import { geminiAllowed } from "@/lib/server/spend";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
@@ -207,7 +208,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       });
     }
     // Topic illustrations: the app fetches each one from /illustration before rendering
-    const illustrations = body.pictures !== false && (await geminiAllowed()) ? chooseIllustrations(plan.lines, premium ? 4 : 3) : [];
+    // Who draws the scenes (AI services and costs): Rupantar's scenes, HyperFrames, or both taking turns.
+    // HyperFrames lines draw their own visuals, so they get no AI pictures.
+    const engine = presenterFor ? "rupantar" : picks.engine;
+    const hfLines = engine === "hyperframes" ? plan.lines.map((_, i) => i) : engine === "both" ? hyperframesLines(plan.lines) : [];
+    const mineHf = new Set(hfLines);
+    const illustrations = body.pictures !== false && engine !== "hyperframes" && (await geminiAllowed())
+      ? chooseIllustrations(plan.lines, premium ? 4 : 3).filter((i) => !mineHf.has(i))
+      : [];
     for (const i of illustrations) {
       plan.lines[i].scene.alt = plan.lines[i].scene.template;
       // Each picture gets one of the photo layouts, so a video mixes them
@@ -238,6 +246,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       presenter,
       premium,
       illustrations: illustrations.map((i) => ({ index: i, visual: plan.lines[i].visual })),
+      engine,
+      ...(engine === "rupantar" ? {} : { hfLines }),
       durationMs: performed.durationMs,
       hook: short.hook,
       lines: plan.lines.map((l, i) => ({ say: l.say, ...performed.timings[i], scene: l.scene })),

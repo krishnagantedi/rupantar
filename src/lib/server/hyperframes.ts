@@ -1,5 +1,6 @@
 import "server-only";
 import { completeWithClaude } from "@/lib/server/llm";
+import { libraryFor, librarySource } from "@/lib/server/library";
 import { mkdtemp, mkdir, writeFile, copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,7 +12,7 @@ import path from "node:path";
 
 export const HF_VERSION = "0.9.91";
 /** Bumped when the scene prompt or assembly changes, so kept compositions are written again */
-export const SCENES_REV = 3;
+export const SCENES_REV = 4;
 
 type Line = { say: string; startMs: number; endMs: number; scene: Record<string, unknown> };
 export type Render = {
@@ -22,6 +23,8 @@ export type Render = {
   style?: { palette?: Record<string, unknown>; fonts?: Record<string, unknown> };
   lines?: Line[];
   audio?: string;
+  /** Lines HyperFrames draws when it shares the video with Rupantar's scenes; all lines when missing */
+  hfLines?: number[];
 };
 export type Scene = { css: string; html: string; js: string };
 
@@ -34,7 +37,7 @@ function palette(r: Render) {
 }
 
 /** One line's scene: the model sees the whole script for context and designs only this line */
-export function scenePrompt(r: Render, i: number) {
+export function scenePrompt(r: Render, i: number, design?: { title: string; description: string; source: string }) {
   const lines = r.lines ?? [];
   const l = lines[i];
   const dur = sec(l.endMs - l.startMs);
@@ -44,7 +47,9 @@ export function scenePrompt(r: Render, i: number) {
 THE VIDEO: "${r.hook ?? r.topic ?? ""}". The full script, for context: ${JSON.stringify(lines.map((x) => x.say))}
 THIS LINE (#${i + 1} of ${lines.length}, ${dur} s): "${l.say}"
 STORYBOARD for it (use its words, numbers, items and icons as the content; design the visuals yourself): ${JSON.stringify(l.scene)}
-${prev ? `The previous scene used the "${prev}" layout: use a different layout.` : "This is the opening scene: make it a bold hook."}
+${design ? `START FROM THIS SCENE LIBRARY DESIGN: "${design.title}": ${design.description}
+Keep its look, layout idea and motion style, but rebuild it for this line: portrait 1080x1920, this line's words and numbers, the colour variables below, and the rules below (its own script tags, timeline setup and fixed text are not used).${design.source ? `\nIts source, for reference:\n${design.source}` : ""}
+` : ""}${prev ? `The previous scene used the "${prev}" layout: use a different layout.` : "This is the opening scene: make it a bold hook."}
 
 COLOURS: only these CSS variables: var(--bg) background, var(--surface) panels, var(--ink) text, var(--soft) soft text, var(--a1) accent, var(--a2) second accent.
 FONTS: font-family "Display" for headlines, "Body" for everything else.
@@ -93,14 +98,18 @@ function plainScene(l: Line): Scene {
   };
 }
 
-async function writeScene(r: Render, i: number, spent: { usd: number }): Promise<Scene> {
+async function writeScene(r: Render, i: number, spent: { usd: number; designs: string[] }): Promise<Scene> {
   const began = Date.now();
+  const l = (r.lines ?? [])[i];
+  const pick = libraryFor(l.say, l.scene);
+  const design = pick ? { title: pick.item.title, description: pick.item.description, source: await librarySource(pick.item) } : undefined;
+  if (pick) spent.designs.push(pick.item.name);
   let best: Scene | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     // A second try only if it can finish inside the request's time
     if (attempt > 0 && Date.now() - began > 110_000) break;
     try {
-      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with the three tagged parts only.", user: scenePrompt(r, i), maxTokens: 10000, task: "plan", purpose: "premium" });
+      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with the three tagged parts only.", user: scenePrompt(r, i, design), maxTokens: 10000, task: "plan", purpose: "premium" });
       spent.usd += res.costUsd;
       const scene = parseScene(res.text);
       const problems = checkScene(scene);
@@ -131,12 +140,14 @@ export function checkScene(s: Scene): string[] {
 }
 
 /** The whole video: every line's scene, written in parallel */
-export async function writeComposition(r: Render): Promise<{ html: string; usd: number }> {
+export async function writeComposition(r: Render): Promise<{ html: string; usd: number; designs: string[] }> {
   const lines = r.lines ?? [];
   if (!lines.length) throw new Error("no lines");
-  const spent = { usd: 0 };
-  const scenes = await Promise.all(lines.map((_, i) => writeScene(r, i, spent)));
-  return { html: assemble(r, scenes), usd: spent.usd };
+  const spent = { usd: 0, designs: [] as string[] };
+  // Lines Rupantar's scenes draw get a plain stand-in (never shown, so never designed)
+  const mine = r.hfLines ? new Set(r.hfLines) : null;
+  const scenes = await Promise.all(lines.map((l, i) => (mine && !mine.has(i) ? Promise.resolve(plainScene(l)) : writeScene(r, i, spent))));
+  return { html: assemble(r, scenes), usd: spent.usd, designs: spent.designs };
 }
 
 /** Puts the scenes into one HyperFrames composition: sections on the timeline, camera drift, transitions, voice */

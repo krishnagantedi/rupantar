@@ -59,6 +59,13 @@ final class PremiumRenderer {
     private WebView web;
     private Bitmap frame;
     private boolean stopped;
+    private long[][] ranges; // only these times are drawn (ms); null = all
+
+    static boolean inside(long[][] ranges, double ms) {
+        if (ranges == null) return true;
+        for (long[] r : ranges) if (ms >= r[0] && ms < r[1]) return true;
+        return false;
+    }
 
     PremiumRenderer(Activity activity) { this.activity = activity; }
 
@@ -66,7 +73,8 @@ final class PremiumRenderer {
 
     /** Renders the composition into dir/f00000.jpg … ; calls back on the main thread */
     @SuppressLint("SetJavaScriptEnabled")
-    void render(String baseUrl, String html, long durationMs, File dir, Progress progress, Done done) {
+    void render(String baseUrl, String html, long durationMs, File dir, long[][] ranges, Progress progress, Done done) {
+        this.ranges = ranges;
         main.post(() -> {
             try {
                 //noinspection ResultOfMethodCallIgnored
@@ -117,6 +125,12 @@ final class PremiumRenderer {
         if (stopped) { finish(); done.done(0, "Cancelled"); return; }
         if (i >= total) { finish(); done.done(total, null); return; }
         double t = i / (double) FPS;
+        // Times Rupantar's scenes draw are skipped (nothing is shown from them)
+        if (!inside(ranges, t * 1000)) {
+            progress.at(i + 1, total);
+            main.post(() -> capture(i + 1, durationMs, dir, progress, done));
+            return;
+        }
         web.evaluateJavascript(String.format(Locale.US, "window.__hfSeek(%.4f)", t), r ->
             // Waits until the page has drawn this frame before taking its picture
             web.postVisualStateCallback(i, new WebView.VisualStateCallback() {
@@ -154,12 +168,15 @@ final class PremiumRenderer {
     static final class Frames extends BitmapOverlay {
         private final File dir;
         private final int count;
+        private final long[][] ranges;
         private int shown = -1;
         private Bitmap bitmap;
+        private Bitmap clear;
 
-        Frames(File dir, int count) {
+        Frames(File dir, int count, long[][] ranges) {
             this.dir = dir;
             this.count = count;
+            this.ranges = ranges;
         }
 
         static File file(File dir, int i) { return new File(dir, String.format(Locale.US, "f%05d.jpg", i)); }
@@ -167,6 +184,11 @@ final class PremiumRenderer {
         @Override
         public Bitmap getBitmap(long presentationTimeUs) {
             int i = (int) Math.max(0, Math.min(count - 1, Math.floor(presentationTimeUs * FPS / 1_000_000.0 + 0.001)));
+            if (!inside(ranges, i * 1000.0 / FPS)) {
+                // Rupantar's scene shows through
+                if (clear == null) clear = Bitmap.createBitmap(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Bitmap.Config.ARGB_8888);
+                return clear;
+            }
             if (i != shown || bitmap == null) {
                 // A new bitmap per frame: the overlay uploads a picture only when it's a different object
                 Bitmap b = BitmapFactory.decodeFile(file(dir, i).getAbsolutePath());

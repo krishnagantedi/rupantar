@@ -6,7 +6,7 @@ import { getChoices, saveChoices } from "@/lib/server/choices";
 // The service picked for each step, and where this month's AI money went (from the cost of every call)
 const INR = 88;
 const PART_LABEL: Record<string, string> = { writing: "Writing and planning", voice: "AI voice", captions: "Word timings (Scribe)", pictures: "Pictures", music: "Music", sfx: "Sound effects" };
-const KIND_LABEL: Record<string, string> = { ai_video: "AI videos", explainer: "Explainer videos", picture: "Pictures", premium_scenes: "Premium scenes", scenes: "Scene graphics on clips", edit: "Edits by typing", music: "Music", transcript: "Transcripts" };
+const KIND_LABEL: Record<string, string> = { ai_video: "AI videos", explainer: "Explainer videos", picture: "Pictures", premium_scenes: "Premium scenes (old)", hyperframes_scenes: "HyperFrames scenes", scenes: "Scene graphics on clips", edit: "Edits by typing", music: "Music", transcript: "Transcripts" };
 
 async function me() {
   const { data } = await (await createClient()).auth.getClaims();
@@ -31,7 +31,7 @@ export async function GET() {
     k.count++;
     const parts = (e.detail as { parts?: Record<string, number> } | null)?.parts;
     if (parts) for (const [p, usd] of Object.entries(parts)) (byPart[p] ??= { label: PART_LABEL[p] ?? p, inr: 0 }).inr += Number(usd) * INR;
-    else (byPart[e.kind === "premium_scenes" || e.kind === "scenes" || e.kind === "edit" ? "writing" : e.kind] ??= { label: PART_LABEL[e.kind] ?? KIND_LABEL[e.kind] ?? e.kind, inr: 0 }).inr += inr;
+    else (byPart[e.kind === "premium_scenes" || e.kind === "hyperframes_scenes" || e.kind === "scenes" || e.kind === "edit" ? "writing" : e.kind] ??= { label: PART_LABEL[e.kind] ?? KIND_LABEL[e.kind] ?? e.kind, inr: 0 }).inr += inr;
   }
   const round = (n: number) => Math.round(n * 100) / 100;
   return NextResponse.json({

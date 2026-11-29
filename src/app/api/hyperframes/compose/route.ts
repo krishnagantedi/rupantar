@@ -4,8 +4,9 @@ import { getBuffer, putFile } from "@/lib/server/store";
 import { SCENES_REV, writeComposition, type Render } from "@/lib/server/hyperframes";
 import { record } from "@/lib/server/usage";
 
-// Premium video for rendering on the phone: the AI designs each line as a HyperFrames scene, and the phone plays
-// the composition frame by frame. Written once per video and kept, so making it again costs nothing.
+// HyperFrames AI video for rendering on the phone: the AI designs each line (or, when both engines share the video,
+// its HyperFrames lines) as a scene starting from the closest Scene library design, and the phone plays the
+// composition frame by frame. Written once per video and kept, so making it again costs nothing.
 export const maxDuration = 300;
 
 export async function POST(request: Request) {
@@ -22,16 +23,16 @@ export async function POST(request: Request) {
   const kept = await getBuffer(`renders/${user}/${videoId}.json`).catch(() => null);
   if (!kept) return NextResponse.json({ error: "This video's plan isn't kept any more. Make it again from its Short." }, { status: 404 });
   const render = JSON.parse(kept.toString()) as Render & { mode?: string };
-  if (!render.lines?.length || render.mode) return NextResponse.json({ error: "Premium works on AI videos only." }, { status: 400 });
+  if (!render.lines?.length || render.mode) return NextResponse.json({ error: "HyperFrames works on AI videos only." }, { status: 400 });
   try {
     // Fonts load from this site, since the phone opens the page with the site as its address
     const made = await writeComposition(render);
     const html = made.html.replace(/assets\/fonts\//g, "/fonts/full/");
     await putFile(`hyperframes/${user}/${videoId}.r${SCENES_REV}.html`, html, "text/html");
-    await record({ userId: user, video: videoId, kind: "premium_scenes", usd: made.usd, detail: { lines: render.lines.length } });
+    await record({ userId: user, video: videoId, kind: "hyperframes_scenes", usd: made.usd, detail: { lines: render.hfLines?.length ?? render.lines.length, designs: made.designs } });
     return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
-    console.error("premium compose failed", e);
-    return NextResponse.json({ error: "The premium scenes couldn't be designed. Try again." }, { status: 502 });
+    console.error("hyperframes compose failed", e);
+    return NextResponse.json({ error: "The HyperFrames scenes couldn't be designed. Try again." }, { status: 502 });
   }
 }
