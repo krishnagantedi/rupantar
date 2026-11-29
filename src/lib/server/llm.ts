@@ -187,71 +187,6 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
   return { text, model, tokensIn, tokensOut, costUsd };
 }
 
-/**
- * FreeLLMAPI (github.com/tashfeenahmed/freellmapi): the creator's own server pooling free tiers of many providers
- * behind one OpenAI-style address, moving on when one is busy. Off until FREELLMAPI_URL and FREELLMAPI_KEY are set.
- */
-const freeReady = () => Boolean(process.env.FREELLMAPI_URL && process.env.FREELLMAPI_KEY);
-
-async function freellm({ system, user, maxTokens }: Message): Promise<LlmResult> {
-  const base = process.env.FREELLMAPI_URL!.replace(/\/+$/, "").replace(/\/v1$/, "");
-  const res = await fetch(`${base}/v1/chat/completions`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${process.env.FREELLMAPI_KEY}`, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(Math.min(150_000, 40_000 + maxTokens * 10)),
-    body: JSON.stringify({
-      model: process.env.FREELLMAPI_MODEL || "auto",
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-      max_tokens: maxTokens,
-      temperature: 0.7,
-    }),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`FreeLLMAPI ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const data = (await res.json()) as { model?: string; choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
-  const text = (data.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "");
-  if (!text.trim()) throw new Error("FreeLLMAPI returned no text");
-  const model = `free:${data.model ?? "?"}`;
-  console.log("llm", model, data.usage?.prompt_tokens ?? 0, "in", data.usage?.completion_tokens ?? 0, "out", "$0 (free tier)");
-  return { text, model, tokensIn: data.usage?.prompt_tokens ?? 0, tokensOut: data.usage?.completion_tokens ?? 0, costUsd: 0 };
-}
-
-/**
- * The owner wants every text step written only by FreeLLMAPI's free pool: no Gemini, no Sarvam. On while the pool is set
- * up; set FREE_ONLY=false in Vercel to go back to Gemini first. A failed try is repeated (the pool moves to another model
- * each time) and, if all fail, the step reports it rather than quietly paying for another service.
- */
-const freeOnly = () => freeReady() && process.env.FREE_ONLY !== "false";
-
-async function onlyFree(msg: Message): Promise<LlmResult> {
-  let last: unknown;
-  for (let i = 0; i < 3; i++) {
-    try {
-      return await freellm(msg);
-    } catch (e) {
-      last = e;
-      console.error(`FreeLLMAPI try ${i + 1} of 3 failed:`, e);
-      if (i < 2) await new Promise((r) => setTimeout(r, 1500));
-    }
-  }
-  throw last instanceof Error ? last : new Error("FreeLLMAPI failed");
-}
-
-/** FreeLLMAPI when it's set up, else Sarvam: the step after Gemini */
-async function freeThenSarvam(msg: Message): Promise<LlmResult> {
-  if (freeReady()) {
-    try {
-      return await freellm(msg);
-    } catch (e) {
-      console.error("FreeLLMAPI failed, using Sarvam:", e);
-    }
-  }
-  return sarvam(msg);
-}
-
 /** The owner asked that Claude write nothing: no scripts, plans or scenes. Flip to false to allow it again. */
 const CLAUDE_OFF = true;
 
@@ -268,7 +203,6 @@ async function chosen(msg: Message): Promise<LlmResult | null> {
     if (!CLAUDE_OFF && c === "claude-sonnet" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-sonnet-5-5" });
     if (c === "gemini-flash" && process.env.GEMINI_API_KEY && (await geminiAllowed("text"))) return await gemini(msg);
     if (c === "sarvam") return await sarvam(msg);
-    if (c === "freellmapi" && freeReady()) return await freellm(msg);
   } catch (e) {
     console.error(`${c} (chosen for ${step}) failed, using the usual chain:`, e);
   }
@@ -276,7 +210,6 @@ async function chosen(msg: Message): Promise<LlmResult | null> {
 }
 
 export async function complete(msg: Message): Promise<LlmResult> {
-  if (freeOnly()) return onlyFree(msg);
   const picked = await chosen(msg);
   if (picked) return picked;
   return completeDefault(msg);
@@ -298,10 +231,10 @@ async function completeDefault(msg: Message): Promise<LlmResult> {
           console.error("Gemini failed too, moving on:", g);
         }
       }
-      return freeThenSarvam(msg);
+      return sarvam(msg);
     }
   }
-  // Gemini, then FreeLLMAPI's free pool (when set up), then Sarvam, so writing never stops
+  // Gemini, then Sarvam, so writing never stops
   if (provider === "gemini" && (Date.now() > busyUntil || premiumNow()) && (await geminiAllowed("text"))) {
     try {
       return await gemini(msg);
@@ -309,12 +242,11 @@ async function completeDefault(msg: Message): Promise<LlmResult> {
       console.error("Gemini failed, moving on:", e);
     }
   }
-  return freeThenSarvam(msg);
+  return sarvam(msg);
 }
 
 /** The planning writer: the service chosen for planning, else Claude when allowed, else Gemini then Sarvam */
 export async function completeWithClaude(msg: Message): Promise<LlmResult> {
-  if (freeOnly()) return onlyFree(msg);
   const picked = await chosen({ ...msg, purpose: msg.purpose ?? "planning" });
   if (picked) return picked;
   if (!CLAUDE_OFF && process.env.ANTHROPIC_API_KEY) {
