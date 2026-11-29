@@ -2132,7 +2132,23 @@ public class ClipsPlugin extends Plugin {
         send.putExtra(Intent.EXTRA_STREAM, uri);
         String text = call.getString("text");
         if (text != null) send.putExtra(Intent.EXTRA_TEXT, text);
+        String subject = call.getString("subject");
+        if (subject != null) send.putExtra(Intent.EXTRA_SUBJECT, subject);
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        // Straight into one app (the YouTube app, to post or schedule there); the share sheet if it isn't installed
+        String app = call.getString("app");
+        if (app != null) {
+            Intent direct = new Intent(send).setPackage(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                getContext().startActivity(direct);
+                JSObject r = new JSObject();
+                r.put("opened", app);
+                call.resolve(r);
+                return;
+            } catch (android.content.ActivityNotFoundException ignored) {
+                // falls through to the share sheet
+            }
+        }
         Intent chooser = Intent.createChooser(send, "Share clip");
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(chooser);

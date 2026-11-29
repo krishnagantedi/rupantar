@@ -426,7 +426,59 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
             </button>
           )}
         </div>
+        {ready && job.ytState !== "posted" && <YouTubeAppButton job={job} />}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Opens the video in the YouTube app, with its title, description and hashtags copied, so it can be posted or
+ * scheduled there. (Until YouTube finishes reviewing Rupantar, its own uploads stay private.)
+ */
+function YouTubeAppButton({ job }: { job: VideoJob }) {
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        disabled={busy || !job.path}
+        className="btn btn-ghost w-full"
+        onClick={async () => {
+          setBusy(true);
+          setNote(null);
+          let title = job.title;
+          let text = job.title;
+          try {
+            const r = await fetch("/api/youtube/token/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: job.projectId, shortIndex: job.shortIndex, madeAt: job.createdAt }) });
+            const d = (await r.json().catch(() => ({}))) as { title?: string; description?: string };
+            if (d.title) title = d.title;
+            text = [title, "", d.description ?? ""].join("\n").trim();
+          } catch {
+            /* the video's own title is enough */
+          }
+          let copied = false;
+          try {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+          } catch {
+            /* some phones block the clipboard; the text is still sent with the video */
+          }
+          try {
+            const { Clips } = await import("@/lib/native/clips");
+            await Clips.share({ path: job.path!, text, subject: title, app: "com.google.android.youtube" });
+            setNote(copied ? "Title, description and hashtags are copied: paste them in the YouTube app, then tap Schedule or Upload." : "In the YouTube app, add the title and description, then tap Schedule or Upload.");
+          } catch (e) {
+            setNote((e as Error).message || "Couldn't open the YouTube app.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Post or schedule with the YouTube app
+      </button>
+      <p className="mt-1.5 text-center text-[12px] text-ink-faint">{note ?? "Goes public at the time you pick. Works now, while YouTube reviews Rupantar."}</p>
     </div>
   );
 }
