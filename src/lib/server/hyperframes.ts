@@ -199,6 +199,43 @@ export function scopeCss(css: string): string {
   return out.join("\n");
 }
 
+/**
+ * What keeps every frame steady:
+ * - the scene area fades out above the caption band (y 1400-1480), so no scene is ever drawn under the captions;
+ * - captions sit in one fixed band, centred, at most two lines;
+ * - CSS transitions are off (they animate on the clock, so frames caught them mid-way).
+ */
+function steadyCss(ind: string) {
+  return [
+    `.cam{position:absolute!important;left:0!important;top:0!important;width:1080px!important;height:1920px!important;margin:0!important;-webkit-mask-image:linear-gradient(#000 0,#000 1400px,transparent 1480px);mask-image:linear-gradient(#000 0,#000 1400px,transparent 1480px)}`,
+    `#root *{transition:none!important}`,
+    `.cap{z-index:40;pointer-events:none}.cap span{position:absolute;left:70px;right:70px;top:1500px;height:300px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:"Display"${ind},sans-serif;font-weight:800;font-size:76px;line-height:1.12;color:var(--ink);overflow:hidden}.cap b{color:var(--a1)}`,
+  ];
+}
+
+/**
+ * The timeline the renderer seeks. CSS keyframe animations (common in library designs) run on the clock, not the
+ * timeline, so each frame caught them at a random moment and they jumped about; every seek now sets them to the
+ * frame's own time, counted from the start of their scene.
+ */
+const STEADY_JS = `function __hfCss(t){if(!document.getAnimations)return;document.getAnimations().forEach(function(a){try{var el=a.effect&&a.effect.target;var sec=el&&el.closest?el.closest("section.clip"):null;var s0=sec?parseFloat(sec.getAttribute("data-start"))||0:0;a.pause();a.currentTime=Math.max(0,(t-s0)*1000);}catch(e){}});}
+window.__timelines["main"] = {seek:function(t,s){tl.seek(t,s);__hfCss(t);return this},time:function(){return tl.time()},duration:function(){return tl.duration()}};`;
+
+/** Brings a composition written before these fixes up to date, so kept videos get them without being designed again */
+export function steady(html: string): string {
+  if (html.includes("__hfCss")) return html;
+  const ind = /\.cap span\{[^}]*font-family:"Display"(,"Indic")?/.exec(html)?.[1] ?? "";
+  return html
+    .replace(/\.cam\{position:absolute!important;[^}]*\}/, "")
+    .replace(/\.cap\{z-index:40;pointer-events:none\}\.cap span\{[^}]*\}\.cap b\{color:var\(--a1\)\}/, steadyCss(ind).join("\n"))
+    .replace(/tl\.from\("#c(\d+) span",\{y:28,opacity:0,scale:0\.92,duration:0\.18,ease:"back\.out\(2\)"\},([\d.]+)\);/g, (_, k: string, from: string) => {
+      const to = new RegExp(`id="c${k}" data-start="([\\d.]+)" data-duration="([\\d.]+)"`).exec(html);
+      const end = to ? +(parseFloat(to[1]) + parseFloat(to[2])).toFixed(2) : parseFloat(from) + 1;
+      return `tl.fromTo("#c${k} span",{autoAlpha:0},{autoAlpha:1,duration:0.12,ease:"none",immediateRender:true},${from});tl.set("#c${k} span",{autoAlpha:0},${end});`;
+    })
+    .replace('window.__timelines["main"] = tl;', STEADY_JS);
+}
+
 /** Puts the scenes into one HyperFrames composition: sections on the timeline, camera drift, transitions, voice */
 export function assemble(r: Render, scenes: Scene[]) {
   const lines = r.lines ?? [];
@@ -218,9 +255,8 @@ export function assemble(r: Render, scenes: Scene[]) {
     `*{box-sizing:border-box;margin:0;padding:0}html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg)}`,
     `#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Body"${ind},sans-serif}`,
     `.clip{position:absolute!important;left:0!important;top:0!important;width:1080px!important;height:1920px!important;margin:0!important;overflow:hidden}`,
-    `.cam{position:absolute!important;left:0!important;top:0!important;width:1080px!important;height:1920px!important;margin:0!important}`,
     `.wipe{position:absolute;left:0;top:0;width:1080px;height:1920px;background:var(--a1);z-index:50}`,
-    `.cap{z-index:40;pointer-events:none}.cap span{position:absolute;left:80px;right:80px;top:1520px;text-align:center;font-family:"Display"${ind},sans-serif;font-weight:800;font-size:84px;line-height:1.1;color:var(--ink);text-shadow:0 2px 18px var(--bg),0 0 4px var(--bg)}.cap b{color:var(--a1)}`,
+    ...steadyCss(ind),
     `h1,h2,h3,.display{font-family:"Display"${ind},sans-serif}`,
     // A rule for the scene itself ("#S {") styles its inner box, so it can't move the scene off the frame
     ...scenes.map((s, i) => s.css.replace(/#S(\s*[{,:])/g, `#s${i} > .cam$1`).replace(/#S\b/g, `#s${i}`)),
@@ -246,7 +282,9 @@ export function assemble(r: Render, scenes: Scene[]) {
     });
   });
   const capHtml = caps.map((c, k) => `<div class="cap clip" id="c${k}" data-start="${c.from}" data-duration="${+(c.to - c.from).toFixed(2)}" data-track-index="3"><span>${c.html}</span></div>`).join("\n");
-  const capJs = caps.map((c, k) => `tl.from("#c${k} span",{y:28,opacity:0,scale:0.92,duration:0.18,ease:"back.out(2)"},${c.from});`).join("\n");
+  // Captions only fade in: they never move, so they sit in the same place in every frame
+  // and each one hides itself when its time is up, so two can never show at once
+  const capJs = caps.map((c, k) => `tl.fromTo("#c${k} span",{autoAlpha:0},{autoAlpha:1,duration:0.12,ease:"none",immediateRender:true},${c.from});tl.set("#c${k} span",{autoAlpha:0},${c.to});`).join("\n");
   const wipeAt = (i: number) => Math.max(0, at[i].from - 0.2).toFixed(2);
   const wipes = lines.slice(1).map((_, k) => `<div class="wipe clip" id="w${k + 1}" data-start="${wipeAt(k + 1)}" data-duration="0.4" data-track-index="2"></div>`).join("\n");
   const js = scenes
@@ -283,7 +321,7 @@ ${js}
 ${capJs}
 ${wipeJs}
 window.__timelines = window.__timelines || {};
-window.__timelines["main"] = tl;
+${STEADY_JS}
 tl.seek(0);
 </script>
 </body></html>`;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getBuffer, putFile } from "@/lib/server/store";
-import { SCENES_REV, writeComposition, type Render } from "@/lib/server/hyperframes";
+import { SCENES_REV, steady, writeComposition, type Render } from "@/lib/server/hyperframes";
 import { record } from "@/lib/server/usage";
 
 // HyperFrames AI video for rendering on the phone: the AI designs each line (or, when both engines share the video,
@@ -17,8 +17,9 @@ export async function POST(request: Request) {
   const videoId = String(((await request.json().catch(() => ({}))) as { videoId?: string }).videoId ?? "").replace(/[^\w~-]/g, "").slice(0, 60);
   if (!videoId) return NextResponse.json({ error: "Which video?" }, { status: 400 });
 
+  // Kept designs are brought up to date (steady frames, caption band) each time, at no cost
   const keptHtml = await getBuffer(`hyperframes/${user}/${videoId}.r${SCENES_REV}.html`).catch(() => null);
-  if (keptHtml) return new Response(keptHtml.toString(), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  if (keptHtml) return new Response(steady(keptHtml.toString()), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
   const kept = await getBuffer(`renders/${user}/${videoId}.json`).catch(() => null);
   if (!kept) return NextResponse.json({ error: "This video's plan isn't kept any more. Make it again from its Short." }, { status: 404 });
