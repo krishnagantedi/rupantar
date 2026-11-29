@@ -13,7 +13,7 @@ export const STEPS: StepInfo[] = [
     step: "engine", title: "How AI videos are drawn", what: "Pick one, make a video, compare. You can switch any time.",
     options: [
       { id: "rupantar", label: "Rupantar scenes", cost: "₹0 extra", note: "The built-in scenes: titles, counters, lists, charts, pictures. Draws fastest." },
-      { id: "hyperframes", label: "HyperFrames", cost: "About ₹15–25 per video with Claude Sonnet, ₹1–3 with Haiku", note: "Every line is designed as its own animated scene, starting from the closest Scene library design. No AI pictures. Takes a few minutes longer to draw." },
+      { id: "hyperframes", label: "HyperFrames", cost: "About ₹40–70 per video with Claude Sonnet, ₹2–5 with Haiku (pick the designer below)", note: "Every line is designed as its own animated scene, starting from the closest Scene library design. No AI pictures. Takes a few minutes longer to draw." },
       { id: "both", label: "Both in sync", cost: "About half the HyperFrames cost", note: "Lines that match a Scene library design use HyperFrames; the rest use Rupantar scenes, in one video." },
     ],
   },
@@ -40,8 +40,8 @@ export const STEPS: StepInfo[] = [
   {
     step: "premium", title: "HyperFrames scene designer", what: "The AI that designs HyperFrames scenes (when HyperFrames or Both is picked above).",
     options: [
-      { id: "claude-sonnet", label: "Claude Sonnet", cost: "About ₹20–25 per video", note: "Richest designs" },
-      { id: "claude-haiku", label: "Claude Haiku", cost: "About ₹1–3 per video", note: "Plainer designs" },
+      { id: "claude-sonnet", label: "Claude Sonnet", cost: "About ₹40–70 per video", note: "Richest designs. One video cost ₹133 before scene design was trimmed" },
+      { id: "claude-haiku", label: "Claude Haiku", cost: "About ₹2–5 per video", note: "Plainer designs; good for testing" },
       { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹2–5 per video" },
     ],
   },

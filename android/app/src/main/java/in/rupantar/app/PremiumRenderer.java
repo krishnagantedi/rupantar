@@ -123,22 +123,28 @@ final class PremiumRenderer {
 
     /** Scales the page once the WebView has its size (it can report 0 just after it's added, which scaled it to nothing) */
     private void fit(long since, Runnable go, Done done) {
+        if (web == null) return;
         if (stopped) { finish(); done.done(0, "Cancelled"); return; }
         if (web.getWidth() == 0 || web.getHeight() == 0) {
             if (System.currentTimeMillis() - since > 15_000) { finish(); done.done(0, "The HyperFrames page had no size."); }
             else main.postDelayed(() -> fit(since, go, done), 200);
             return;
         }
-        web.evaluateJavascript(String.format(Locale.US, FIT, web.getWidth(), web.getHeight()), r -> {
+        final String size = web.getWidth() + "x" + web.getHeight();
+        // Wrapped so a failure says why instead of just not answering 1
+        web.evaluateJavascript("(function(){try{return " + String.format(Locale.US, FIT, web.getWidth(), web.getHeight()) + "}catch(e){return 'error: '+e.message}})()", r -> {
+            if (web == null) return; // stopped meanwhile
             if ("1".equals(r)) go.run();
-            else if (System.currentTimeMillis() - since > 15_000) { finish(); done.done(0, "The HyperFrames page had no size (" + web.getWidth() + "x" + web.getHeight() + ")."); }
+            else if (System.currentTimeMillis() - since > 15_000) { finish(); done.done(0, "The HyperFrames page couldn't be sized (view " + size + ", page said " + r + ")."); }
             else main.postDelayed(() -> fit(since, go, done), 200);
         });
     }
 
     private void waitReady(long since, Runnable go, Done done) {
+        if (web == null) return;
         if (stopped) { finish(); done.done(0, "Cancelled"); return; }
         web.evaluateJavascript(READY, r -> {
+            if (web == null) return;
             if ("1".equals(r)) go.run();
             else if (System.currentTimeMillis() - since > 45_000) { finish(); done.done(0, "The premium scenes didn't load. Check your internet connection and try again."); }
             else main.postDelayed(() -> waitReady(since, go, done), 250);
@@ -147,6 +153,7 @@ final class PremiumRenderer {
 
     private void capture(int i, long durationMs, File dir, Progress progress, Done done) {
         int total = (int) Math.ceil(durationMs / 1000.0 * FPS);
+        if (web == null) return;
         if (stopped) { finish(); done.done(0, "Cancelled"); return; }
         if (i >= total) { finish(); done.done(total, null); return; }
         double t = i / (double) FPS;

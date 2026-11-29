@@ -63,7 +63,7 @@ export async function librarySource(item: Item): Promise<string> {
   let src = "";
   try {
     const res = await fetch(`https://raw.githubusercontent.com/heygen-com/hyperframes/${SHA}/registry/${item.entry}`, { signal: AbortSignal.timeout(8000) });
-    if (res.ok) src = (await res.text()).replace(/<script[^>]+src=[^>]+><\/script>/g, "").replace(/\n\s*\n/g, "\n").slice(0, 9000);
+    if (res.ok) src = (await res.text()).replace(/<script[^>]+src=[^>]+><\/script>/g, "").replace(/\n\s*\n/g, "\n").slice(0, 4000);
   } catch {
     // No source: the designer works from the description alone
   }

@@ -104,23 +104,22 @@ async function writeScene(r: Render, i: number, spent: { usd: number; designs: s
   const pick = libraryFor(l.say, l.scene);
   const design = pick ? { title: pick.item.title, description: pick.item.description, source: await librarySource(pick.item) } : undefined;
   if (pick) spent.designs.push(pick.item.name);
-  let best: Scene | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     // A second try only if it can finish inside the request's time
     if (attempt > 0 && Date.now() - began > 110_000) break;
     try {
-      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with the three tagged parts only.", user: scenePrompt(r, i, design), maxTokens: 10000, task: "plan", purpose: "premium" });
+      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with the three tagged parts only.", user: scenePrompt(r, i, design), maxTokens: 6000, task: "plan", purpose: "premium" });
       spent.usd += res.costUsd;
       const scene = parseScene(res.text);
       const problems = checkScene(scene);
       if (!problems.length) return scene;
-      if (!problems.some((p) => HARD.test(p))) best = scene; // only thin: usable if nothing better comes
       console.warn(`premium scene ${i + 1}: ${problems.join("; ")}`);
+      // Only thin: used as it is. A second paid try is only for a scene that can't be used at all
+      if (!problems.some((p) => HARD.test(p))) return scene;
     } catch (e) {
       console.warn(`premium scene ${i + 1} failed`, e);
     }
   }
-  if (best) return best;
   const p = plainScene((r.lines ?? [])[i]);
   plain.add(p);
   return p;
