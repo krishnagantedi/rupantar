@@ -292,7 +292,6 @@ export function assemble(r: Render, scenes: Scene[]) {
   const js = scenes
     .map((s, i) => {
       const { from, to } = at[i];
-      const d = +(to - from).toFixed(2);
       return `// scene ${i + 1}
 (function(t0,tl){const root=document.getElementById("s${i}");const q=(sel)=>root.querySelectorAll(sel);
 const report=(e)=>window.__hfErrors.push("scene ${i + 1}: "+(e&&e.message));
