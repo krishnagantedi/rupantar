@@ -33,6 +33,7 @@ export async function POST(request: Request) {
     return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("hyperframes compose failed", e);
-    return NextResponse.json({ error: "The HyperFrames scenes couldn't be designed. Try again." }, { status: 502 });
+    const m = e instanceof Error && /designer isn't available/.test(e.message) ? e.message : "The HyperFrames scenes couldn't be designed. Try again.";
+    return NextResponse.json({ error: m }, { status: 502 });
   }
 }

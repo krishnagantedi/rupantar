@@ -98,7 +98,7 @@ function plainScene(l: Line): Scene {
   };
 }
 
-async function writeScene(r: Render, i: number, spent: { usd: number; designs: string[] }): Promise<Scene> {
+async function writeScene(r: Render, i: number, spent: { usd: number; designs: string[] }, plain: Set<Scene>): Promise<Scene> {
   const began = Date.now();
   const l = (r.lines ?? [])[i];
   const pick = libraryFor(l.say, l.scene);
@@ -120,7 +120,10 @@ async function writeScene(r: Render, i: number, spent: { usd: number; designs: s
       console.warn(`premium scene ${i + 1} failed`, e);
     }
   }
-  return best ?? plainScene((r.lines ?? [])[i]);
+  if (best) return best;
+  const p = plainScene((r.lines ?? [])[i]);
+  plain.add(p);
+  return p;
 }
 
 export function checkScene(s: Scene): string[] {
@@ -148,7 +151,12 @@ export async function writeComposition(r: Render): Promise<{ html: string; usd: 
   const spent = { usd: 0, designs: [] as string[] };
   // Lines Rupantar's scenes draw get a plain stand-in (never shown, so never designed)
   const mine = r.hfLines ? new Set(r.hfLines) : null;
-  const scenes = (await Promise.all(lines.map((l, i) => (mine && !mine.has(i) ? Promise.resolve(plainScene(l)) : writeScene(r, i, spent))))).map(contain);
+  const plain = new Set<Scene>();
+  const scenesRaw = await Promise.all(lines.map((l, i) => (mine && !mine.has(i) ? Promise.resolve(plainScene(l)) : writeScene(r, i, spent, plain))));
+  const scenes = scenesRaw.map(contain);
+  // Nothing designed (usually the AI service is out of credit or busy): say so instead of a video of plain fallbacks
+  const designed = (mine ? [...mine] : lines.map((_, i) => i)).filter((i) => !plain.has(scenesRaw[i]));
+  if (!designed.length) throw new Error("The AI scene designer isn't available right now (check the Anthropic credit), so no scenes were designed.");
   return { html: assemble(r, scenes), usd: spent.usd, designs: spent.designs };
 }
 
