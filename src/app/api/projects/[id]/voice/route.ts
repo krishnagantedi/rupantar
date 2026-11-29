@@ -152,6 +152,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const lookStyle = pickStyle(body.preset, body.type, language);
     // Formula switches: still frames and simple fades
     if (body.camera === false) lookStyle.variants.camera = 3;
+    // The brief's still frame: no camera move or drifting background, and plain fades between scenes (app builds from Nov 30 2026)
+    if (standing.stillFrame) Object.assign(lookStyle.variants, { still: true, transition: 0 });
     if (body.transitions === "simple") lookStyle.variants.transition = 0;
     let voiceNote = voice in EXPRESSIVE && !("gemini" in speaker) ? "The expressive voice isn't available right now, so the standard voice was used." : "";
     const spoken = story ? story.lines : plan.lines;

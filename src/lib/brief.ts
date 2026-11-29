@@ -25,6 +25,8 @@ export type Brief = {
   cta: string;
   /** Stop for the plan and 3 style frames before the full video is drawn */
   approveStyleFrames: boolean;
+  /** The frame holds still: no camera zoom, pan or drifting background */
+  stillFrame: boolean;
 };
 
 export const BRIEF_DEFAULTS: Brief = {
@@ -43,6 +45,7 @@ export const BRIEF_DEFAULTS: Brief = {
   spellings: [],
   cta: "Follow for more",
   approveStyleFrames: true,
+  stillFrame: true,
 };
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -54,7 +57,7 @@ export function cleanBrief(raw: unknown): Brief {
   if (r.format === "short" || r.format === "long") b.format = r.format;
   if (typeof r.style === "string") b.style = str(r.style, 400);
   if (typeof r.speed === "number" && r.speed >= 1 && r.speed <= 1.3) b.speed = Math.round(r.speed * 100) / 100;
-  for (const k of ["tightPauses", "laterTakeWins", "numbersBig", "highlightKeyWords", "teluguCaptions", "approveStyleFrames"] as const) if (typeof r[k] === "boolean") b[k] = r[k] as boolean;
+  for (const k of ["tightPauses", "laterTakeWins", "numbersBig", "highlightKeyWords", "teluguCaptions", "approveStyleFrames", "stillFrame"] as const) if (typeof r[k] === "boolean") b[k] = r[k] as boolean;
   if (Array.isArray(r.graphics))
     b.graphics = r.graphics
       .map((g) => ({ when: str((g as GraphicRule)?.when, 60), show: str((g as GraphicRule)?.show, 160) }))

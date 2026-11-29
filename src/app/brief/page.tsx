@@ -81,6 +81,7 @@ export default function BriefScreen() {
         <h2 id="b-style" className="text-[16px] font-semibold">Style</h2>
         <p className="text-[12.5px] text-ink-faint">&quot;my-style&quot;, or a reference and what to copy from it (captions, pacing, colour).</p>
         <textarea className={field} rows={2} value={b.style} onChange={(e) => set("style", e.target.value)} />
+        <Toggle checked={b.stillFrame} onChange={(v) => set("stillFrame", v)} label="Still frame" hint="No camera zoom, pan or drifting background; only the content animates" />
       </section>
 
       <section className="mt-6" aria-labelledby="b-cut">

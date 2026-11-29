@@ -248,6 +248,8 @@ final class KeynoteRenderer extends BitmapOverlay {
         vHub = pickV(vj, "hub", 3, vr);
         vTransition = pickV(vj, "transition", 15, vr);
         vCamera = pickV(vj, "camera", 4, vr);
+        // The creator's brief can ask for a still frame: no camera move and a background that doesn't drift
+        still = vj != null && vj.optBoolean("still", false);
         vOrnament = pickV(vj, "ornament", 6, vr);
         vEntry = pickV(vj, "entry", 4, vr);
         vIllus = pickV(vj, "illus", 4, vr);
@@ -310,6 +312,8 @@ final class KeynoteRenderer extends BitmapOverlay {
         if (!extra.isEmpty()) sb.append(sb.length() > 0 ? ", " : "").append(extra);
         return sb.toString();
     }
+
+    private boolean still;
 
     private static int pickV(JSONObject vj, String key, int count, java.util.Random r) {
         int v = vj == null ? -1 : vj.optInt(key, -1);
@@ -396,11 +400,11 @@ final class KeynoteRenderer extends BitmapOverlay {
         float sceneLen = (Math.min(l.sceneEndUs, totalUs) - l.startUs) / 1e6f;
         float exit = sceneLen - local; // seconds until the next scene
 
-        drawBackground(c, t, li);
+        drawBackground(c, still ? 0 : t, li);
         int save = c.save();
         if (presenter) c.scale(PRESENTER_AREA, PRESENTER_AREA, W / 2f, 0);
-        // Camera: each video moves its own way
-        switch (vCamera) {
+        // Camera: each video moves its own way (none at all with a still frame)
+        if (!still) switch (vCamera) {
             // Motion rule: the frame is never still. A drift, a gentle float, or a push-in that slows as it ends
             case 1: c.translate(14 * (float) Math.sin(t * 0.5), 10 * (float) Math.cos(t * 0.4)); break;
             case 3: c.translate(8 * (float) Math.sin(t * 0.32), 6 * (float) Math.sin(t * 0.27 + 1)); break;
