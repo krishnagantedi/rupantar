@@ -45,12 +45,20 @@ final class PremiumRenderer {
     // Scales the 1080x1920 page to fill the WebView, and loads every font now (a font used only in a later scene
     // would otherwise start loading when that scene appears, and its first frames would use a fallback)
     private static final String FIT =
-        "(function(){var w=window.innerWidth,h=window.innerHeight,s=w/1080;" +
+        "(function(){var w=window.innerWidth,h=window.innerHeight,s=w/1080;if(!w||!h)return 0;" +
         "[document.documentElement,document.body].forEach(function(e){e.style.setProperty('width',w+'px','important');" +
         "e.style.setProperty('height',h+'px','important');e.style.setProperty('margin','0','important');e.style.setProperty('overflow','hidden','important');});" +
         "var r=document.getElementById('root');r.style.transformOrigin='0 0';r.style.transform='scale('+s+')';" +
         "window.__hfFonts=0;var f=[];document.fonts.forEach(function(x){f.push(x.load().catch(function(){}));});" +
         "Promise.all(f).then(function(){window.__hfFonts=1;});return 1;})()";
+    // What the page looks like from inside, for finding out why a frame came out blank
+    private static final String DIAG =
+        "(function(){var r=document.getElementById('root'),v=0,n=0;document.querySelectorAll('#root *').forEach(function(e){n++;var b=e.getBoundingClientRect(),c=getComputedStyle(e);" +
+        "if(b.width>2&&b.height>2&&c.visibility==='visible'&&parseFloat(c.opacity)>0.05&&c.display!=='none')v++;});" +
+        "var cap=document.querySelector('.cap span');var cb=cap?cap.getBoundingClientRect():null;" +
+        "return JSON.stringify({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,tr:r&&r.style.transform,rw:r&&Math.round(r.getBoundingClientRect().width),els:n,vis:v," +
+        "cap:cb?[Math.round(cb.left),Math.round(cb.top),Math.round(cb.width),getComputedStyle(cap).opacity,getComputedStyle(cap.parentNode).visibility]:null," +
+        "t:window.__timelines&&window.__timelines.main?window.__timelines.main.time():null,err:(window.__hfErrors||[]).slice(0,5),fonts:window.__hfFonts});})()";
     private static final String READY =
         "(window.gsap&&window.__timelines&&window.__timelines.main&&window.__hfFonts===1)?1:0";
 
@@ -100,7 +108,7 @@ final class PremiumRenderer {
                     public void onPageFinished(WebView v, String url) {
                         if (started) return;
                         started = true;
-                        web.evaluateJavascript(FIT, f -> waitReady(System.currentTimeMillis(), () -> web.evaluateJavascript(SEEK, r -> capture(0, durationMs, dir, progress, done)), done));
+                        fit(System.currentTimeMillis(), () -> waitReady(System.currentTimeMillis(), () -> web.evaluateJavascript(SEEK, r -> capture(0, durationMs, dir, progress, done)), done), done);
                     }
                 });
                 web.loadDataWithBaseURL(baseUrl + "/", html, "text/html", "utf-8", null);
@@ -108,6 +116,16 @@ final class PremiumRenderer {
                 finish();
                 done.done(0, "The premium video couldn't start: " + e.getMessage());
             }
+        });
+    }
+
+    /** Scales the page once the WebView has its size (it can report 0 just after it's added, which scaled it to nothing) */
+    private void fit(long since, Runnable go, Done done) {
+        if (stopped) { finish(); done.done(0, "Cancelled"); return; }
+        web.evaluateJavascript(FIT, r -> {
+            if ("1".equals(r)) go.run();
+            else if (System.currentTimeMillis() - since > 15_000) { finish(); done.done(0, "The HyperFrames page had no size (" + web.getWidth() + "x" + web.getHeight() + ")."); }
+            else main.postDelayed(() -> fit(since, go, done), 200);
         });
     }
 
@@ -143,6 +161,13 @@ final class PremiumRenderer {
                         try (OutputStream os = new FileOutputStream(Frames.file(dir, i))) {
                             frame.compress(Bitmap.CompressFormat.JPEG, 90, os);
                         }
+                        // 1.5 s in, the first scene and its caption are on screen: a frame of one flat colour means the
+                        // page isn't being drawn, so stop (the video is made with Rupantar's scenes) and say what the page saw
+                        if (i == Math.min(total - 1, (int) (1.5 * FPS)) && flat(frame)) {
+                            String size = web.getWidth() + "x" + web.getHeight() + (web.isHardwareAccelerated() ? " hw" : " sw");
+                            web.evaluateJavascript(DIAG, d -> { finish(); done.done(0, "HyperFrames drew a blank frame. view " + size + " page " + d); });
+                            return;
+                        }
                         progress.at(i + 1, total);
                         main.post(() -> capture(i + 1, durationMs, dir, progress, done));
                     } catch (Throwable e) {
@@ -151,6 +176,16 @@ final class PremiumRenderer {
                     }
                 }
             }));
+    }
+
+    /** True when the frame is one colour (an 8x8 grid of samples all within a few levels of each other) */
+    private static boolean flat(Bitmap b) {
+        int first = b.getPixel(b.getWidth() / 16, b.getHeight() / 16);
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+            int c = b.getPixel(b.getWidth() * (2 * x + 1) / 16, b.getHeight() * (2 * y + 1) / 16);
+            if (Math.abs(((c >> 16) & 255) - ((first >> 16) & 255)) > 6 || Math.abs(((c >> 8) & 255) - ((first >> 8) & 255)) > 6 || Math.abs((c & 255) - (first & 255)) > 6) return false;
+        }
+        return true;
     }
 
     private void finish() {

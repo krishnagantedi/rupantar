@@ -23,7 +23,7 @@ export async function GET() {
   const byKind: Record<string, { label: string; inr: number; count: number }> = {};
   const byPart: Record<string, { label: string; inr: number }> = {};
   let total = 0;
-  for (const e of data ?? []) {
+  for (const e of (data ?? []).filter((x) => x.kind !== "diagnostic")) {
     const inr = Number(e.usd ?? 0) * INR;
     total += inr;
     const k = (byKind[e.kind] ??= { label: KIND_LABEL[e.kind] ?? e.kind, inr: 0, count: 0 });

@@ -1213,8 +1213,14 @@ public class ClipsPlugin extends Plugin {
                             if (error != null) {
                                 deleteDir(frames);
                                 if ("Cancelled".equals(error)) { job.fail(error); return; }
-                                // Rupantar's scenes instead, so the video still gets made
+                                // Rupantar's scenes instead, so the video still gets made; what went wrong goes to the server
                                 job.note = "HyperFrames couldn't draw the scenes, so Rupantar's scenes were used.";
+                                final String why = error;
+                                new Thread(() -> {
+                                    try {
+                                        post(base + "/api/crash/", new JSONObject().put("report", "HYPERFRAMES " + r.optString("videoId") + ": " + why).put("build", "hf").toString(), 20_000);
+                                    } catch (Exception ignored) { }
+                                }).start();
                                 makeAiOnMain(job, args, null);
                                 return;
                             }
