@@ -88,10 +88,9 @@ export async function uploadFromPhone(path: string, meta: SyncMeta) {
     const { Clips } = await import("@/lib/native/clips");
     const { size } = await Clips.uploadFile({ path, url: d.url, contentType: "video/mp4" });
     const saved = await fetch("/api/videos/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...meta, path: key, sizeBytes: size }) });
-    if (saved.ok) {
-      markSynced(meta.localId);
-      window.dispatchEvent(new Event("rupantar-cloud"));
-    }
+    if (!saved.ok) throw new Error(`record ${saved.status}: ${(await saved.text()).slice(0, 200)}`);
+    markSynced(meta.localId);
+    window.dispatchEvent(new Event("rupantar-cloud"));
   } finally {
     inFlight.delete(meta.localId);
   }

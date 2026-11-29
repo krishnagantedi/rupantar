@@ -65,8 +65,9 @@ export function NativeBridge() {
               const blob = await (await fetch(Capacitor.convertFileSrc(j.path))).blob();
               await uploadVideo(new Blob([blob], { type: "video/mp4" }), meta);
             }
-          } catch {
-            /* tried again next time the app opens */
+          } catch (e) {
+            // Tried again next time the app opens; reported so a failing upload shows in the server logs
+            fetch("/api/crash/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report: `VIDEO UPLOAD FAILED (${j.kind}): ${(e as Error)?.message ?? e}`, build: "sync" }) }).catch(() => {});
           } finally {
             syncing.delete(localId);
           }
