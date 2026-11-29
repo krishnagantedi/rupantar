@@ -92,7 +92,18 @@ async function gemini(msg: Message): Promise<LlmResult> {
   let last: unknown;
   for (const model of models) {
     try {
-      return await geminiOnce(model, msg);
+      return await slot(async () => {
+        // Busy for a moment: wait what Google asks (up to 25 s, twice) on the same model before moving on
+        for (let attempt = 0; ; attempt++) {
+          try {
+            return await geminiOnce(model, msg);
+          } catch (e) {
+            const w = e instanceof Busy && !e.daily ? (e.waitSec ?? 4 * (attempt + 1)) : null;
+            if (w === null || w > 25 || attempt >= 2) throw e;
+            await new Promise((r) => setTimeout(r, w * 1000 + 300));
+          }
+        }
+      });
     } catch (e) {
       last = e;
       const timedOut = e instanceof Error && e.name === "TimeoutError";
@@ -104,7 +115,25 @@ async function gemini(msg: Message): Promise<LlmResult> {
   throw last;
 }
 
-class Busy extends Error {}
+class Busy extends Error {
+  constructor(message: string, readonly waitSec: number | null = null, readonly daily = false) {
+    super(message);
+  }
+}
+
+// A few Gemini requests at a time: many at once (a week's writing runs parts in parallel) trip the per-minute limit
+let running = 0;
+const waiting: (() => void)[] = [];
+async function slot<T>(fn: () => Promise<T>): Promise<T> {
+  if (running >= 2) await new Promise<void>((r) => waiting.push(r));
+  running++;
+  try {
+    return await fn();
+  } finally {
+    running--;
+    waiting.shift()?.();
+  }
+}
 class Missing extends Error {} // model name not available to this key
 
 async function geminiOnce(model: string, { system, user, maxTokens }: Message): Promise<LlmResult> {
@@ -132,7 +161,14 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
     res = await send(false);
   }
   if (res.status === 404) throw new Missing(`Gemini ${model} not available`);
-  if (res.status === 503 || res.status === 429 || res.status === 500) throw new Busy(`Gemini ${model} busy: ${res.status}`);
+  if (res.status === 503 || res.status === 429 || res.status === 500) {
+    // Google says why and how long to wait (e.g. "retryDelay": "17s"); a daily quota can't be waited out
+    const body = await res.text().catch(() => "");
+    const wait = Number(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/.exec(body)?.[1] ?? "");
+    const daily = /PerDay|per day|daily/i.test(body);
+    console.warn(`Gemini ${model} ${res.status}${daily ? " (daily limit)" : ""}: ${body.replace(/\s+/g, " ").slice(0, 300)}`);
+    throw new Busy(`Gemini ${model} busy: ${res.status}`, Number.isFinite(wait) ? wait : null, daily);
+  }
   if (!res.ok) throw new Error(`Gemini failed: ${res.status} ${(await res.text()).slice(0, 800)}`);
   const data = (await res.json()) as {
     candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
