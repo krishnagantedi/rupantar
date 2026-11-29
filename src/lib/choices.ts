@@ -20,17 +20,19 @@ export const STEPS: StepInfo[] = [
   {
     step: "writing", title: "Writing scripts", what: "Turns a transcript into Shorts, titles, hashtags and AI video scripts.",
     options: [
-      { id: "auto", label: "Automatic (Gemini Flash, then Sarvam)", cost: "About ₹0.5–2 per AI video" },
+      { id: "auto", label: "Automatic (Gemini Flash, then free models, then Sarvam)", cost: "About ₹0.5–2 per AI video" },
       { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹0.5–2 per AI video", note: "Cheap; sometimes busy" },
       { id: "sarvam", label: "Sarvam 105B", cost: "About ₹0.3–1 per AI video", note: "Indian languages; weaker at long scripts" },
+      { id: "freellmapi", label: "FreeLLMAPI (free models)", cost: "₹0", note: "Your own server pooling free tiers (Groq, Mistral, Cerebras…). Needs setting up first; falls back to Sarvam" },
     ],
   },
   {
     step: "planning", title: "Planning scenes", what: "Decides what appears on screen for each line: counters, lists, charts, on-person graphics.",
     options: [
-      { id: "auto", label: "Automatic (Gemini Flash, then Sarvam)", cost: "About ₹0.5–2 per AI video" },
+      { id: "auto", label: "Automatic (Gemini Flash, then free models, then Sarvam)", cost: "About ₹0.5–2 per AI video" },
       { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹0.5–2 per AI video" },
       { id: "sarvam", label: "Sarvam 105B", cost: "About ₹0.3–1 per AI video", note: "Plainest scenes" },
+      { id: "freellmapi", label: "FreeLLMAPI (free models)", cost: "₹0", note: "Your own server pooling free tiers (Groq, Mistral, Cerebras…). Needs setting up first; falls back to Sarvam" },
     ],
   },
   {
@@ -38,6 +40,7 @@ export const STEPS: StepInfo[] = [
     options: [
       { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹2–5 per video" },
       { id: "sarvam", label: "Sarvam 105B", cost: "About ₹1–3 per video", note: "Often can't write scene code; plain scenes likely" },
+      { id: "freellmapi", label: "FreeLLMAPI (free models)", cost: "₹0", note: "Your own server pooling free tiers (Groq, Mistral, Cerebras…). Needs setting up first; falls back to Sarvam" },
     ],
   },
   {
