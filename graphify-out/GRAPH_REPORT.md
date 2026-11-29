@@ -1,7 +1,7 @@
 # Graph Report - rupantar  (2026-11-29)
 
 ## Corpus Check
-- 262 files · ~243,907 words
+- 262 files · ~243,871 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 5, .example 1, .ico 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `a8389e65`
+- Built from commit: `f378b9a6`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -577,15 +577,15 @@ Nodes (13): aws4fetch@^1.0.20, @fontsource-variable/geist-mono@^5.3.0, @fontsour
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `next` connect `createClient` to `createAdmin`, `data.ts`, `broll/route.ts`, `youtube.ts`, `store.ts`, `dependencies`, `NewView.tsx`, `icons.tsx`, `tts.ts`, `sarvam.ts`, `generation.ts`, `sign-in/page.tsx`, `[id]/voice/route.ts`, `app/layout.tsx`, `ReviewView.tsx`, `edit/route.ts`, `ProjectView.tsx`, `videos/page.tsx`, `hyperframes/route.ts`, `WebVideos.tsx`, `ClipMaker.tsx`, `ApplySheet.tsx`, `@supabase/ssr`, `ai-services/page.tsx`, `choices/route.ts`, `package.json`?**
-  _High betweenness centrality (0.089) - this node is a cross-community bridge._
+  _High betweenness centrality (0.100) - this node is a cross-community bridge._
 - **Should `motionPainter` be split into smaller, more focused modules?**
   _Cohesion score 0.06839389321141146 - nodes in this community are weakly interconnected._
 - **Why does `motionPainter()` connect `motionPainter` to `motionPaint.ts`, `drawIcon`, `paint.ts`?**
-  _High betweenness centrality (0.078) - this node is a cross-community bridge._
+  _High betweenness centrality (0.074) - this node is a cross-community bridge._
 - **Should `createAdmin` be split into smaller, more focused modules?**
   _Cohesion score 0.08484848484848485 - nodes in this community are weakly interconnected._
 - **Why does `soft()` connect `motionPainter` to `[id]/voice/route.ts`, `store.ts`?**
-  _High betweenness centrality (0.066) - this node is a cross-community bridge._
+  _High betweenness centrality (0.064) - this node is a cross-community bridge._
 - **Should `data.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.06692242114236999 - nodes in this community are weakly interconnected._
 - **Should `broll/route.ts` be split into smaller, more focused modules?**
