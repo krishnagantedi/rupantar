@@ -177,7 +177,8 @@ async function lineWav(text: string, language: LangId, pace: number, voice: Spea
 async function geminiWav(text: string, voiceName: string, pace: number, style: string) {
   const model = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
   const tempo = pace >= 1.15 ? "quick, punchy pace" : pace <= 1 ? "unhurried pace" : "brisk pace";
-  const how = `${style || "engaging, natural"}; ${tempo}; like a confident Indian creator talking to camera, varied pitch, not reading`;
+  // One steady voice for the whole take: the owner found per-line acting (high on some lines, low on others) unnatural
+  const how = `${style || "warm, confident, natural"}; ${tempo}; like a confident Indian creator talking to camera in one continuous take: the same steady pitch, tone and energy from the first word to the last, no sudden rises, no shouting, no whispering, not reading`;
   const send = (body: object) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
@@ -227,7 +228,7 @@ async function performWhole(lines: SpokenLine[], voiceName: string, language?: L
   let wav: Buffer | null = null;
   for (let attempt = 0; attempt < 2 && !wav; attempt++) {
     try {
-      wav = await geminiWav(script, voiceName, 1.12, `energetic short-video narration that changes with each line (${moods}); a clear pause of about one second after each line, short natural pauses inside lines`);
+      wav = await geminiWav(script, voiceName, 1.12, `clear, upbeat short-video narration in ONE consistent tone for the whole script (overall feel: ${moods || "confident"}); do not change voice, pitch or energy between lines; a clear pause of about one second after each line, short natural pauses inside lines`);
     } catch (e) {
       // One retry after Google's suggested wait when we hit a per-minute limit
       const msg = e instanceof Error ? e.message : "";
