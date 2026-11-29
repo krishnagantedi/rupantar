@@ -10,6 +10,7 @@ import { canEdit, plainError, type VideoJob } from "@/lib/native/clips";
 import { WebVideos } from "./WebVideos";
 import { CloudList } from "./CloudList";
 import { YouTubePosts } from "./YouTubePosts";
+import { RestoreKept } from "./RestoreKept";
 
 const noop = () => () => {};
 
@@ -233,6 +234,7 @@ export default function VideosPage() {
         })}
       </ul>
 
+      {jobs && <RestoreKept hereVideoIds={jobs.map((j) => j.videoId ?? "").filter(Boolean)} />}
       <CloudList hereIds={(jobs ?? []).map((j) => j.id)} />
       {showPosts && <YouTubePosts onClose={() => setShowPosts(false)} />}
 
