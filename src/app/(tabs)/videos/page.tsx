@@ -291,8 +291,8 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
 
   const pill = "flex h-12 min-w-12 items-center justify-center gap-2 rounded-full px-4 text-[13px] font-medium transition-colors active:bg-raised disabled:opacity-40";
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-bg animate-[fade_.2s_ease]" role="dialog" aria-modal="true" aria-label={job.title}>
-      <div className="mx-auto flex w-full max-w-[460px] flex-1 flex-col px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))]">
+    <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-bg animate-[fade_.2s_ease]" role="dialog" aria-modal="true" aria-label={job.title}>
+      <div className="mx-auto flex w-full max-w-[460px] flex-none flex-col px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between">
           <span className={`rounded-full px-2.5 py-1 text-[11.5px] font-medium ${job.kind === "ai" ? "bg-plum-tint text-plum" : "bg-teal-tint text-teal"}`}>
             {job.kind === "ai" ? "AI video" : "Clip"} · {ago(job.createdAt)}
