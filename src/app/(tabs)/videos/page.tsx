@@ -11,6 +11,7 @@ import { WebVideos } from "./WebVideos";
 import { CloudList } from "./CloudList";
 import { YouTubePosts } from "./YouTubePosts";
 import { RestoreKept } from "./RestoreKept";
+import { StyleFrames } from "./StyleFrames";
 
 const noop = () => () => {};
 
@@ -19,6 +20,7 @@ const STAGE: Record<VideoJob["stage"], string> = {
   queued: "Waiting its turn",
   framing: "Finding the best framing",
   rendering: "Rendering",
+  approve: "Waiting for your OK",
   ready: "Ready",
   failed: "Didn't finish",
 };
@@ -226,7 +228,7 @@ export default function VideosPage() {
                 </div>
                 <p className="mt-2 line-clamp-2 text-[13.5px] font-semibold leading-snug tracking-[-0.01em]">{j.title}</p>
                 <p className="mt-0.5 truncate text-[12px] text-ink-faint">
-                  {working ? STAGE[j.stage] : scheduled(j) && j.ytPublishAt ? `Goes live ${when(j.ytPublishAt)}` : ago(j.createdAt)}
+                  {working || j.stage === "approve" ? STAGE[j.stage] : scheduled(j) && j.ytPublishAt ? `Goes live ${when(j.ytPublishAt)}` : ago(j.createdAt)}
                 </p>
               </button>
             </li>
@@ -376,7 +378,8 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
         {job.ytState === "posted" && !scheduled(job) && <p className="mt-2 text-[12.5px] text-ink-soft">On YouTube as private: YouTube keeps app uploads private until it finishes reviewing Rupantar.</p>}
         {job.ytState === "failed" && <p className="mt-2 text-[12.5px] font-medium text-danger">{job.ytError || "Couldn't post to YouTube."}</p>}
 
-        {working && (
+        {job.stage === "approve" && <StyleFrames job={job} onDone={onClose} />}
+        {(working || job.stage === "approve") && (
           <div className="mt-3">
             <button
               type="button"

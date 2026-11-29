@@ -230,7 +230,7 @@ function steadyCss(ind: string) {
   return [
     `.cam{position:absolute!important;left:0!important;top:0!important;width:1080px!important;height:1920px!important;margin:0!important;-webkit-mask-image:linear-gradient(#000 0,#000 1400px,transparent 1480px);mask-image:linear-gradient(#000 0,#000 1400px,transparent 1480px)}`,
     `#root *{transition:none!important}`,
-    `section.clip{z-index:1!important}.cap{z-index:1000!important;pointer-events:none}.cap span{position:absolute;left:70px;right:70px;top:1500px;height:300px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:"Display"${ind},sans-serif;font-weight:800;font-size:76px;line-height:1.12;color:var(--ink);overflow:hidden}.cap b{color:var(--a1)}`,
+    `section.clip{z-index:1!important}.cap{z-index:1000!important;pointer-events:none}.cap span{position:absolute;left:70px;right:70px;top:1650px;transform:translateY(-50%);text-align:center;font-family:"Display"${ind},sans-serif;font-weight:800;font-size:76px;line-height:1.12;color:var(--ink)}.cap b{color:var(--a1)}`,
   ];
 }
 
@@ -245,6 +245,8 @@ window.__timelines["main"] = {seek:function(t,s){tl.seek(t,s);__hfCss(t);return 
 /** Brings a composition written before these fixes up to date, so kept videos get them without being designed again */
 export function steady(html: string): string {
   // The camera drift (a slow zoom on every scene) is gone: the frame stays still
+  // Captions centred without flex (flex dropped the space next to a highlighted word: "Line1 has")
+  html = html.replace(/(\.cap span\{position:absolute;left:70px;right:70px;)top:1500px;height:300px;display:flex;align-items:center;justify-content:center;([^}]*?)overflow:hidden\}/, "$1top:1650px;transform:translateY(-50%);$2}").replace(/(\.cap span\{[^}]*?);overflow:hidden\}/, "$1}");
   html = html.replace(/tl\.fromTo\(root\.querySelector\("\.cam"\),\{scale:1\},\{scale:1\.035,duration:[\d.]+,ease:"none"\},t0\);\n?/g, "");
   if (html.includes("__hfCss")) return html.includes("z-index:1000!important") ? html : html.replace(".cap{z-index:40;pointer-events:none}", "section.clip{z-index:1!important}.cap{z-index:1000!important;pointer-events:none}");
   const ind = /\.cap span\{[^}]*font-family:"Display"(,"Indic")?/.exec(html)?.[1] ?? "";

@@ -1190,7 +1190,8 @@ public class ClipsPlugin extends Plugin {
                 final String composition = html;
                 final long[][] hf = ranges;
                 final long ms = r.optLong("durationMs");
-                handler.post(() -> {
+                final boolean approve = composition != null && r.optBoolean("approve");
+                Runnable startRender = () -> {
                     job.stage = "queued";
                     job.percent = 0;
                     publishJobs(true);
@@ -1231,7 +1232,18 @@ public class ClipsPlugin extends Plugin {
                             makeAiOnMain(job, args, null);
                         });
                     });
-                });
+                };
+                if (approve) {
+                    // The brief's process: the plan and 3 style frames are checked in the app before anything is drawn
+                    handler.post(() -> {
+                        if (job.cancelled) return;
+                        job.stage = "approve";
+                        job.percent = 0;
+                        job.note = "Check the plan and 3 style frames, then draw the full video.";
+                        awaiting.put(job.id, startRender);
+                        publishJobs(true);
+                    });
+                } else handler.post(startRender);
             } catch (Exception e) {
                 String m = e.getMessage();
                 handler.post(() -> job.fail(m == null || m.isEmpty() ? "The AI video couldn't be made. Try again." : m));
@@ -1776,6 +1788,8 @@ public class ClipsPlugin extends Plugin {
     }
 
     private final List<Job> jobs = new ArrayList<>();
+    // AI videos waiting for the creator's OK on their style frames: the drawing that starts on approval
+    private final java.util.Map<String, Runnable> awaiting = new java.util.HashMap<>();
     private final java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
     private Job current;
     private boolean busy;
@@ -1962,6 +1976,24 @@ public class ClipsPlugin extends Plugin {
         } catch (Exception ignored) { }
     }
 
+    /** The creator OK'd the style frames: the full video is drawn */
+    @PluginMethod
+    public void approveJob(PluginCall call) {
+        String id = call.getString("id");
+        handler.post(() -> {
+            Runnable go = awaiting.remove(id);
+            Job target = null;
+            synchronized (jobs) { for (Job j : jobs) if (j.id.equals(id)) { target = j; break; } }
+            if (go == null || target == null || target.cancelled) {
+                call.reject("This video isn't waiting any more. Make it again.");
+                return;
+            }
+            target.note = null;
+            go.run();
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void listJobs(PluginCall call) {
         JSObject o = new JSObject();
@@ -1981,6 +2013,7 @@ public class ClipsPlugin extends Plugin {
             }
             if (target != null) {
                 target.cancelled = true;
+                awaiting.remove(target.id);
                 if (target == current) {
                     if (transformer != null) transformer.cancel();
                     if (premium != null) premium.stop();

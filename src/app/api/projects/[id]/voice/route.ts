@@ -266,6 +266,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       illustrations: illustrations.map((i) => ({ index: i, visual: plan.lines[i].visual })),
       engine,
       ...(engine === "rupantar" ? {} : { hfLines }),
+      // The brief's process: stop for the plan and 3 style frames before drawing (HyperFrames scenes can be previewed)
+      approve: engine !== "rupantar" && standing.approveStyleFrames,
+      loudness: { before: Number.isFinite(loud.before) ? +loud.before.toFixed(1) : null, target: standing.lufs },
       durationMs: performed.durationMs,
       hook: short.hook,
       lines: plan.lines.map((l, i) => ({ say: l.say, ...performed.timings[i], scene: l.scene })),

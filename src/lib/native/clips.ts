@@ -9,7 +9,7 @@ export type VideoJob = {
   projectId: string;
   projectTitle: string;
   shortIndex: number;
-  stage: "preparing" | "queued" | "framing" | "rendering" | "ready" | "failed";
+  stage: "preparing" | "queued" | "framing" | "rendering" | "approve" | "ready" | "failed";
   percent: number;
   path?: string;
   thumb?: string;
@@ -74,6 +74,8 @@ export interface ClipsPlugin {
   deleteJob(o: { id: string }): Promise<void>;
   /** Stops a video being made or waiting, and removes it (newer app builds) */
   cancelJob(o: { id: string }): Promise<void>;
+  /** The creator OK'd an AI video's style frames: draw the full video (app builds from Nov 30 2026) */
+  approveJob(o: { id: string }): Promise<void>;
   play(o: { path: string }): Promise<void>;
   lastCrash(): Promise<{ report?: string }>;
   cancel(): Promise<void>;
