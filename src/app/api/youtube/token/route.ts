@@ -21,10 +21,10 @@ export async function POST(request: Request) {
       const { data: gen } = await createAdmin().from("generations").select("output").eq("project_id", project.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
       const out = gen?.output as WeekOutput | undefined;
       const s = out?.shorts?.[body.shortIndex ?? 0];
-      tags = (out?.hashtags ?? []).map((h) => h.replace(/^#/, "")).slice(0, 8);
+      tags = cleanTags(out?.hashtags ?? []);
       if (s) {
         title = s.hook.replace(/\s+/g, " ").trim();
-        description = [s.caption || s.body, "", tags.map((t) => `#${t}`).join(" "), "#Shorts"].join("\n").trim();
+        description = [s.caption || s.body, "", tags.map((t) => `#${t.replace(/ /g, "")}`).join(" "), "#Shorts"].join("\n").trim();
       }
       // Free music that asks for a credit: the AI video made for this Short just before this one was saved
       const before = new Date((body.madeAt ?? Date.now()) + 60_000).toISOString();
@@ -42,4 +42,23 @@ export async function POST(request: Request) {
   });
   if (!t) return NextResponse.json({ error: "Connect your YouTube channel again from Profile." }, { status: 409 });
   return NextResponse.json({ accessToken: t.token, channel: t.channel, title: title || "My Short", description, tags });
+}
+
+/**
+ * YouTube rejects the whole upload ("invalidTags") for a tag with symbols such as < > , or "#", an over-long
+ * tag, or more than 500 characters of tags in all. Keeps letters and digits in any script, and spaces.
+ */
+function cleanTags(raw: string[]) {
+  const out: string[] = [];
+  let total = 0;
+  for (const h of raw) {
+    const t = String(h).replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 30).trim();
+    if (!t || out.some((o) => o.toLowerCase() === t.toLowerCase())) continue;
+    const cost = t.length + (t.includes(" ") ? 2 : 0) + (out.length ? 1 : 0);
+    if (total + cost > 400) break;
+    out.push(t);
+    total += cost;
+    if (out.length >= 8) break;
+  }
+  return out;
 }
