@@ -1,0 +1,6 @@
+# Keep the graph and its report (so a fresh clone or cloud session can use them straight away);
+# everything else is rebuilt by `graphify update .`
+graph.html
+cache/
+.graphify_*
+!.graphify_root

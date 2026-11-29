@@ -1,0 +1,8 @@
+node_modules/
+.next/
+android/
+mobile/
+public/
+*.lock
+package-lock.json
+tsconfig.tsbuildinfo
