@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "src/app/api/projects/[id]/voice/route.ts": {
-    "mtime": 1795978958.3279195,
-    "seen": 1795980077.314745,
-    "ast_hash": "98bcac3901892b1ecec50a92f85a607e",
+    "mtime": 1795980900.2956636,
+    "seen": 1795981212.1157482,
+    "ast_hash": "90037228f9593509c367fcc63cc807bf",
     "semantic_hash": ""
   },
   "src/app/api/projects/[id]/words/route.ts": {
@@ -1584,15 +1584,15 @@
     "semantic_hash": ""
   },
   "src/app/brief/page.tsx": {
-    "mtime": 1795978851.8328173,
-    "seen": 1795978918.053208,
-    "ast_hash": "fe2e618ac654579d79b0f450d473faf1",
+    "mtime": 1795980900.2952454,
+    "seen": 1795981212.1158156,
+    "ast_hash": "2fa46889d3ab947d8ed2e9da9516bc32",
     "semantic_hash": ""
   },
   "src/lib/brief.ts": {
-    "mtime": 1795978685.0415235,
-    "seen": 1795978918.0532684,
-    "ast_hash": "8c6058d30d94fb4b68edb25d96e637bb",
+    "mtime": 1795980900.2942712,
+    "seen": 1795981212.1159222,
+    "ast_hash": "9b4ba5b250cb272cac05d8a158af8b1f",
     "semantic_hash": ""
   },
   "src/lib/server/brief.ts": {
