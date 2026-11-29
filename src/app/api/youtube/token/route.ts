@@ -21,7 +21,10 @@ export async function POST(request: Request) {
       const { data: gen } = await createAdmin().from("generations").select("output").eq("project_id", project.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
       const out = gen?.output as WeekOutput | undefined;
       const s = out?.shorts?.[body.shortIndex ?? 0];
-      tags = cleanTags(out?.hashtags ?? []);
+      // The plan keeps one line of hashtags per Short ("#a #b #c"); use this Short's line, one tag per hashtag
+      const all = out?.hashtags ?? [];
+      const ownLine = all.length > 1 && typeof all[body.shortIndex ?? 0] === "string" ? [all[body.shortIndex ?? 0]] : all;
+      tags = cleanTags(ownLine.flatMap((h) => String(h).split(/[\s,]+/)));
       if (s) {
         title = s.hook.replace(/\s+/g, " ").trim();
         description = [s.caption || s.body, "", tags.map((t) => `#${t.replace(/ /g, "")}`).join(" "), "#Shorts"].join("\n").trim();
@@ -52,7 +55,7 @@ function cleanTags(raw: string[]) {
   const out: string[] = [];
   let total = 0;
   for (const h of raw) {
-    const t = String(h).replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 30).trim();
+    const t = String(h).replace(/[^\p{L}\p{M}\p{N}]+/gu, "").slice(0, 30);
     if (!t || out.some((o) => o.toLowerCase() === t.toLowerCase())) continue;
     const cost = t.length + (t.includes(" ") ? 2 : 0) + (out.length ? 1 : 0);
     if (total + cost > 400) break;
