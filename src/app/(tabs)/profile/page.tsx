@@ -37,6 +37,7 @@ export default function Profile() {
     { href: "/language/", tone: "teal", Icon: IconGlobe, label: "Language", value: lang.name },
     { href: "/language/", tone: "plum", Icon: IconScript, label: "Writing style", value: language === "en" ? "English" : STYLE_LABEL[style] },
     { href: "/formulas/", tone: "teal", Icon: IconSliders, label: "Formulas", value: "Your edits, saved" },
+    { href: "/library/", tone: "plum", Icon: IconSliders, label: "Scene library", value: "448 animations" },
     { href: "/voice/", tone: "coral", Icon: IconWave, label: "Your voice", value: "For AI videos" },
     { href: "/usage/", tone: "teal", Icon: IconChart, label: "Usage", value: "This month" },
     { href: "/plan/", tone: "amber", Icon: IconRupee, label: "Plan & billing", value: "" },
