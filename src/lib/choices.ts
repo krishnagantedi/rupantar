@@ -13,16 +13,14 @@ export const STEPS: StepInfo[] = [
     step: "engine", title: "How AI videos are drawn", what: "Pick one, make a video, compare. You can switch any time.",
     options: [
       { id: "rupantar", label: "Rupantar scenes", cost: "₹0 extra", note: "The built-in scenes: titles, counters, lists, charts, pictures. Draws fastest." },
-      { id: "hyperframes", label: "HyperFrames", cost: "About ₹40–70 per video with Claude Sonnet, ₹2–5 with Haiku (pick the designer below)", note: "Every line is designed as its own animated scene, starting from the closest Scene library design. No AI pictures. Takes a few minutes longer to draw." },
+      { id: "hyperframes", label: "HyperFrames", cost: "About ₹2–5 per video with Gemini Flash", note: "Every line is designed as its own animated scene, starting from the closest Scene library design. No AI pictures. Takes a few minutes longer to draw." },
       { id: "both", label: "Both in sync", cost: "About half the HyperFrames cost", note: "Lines that match a Scene library design use HyperFrames; the rest use Rupantar scenes, in one video." },
     ],
   },
   {
     step: "writing", title: "Writing scripts", what: "Turns a transcript into Shorts, titles, hashtags and AI video scripts.",
     options: [
-      { id: "auto", label: "Automatic (current setup)", cost: "Uses the server's default with fallbacks" },
-      { id: "claude-haiku", label: "Claude Haiku", cost: "About ₹0.3–1 per AI video", note: "Fast and cheap; good English and Hinglish" },
-      { id: "claude-sonnet", label: "Claude Sonnet", cost: "About ₹5–12 per AI video", note: "Best quality; what made your recent scripts" },
+      { id: "auto", label: "Automatic (Gemini Flash, then Sarvam)", cost: "About ₹0.5–2 per AI video" },
       { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹0.5–2 per AI video", note: "Cheap; sometimes busy" },
       { id: "sarvam", label: "Sarvam 105B", cost: "About ₹0.3–1 per AI video", note: "Indian languages; weaker at long scripts" },
     ],
@@ -30,9 +28,7 @@ export const STEPS: StepInfo[] = [
   {
     step: "planning", title: "Planning scenes", what: "Decides what appears on screen for each line: counters, lists, charts, on-person graphics.",
     options: [
-      { id: "auto", label: "Automatic (Claude Sonnet, then fallbacks)", cost: "About ₹5–10 per AI video" },
-      { id: "claude-sonnet", label: "Claude Sonnet", cost: "About ₹5–10 per AI video", note: "Best layouts" },
-      { id: "claude-haiku", label: "Claude Haiku", cost: "About ₹0.5–1 per AI video", note: "Simpler scenes" },
+      { id: "auto", label: "Automatic (Gemini Flash, then Sarvam)", cost: "About ₹0.5–2 per AI video" },
       { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹0.5–2 per AI video" },
       { id: "sarvam", label: "Sarvam 105B", cost: "About ₹0.3–1 per AI video", note: "Plainest scenes" },
     ],
@@ -40,9 +36,8 @@ export const STEPS: StepInfo[] = [
   {
     step: "premium", title: "HyperFrames scene designer", what: "The AI that designs HyperFrames scenes (when HyperFrames or Both is picked above).",
     options: [
-      { id: "claude-sonnet", label: "Claude Sonnet", cost: "About ₹40–70 per video", note: "Richest designs. One video cost ₹133 before scene design was trimmed" },
-      { id: "claude-haiku", label: "Claude Haiku", cost: "About ₹2–5 per video", note: "Plainer designs; good for testing" },
       { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹2–5 per video" },
+      { id: "sarvam", label: "Sarvam 105B", cost: "About ₹1–3 per video", note: "Often can't write scene code; plain scenes likely" },
     ],
   },
   {
@@ -77,7 +72,7 @@ export const STEPS: StepInfo[] = [
 ];
 
 export type Choices = Record<Step, string>;
-export const DEFAULTS: Choices = { engine: "rupantar", writing: "auto", planning: "auto", premium: "claude-sonnet", pictures: "on", music: "library", sfx: "on", transcribe: "sarvam", voice: "sarvam" };
+export const DEFAULTS: Choices = { engine: "rupantar", writing: "auto", planning: "auto", premium: "gemini-flash", pictures: "on", music: "library", sfx: "on", transcribe: "sarvam", voice: "sarvam" };
 
 /** Keeps only known steps and options */
 export function cleanChoices(raw: unknown): Choices {

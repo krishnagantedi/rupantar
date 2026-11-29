@@ -59,6 +59,8 @@ async function sarvam({ system, user, maxTokens }: Message): Promise<LlmResult> 
 }
 
 async function claude({ system, user, maxTokens, task, model: msg_model }: Message): Promise<LlmResult> {
+  // Switched off on the owner's request: Rupantar writes with Gemini, then Sarvam, never Claude
+  if (CLAUDE_OFF) throw new Error("Claude is switched off");
   // Writing the week uses CLAUDE_MODEL; planning video scenes uses CLAUDE_PLAN_MODEL (Sonnet by default)
   const model = msg_model ?? (task === "plan" ? process.env.CLAUDE_PLAN_MODEL || "claude-sonnet-5-5" : process.env.CLAUDE_MODEL || "claude-haiku-5-5");
   const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -149,6 +151,9 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
   return { text, model, tokensIn, tokensOut, costUsd };
 }
 
+/** The owner asked that Claude write nothing: no scripts, plans or scenes. Flip to false to allow it again. */
+const CLAUDE_OFF = true;
+
 /**
  * The service chosen in Settings for this step runs first; if it fails, the usual chain takes over so a video never
  * stops. "auto" keeps the server's default behaviour.
@@ -158,8 +163,8 @@ async function chosen(msg: Message): Promise<LlmResult | null> {
   const c = await choice(step).catch(() => "auto");
   if (c === "auto") return null;
   try {
-    if (c === "claude-haiku" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-haiku-5-5" });
-    if (c === "claude-sonnet" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-sonnet-5-5" });
+    if (!CLAUDE_OFF && c === "claude-haiku" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-haiku-5-5" });
+    if (!CLAUDE_OFF && c === "claude-sonnet" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-sonnet-5-5" });
     if (c === "gemini-flash" && process.env.GEMINI_API_KEY && (await geminiAllowed("text"))) return await gemini(msg);
     if (c === "sarvam") return await sarvam(msg);
   } catch (e) {
@@ -175,7 +180,8 @@ export async function complete(msg: Message): Promise<LlmResult> {
 }
 
 async function completeDefault(msg: Message): Promise<LlmResult> {
-  const provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
+  let provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
+  if (provider === "claude" && CLAUDE_OFF) provider = process.env.GEMINI_API_KEY ? "gemini" : "sarvam";
   if (provider === "claude") {
     try {
       return await claude(msg);
@@ -203,11 +209,11 @@ async function completeDefault(msg: Message): Promise<LlmResult> {
   return sarvam(msg);
 }
 
-/** Claude (the planning model, Sonnet) writes this, whatever the writing provider is; falls back to the usual chain */
+/** The planning writer: the service chosen for planning, else Claude when allowed, else Gemini then Sarvam */
 export async function completeWithClaude(msg: Message): Promise<LlmResult> {
   const picked = await chosen({ ...msg, purpose: msg.purpose ?? "planning" });
   if (picked) return picked;
-  if (process.env.ANTHROPIC_API_KEY) {
+  if (!CLAUDE_OFF && process.env.ANTHROPIC_API_KEY) {
     try {
       return await claude({ ...msg, task: "plan" });
     } catch (e) {
