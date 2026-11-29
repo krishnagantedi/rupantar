@@ -1,6 +1,7 @@
 import "server-only";
 import { completeWithClaude } from "@/lib/server/llm";
 import { libraryFor, librarySource } from "@/lib/server/library";
+import { graphicsFor, type Brief } from "@/lib/brief";
 import { mkdtemp, mkdir, writeFile, copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -25,6 +26,8 @@ export type Render = {
   audio?: string;
   /** Lines HyperFrames draws when it shares the video with Rupantar's scenes; all lines when missing */
   hfLines?: number[];
+  /** The creator's standing brief, when the composition is written */
+  brief?: Brief;
 };
 export type Scene = { css: string; html: string; js: string };
 
@@ -34,6 +37,24 @@ const sec = (ms: number) => +(ms / 1000).toFixed(2);
 function palette(r: Render) {
   const p = r.style?.palette ?? {};
   return { bg: String(p.bg ?? "#0B0F14"), surface: String(p.surface ?? "#15201C"), ink: String(p.ink ?? "#F5F7FA"), soft: String(p.soft ?? "#A3ADA8"), a1: String(p.a1 ?? "#00E5FF"), a2: String(p.a2 ?? "#FF2BD6") };
+}
+
+/** What the creator's brief asks of this line's scene */
+function briefFor(r: Render, i: number) {
+  const b = r.brief;
+  if (!b) return "";
+  const l = (r.lines ?? [])[i];
+  const rules = graphicsFor(b, l.say);
+  const last = i === (r.lines ?? []).length - 1;
+  return [
+    "",
+    "THE CREATOR'S BRIEF (follow it):",
+    b.style && b.style !== "my-style" ? `- Style: ${b.style}` : "",
+    rules.length ? `- This line triggers: ${rules.map((g) => `"${g.when}" → show ${g.show}`).join("; ")}. Make that the hero visual.` : "",
+    b.numbersBig && /\d/.test(l.say) ? "- Every number in this line is big animated text (count up)." : "",
+    b.spellings.length ? `- Spell these exactly: ${b.spellings.join(", ")}` : "",
+    last && b.cta ? `- The call to action on screen reads: "${b.cta}"` : "",
+  ].filter((x) => x !== "").join("\n");
 }
 
 /** One line's scene: the model sees the whole script for context and designs only this line */
@@ -46,7 +67,7 @@ export function scenePrompt(r: Render, i: number, design?: { title: string; desc
 
 THE VIDEO: "${r.hook ?? r.topic ?? ""}". The full script, for context: ${JSON.stringify(lines.map((x) => x.say))}
 THIS LINE (#${i + 1} of ${lines.length}, ${dur} s): "${l.say}"
-STORYBOARD for it (use its words, numbers, items and icons as the content; design the visuals yourself): ${JSON.stringify(l.scene)}
+STORYBOARD for it (use its words, numbers, items and icons as the content; design the visuals yourself): ${JSON.stringify(l.scene)}${briefFor(r, i)}
 ${design ? `START FROM THIS SCENE LIBRARY DESIGN: "${design.title}": ${design.description}
 Keep its look, layout idea and motion style, but rebuild it for this line: portrait 1080x1920, this line's words and numbers, the colour variables below, and the rules below. Its own page markup (#root, clips, data-start), page-wide styles, timeline setup and gsap.* / document.* calls are NOT used: translate its animations into tl.* calls on q(...) elements.${design.source ? `\nIts source, for reference:\n${design.source}` : ""}
 ` : ""}${i === lines.length - 1 ? "This is the CLOSING scene: one clear takeaway, very big, plus a short call to action (e.g. follow for more). Everything is in place by t0+1.2 and then holds completely still to the end, so the video ends clean, not mid-motion.\n" : ""}${prev ? `The previous scene used the "${prev}" layout: use a different layout.` : "This is the opening scene: make it a bold hook."}
@@ -272,14 +293,15 @@ export function assemble(r: Render, scenes: Scene[]) {
     const words = l.say.split(/\s+/).filter(Boolean);
     if (!words.length) return;
     const chunks: string[][] = [];
-    for (let k = 0; k < words.length; k += 3) chunks.push(words.slice(k, k + 3));
+    const per = r.brief?.wordsPerCaption ?? 3;
+    for (let k = 0; k < words.length; k += per) chunks.push(words.slice(k, k + per));
     const start = sec(l.startMs), end = i === lines.length - 1 ? total : Math.min(sec(l.endMs) + 0.15, at[i].to);
     let t = start;
     chunks.forEach((c) => {
       const d = ((end - start) * c.length) / words.length;
       const key = c.reduce((a, w) => (w.replace(/\W/g, "").length > a.replace(/\W/g, "").length ? w : a), "");
       const esc = (w: string) => w.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-      caps.push({ from: +t.toFixed(2), to: +(t + d).toFixed(2), html: c.map((w) => (w === key ? `<b>${esc(w)}</b>` : esc(w))).join(" ") });
+      caps.push({ from: +t.toFixed(2), to: +(t + d).toFixed(2), html: c.map((w) => (w === key && r.brief?.highlightKeyWords !== false ? `<b>${esc(w)}</b>` : esc(w))).join(" ") });
       t += d;
     });
   });

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getBuffer, putFile } from "@/lib/server/store";
 import { SCENES_REV, steady, writeComposition, type Render } from "@/lib/server/hyperframes";
 import { record } from "@/lib/server/usage";
+import { getBrief } from "@/lib/server/brief";
 
 // HyperFrames AI video for rendering on the phone: the AI designs each line (or, when both engines share the video,
 // its HyperFrames lines) as a scene starting from the closest Scene library design, and the phone plays the
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   if (!render.lines?.length || render.mode) return NextResponse.json({ error: "HyperFrames works on AI videos only." }, { status: 400 });
   try {
     // Fonts load from this site, since the phone opens the page with the site as its address
-    const made = await writeComposition(render);
+    const made = await writeComposition({ ...render, brief: await getBrief() });
     const html = made.html.replace(/assets\/fonts\//g, "/fonts/full/");
     await putFile(`hyperframes/${user}/${videoId}.r${SCENES_REV}.html`, html, "text/html");
     await record({ userId: user, video: videoId, kind: "hyperframes_scenes", usd: made.usd, detail: { lines: render.hfLines?.length ?? render.lines.length, designs: made.designs } });
