@@ -26,7 +26,8 @@ export default function Privacy() {
       <ul>
         <li>read your channel&rsquo;s name and picture, to show which channel is connected;</li>
         <li>list the videos you have uploaded and read their captions, only when you choose a video to turn into content;</li>
-        <li>upload a Short to your channel, only when you tap Post or schedule a post, with the title, description and time you approve.</li>
+        <li>upload a Short to your channel, only when you tap Post or schedule a post, with the title, description and time you approve;</li>
+        <li>show the Shorts on your channel with whether each is public, private or scheduled, and change a scheduled time, cancel a schedule or delete a Short, only when you tap that action under On YouTube.</li>
       </ul>
       <p>
         We store the access token Google gives us, encrypted, so we can do these things for you, plus the captions of videos you import, as your project&rsquo;s transcript. We don&rsquo;t read your
