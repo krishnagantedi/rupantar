@@ -1,8 +1,8 @@
 {
   ".claude/settings.json": {
-    "mtime": 1795923848.187879,
-    "seen": 1795923865.2973216,
-    "ast_hash": "8eafe95f2f857d090df6c04324b234d1",
+    "mtime": 1795923881.0187016,
+    "seen": 1795940113.798144,
+    "ast_hash": "0a0ef578e59e2bb38c69f1dcb49a0e1a",
     "semantic_hash": ""
   },
   ".github/workflows/android.yml": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "src/app/(tabs)/videos/page.tsx": {
-    "mtime": 1795923848.03649,
-    "seen": 1795923865.297357,
-    "ast_hash": "58134206b1499d2e2fd7429651ed7e8b",
+    "mtime": 1795940396.75994,
+    "seen": 1795940626.2940826,
+    "ast_hash": "d6522789417366dd130531bb9cc4b62d",
     "semantic_hash": ""
   },
   "src/app/api/account/route.ts": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "src/app/api/youtube/token/route.ts": {
-    "mtime": 1795923848.0397947,
-    "seen": 1795923865.2974055,
-    "ast_hash": "202a0d9a09a8fd874dff307201a9b45b",
+    "mtime": 1795940107.8944023,
+    "seen": 1795940113.798251,
+    "ast_hash": "3810b4d55a620f1a96f34c2a6c1a52a9",
     "semantic_hash": ""
   },
   "src/app/api/youtube/videos/route.ts": {
@@ -462,15 +462,15 @@
     "semantic_hash": ""
   },
   "src/app/privacy/page.tsx": {
-    "mtime": 1795462171.905313,
-    "seen": 1795923865.2974577,
-    "ast_hash": "121e6f4be182ba88abfebc3b09ae98fa",
+    "mtime": 1795940107.8944023,
+    "seen": 1795940113.7982693,
+    "ast_hash": "26733d136ed57552675fb2b78ebd6eaf",
     "semantic_hash": ""
   },
   "src/app/project/[id]/ClipMaker.tsx": {
-    "mtime": 1795923848.0397947,
-    "seen": 1795923865.2974596,
-    "ast_hash": "87e09ff4e3abf333edfeae9d827f225d",
+    "mtime": 1795940574.964445,
+    "seen": 1795940626.2941847,
+    "ast_hash": "73f4f123e3c3b1b795e436ef9707265c",
     "semantic_hash": ""
   },
   "src/app/project/[id]/ProjectView.tsx": {
@@ -546,9 +546,9 @@
     "semantic_hash": ""
   },
   "src/components/NativeBridge.tsx": {
-    "mtime": 1795462171.9059696,
-    "seen": 1795923865.297483,
-    "ast_hash": "f12007d4ea47cc8e9fefbe97c903991f",
+    "mtime": 1795940107.8944023,
+    "seen": 1795940113.798288,
+    "ast_hash": "62b00c577fe9c508e248f3936a65c769",
     "semantic_hash": ""
   },
   "src/components/ProjectMenu.tsx": {
@@ -702,9 +702,9 @@
     "semantic_hash": ""
   },
   "src/lib/native/clips.ts": {
-    "mtime": 1795923848.0397947,
-    "seen": 1795923865.2975235,
-    "ast_hash": "f4f54aa3fce43031ced5d1cc17e6aec0",
+    "mtime": 1795940385.2064188,
+    "seen": 1795940626.2942343,
+    "ast_hash": "5fb32abb721190d10299cd7eab952f69",
     "semantic_hash": ""
   },
   "src/lib/native/index.ts": {
@@ -918,9 +918,9 @@
     "semantic_hash": ""
   },
   "src/lib/sync.ts": {
-    "mtime": 1795923848.0397947,
-    "seen": 1795923865.297569,
-    "ast_hash": "991fd279bc3d7fc76a528c8d4b73c563",
+    "mtime": 1795940107.8944023,
+    "seen": 1795940113.798368,
+    "ast_hash": "27e82521caf9bba699138006e47a18c3",
     "semantic_hash": ""
   },
   "src/lib/upload.ts": {
@@ -1254,9 +1254,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795462171.8313124,
-    "seen": 1795923865.2976289,
-    "ast_hash": "f15aaa42d5d299d091b1171097ea56ad",
+    "mtime": 1795923891.0103436,
+    "seen": 1795940113.7984586,
+    "ast_hash": "41e7a1c6f38691a410196466f1c27879",
     "semantic_hash": ""
   },
   "infra/hyperframes/README.md": {
@@ -1509,6 +1509,42 @@
     "mtime": 1795462171.9092908,
     "seen": 1795923872.9855862,
     "ast_hash": "af5f46f4a52da0cbcdb82b1b8aacff81",
+    "semantic_hash": ""
+  },
+  "src/app/(tabs)/videos/RestoreKept.tsx": {
+    "mtime": 1795940396.759128,
+    "seen": 1795940626.2940738,
+    "ast_hash": "9bf7523a29c6461436248d4d80cecd11",
+    "semantic_hash": ""
+  },
+  "src/app/api/render/kept/route.ts": {
+    "mtime": 1795940107.8944023,
+    "seen": 1795940113.7982311,
+    "ast_hash": "ae8407e84ed90fde4eed7aadfbb65050",
+    "semantic_hash": ""
+  },
+  "src/app/api/reference-style/route.ts": {
+    "mtime": 1795940559.796116,
+    "seen": 1795940626.2941382,
+    "ast_hash": "7dd3eaca15de1ad36c1386bb3330b76d",
+    "semantic_hash": ""
+  },
+  "src/app/project/[id]/CopyStyle.tsx": {
+    "mtime": 1795940574.9478743,
+    "seen": 1795940626.2941856,
+    "ast_hash": "810a18981ad5d6d91d5a6359c1582975",
+    "semantic_hash": ""
+  },
+  "src/lib/server/referenceStyle.ts": {
+    "mtime": 1795940553.1464286,
+    "seen": 1795940626.294262,
+    "ast_hash": "2a94d79052f5e859203cebd921e7eec4",
+    "semantic_hash": ""
+  },
+  "docs/video-skills.md": {
+    "mtime": 1795940623.044553,
+    "seen": 1795940626.29437,
+    "ast_hash": "b9a0e3d2dc54513ac9c05c33b8838d65",
     "semantic_hash": ""
   }
 }
