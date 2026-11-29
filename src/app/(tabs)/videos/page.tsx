@@ -301,7 +301,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
         </div>
 
         {inline && src ? (
-          <div className="relative mx-auto mt-4 flex min-h-0 w-full flex-1 items-center justify-center">
+          <div className="relative mx-auto mt-4 flex h-[58dvh] w-full flex-none items-center justify-center">
             <video
               src={src}
               controls
@@ -321,7 +321,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
           disabled={!ready}
           onClick={() => (src ? setInline(true) : onAct("play"))}
           aria-label={ready ? "Play" : undefined}
-          className="relative mx-auto mt-4 flex min-h-0 w-full flex-1 items-center justify-center"
+          className="relative mx-auto mt-4 flex h-[58dvh] w-full flex-none items-center justify-center"
         >
           <span className="relative aspect-[9/16] h-full max-h-full max-w-full overflow-hidden rounded-[22px] border border-edge bg-raised">
             {job.thumb && (
