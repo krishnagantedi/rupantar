@@ -1,17 +1,17 @@
 # Graph Report - rupantar  (2026-11-29)
 
 ## Corpus Check
-- 262 files · ~243,472 words
+- 262 files · ~243,525 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 5, .example 1, .ico 1)
 
 ## Summary
-- 2389 nodes · 7436 edges · 107 communities (95 shown, 12 thin omitted)
+- 2389 nodes · 7439 edges · 107 communities (95 shown, 12 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 173 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `54c43681`
+- Built from commit: `43cfd545`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -142,8 +142,8 @@
   third_party/video-shotcraft/NOTICE.md → src/lib/web/motionPaint.ts
 - `video-shotcraft` --references--> `oscilloscope()`  [INFERRED]
   third_party/video-shotcraft/NOTICE.md → src/lib/web/motionPaint.ts
-- `run()` --indirect_call--> `project()`  [INFERRED]
-  src/components/formulas/ApplySheet.tsx → src/lib/web/explainerPaint.ts
+- `directorPrompt()` --calls--> `voiceRules()`  [EXTRACTED]
+  src/prompts/director.v1.ts → src/prompts/week.v1.ts
 
 ## Import Cycles
 - None detected.
@@ -163,8 +163,8 @@ Cohesion: 0.08
 Nodes (43): NewVideo(), Plan(), PAID, PlanView(), greeting(), HomeView(), Home(), Projects() (+35 more)
 
 ### Community 3 - "broll/route.ts"
-Cohesion: 0.10
-Nodes (37): maxDuration, Picks, POST(), Lines, maxDuration, NAMES, POST(), maxDuration (+29 more)
+Cohesion: 0.12
+Nodes (34): maxDuration, Picks, POST(), Lines, maxDuration, NAMES, POST(), maxDuration (+26 more)
 
 ### Community 4 - "youtube.ts"
 Cohesion: 0.09
@@ -175,16 +175,16 @@ Cohesion: 0.08
 Nodes (40): accentOf(), CAPTION_TYPES, CaptionEditor(), onPointerDown(), onPointerMove(), toggle(), update(), CaptionPreview() (+32 more)
 
 ### Community 6 - "store.ts"
-Cohesion: 0.10
-Nodes (43): maxDuration, POST(), DELETE(), GET(), GET(), GET(), maxDuration, POST() (+35 more)
+Cohesion: 0.11
+Nodes (28): GET(), maxDuration, creditLine(), fetchPcm(), findFree(), Hit, importFree(), rawSearch() (+20 more)
 
 ### Community 7 - "scenes.ts"
 Cohesion: 0.15
 Nodes (14): Badge, BadgeSchema, Beat, Graphic, PERSON_LOOKS, PersonMoment, Phrase, Reply (+6 more)
 
 ### Community 8 - "createClient"
-Cohesion: 0.10
-Nodes (24): nextConfig, next, @vercel/blob, DELETE(), POST(), POST(), DELETE(), PATCH() (+16 more)
+Cohesion: 0.08
+Nodes (43): nextConfig, next, @vercel/blob, DELETE(), POST(), POST(), DELETE(), PATCH() (+35 more)
 
 ### Community 9 - "dependencies"
 Cohesion: 0.10
@@ -207,8 +207,8 @@ Cohesion: 0.12
 Nodes (35): ShortRow(), TABS, TabsLayout(), Profile(), STYLE_LABEL, IconBell(), IconChart(), IconChevron() (+27 more)
 
 ### Community 14 - "tts.ts"
-Cohesion: 0.09
-Nodes (37): server-only, maxDuration, DELETE(), maxDuration, POST(), draw(), drawScene(), generate() (+29 more)
+Cohesion: 0.08
+Nodes (39): server-only, LANG, maxDuration, POST(), DELETE(), maxDuration, POST(), draw() (+31 more)
 
 ### Community 15 - "sarvam.ts"
 Cohesion: 0.12
@@ -303,8 +303,8 @@ Cohesion: 0.05
 Nodes (81): AiVideoError, allScenes(), one(), b64ToBytes(), illustrations(), makeExplainer(), sceneImage(), VoiceReply (+73 more)
 
 ### Community 45 - "[id]/voice/route.ts"
-Cohesion: 0.10
-Nodes (28): GET(), chooseIllustrations(), creatorBrief(), GET(), ICON_WORDS, keepAndSend(), maxDuration, Plan (+20 more)
+Cohesion: 0.12
+Nodes (25): GET(), chooseIllustrations(), creatorBrief(), ICON_WORDS, keepAndSend(), maxDuration, Plan, POST() (+17 more)
 
 ### Community 46 - "@mediapipe/tasks-vision"
 Cohesion: 0.67
@@ -540,13 +540,13 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.101) - this node is a cross-community bridge._
 - **Should `motionPainter` be split into smaller, more focused modules?**
   _Cohesion score 0.06839389321141146 - nodes in this community are weakly interconnected._
-- **Why does `motionPainter()` connect `motionPainter` to `styles.ts`, `explainerPainter`, `paint.ts`?**
-  _High betweenness centrality (0.078) - this node is a cross-community bridge._
+- **Why does `soft()` connect `motionPainter` to `[id]/voice/route.ts`, `store.ts`?**
+  _High betweenness centrality (0.073) - this node is a cross-community bridge._
 - **Should `createAdmin` be split into smaller, more focused modules?**
   _Cohesion score 0.1455026455026455 - nodes in this community are weakly interconnected._
-- **Why does `soft()` connect `motionPainter` to `[id]/voice/route.ts`, `store.ts`?**
-  _High betweenness centrality (0.064) - this node is a cross-community bridge._
+- **Why does `motionPainter()` connect `motionPainter` to `styles.ts`, `explainerPainter`, `paint.ts`?**
+  _High betweenness centrality (0.070) - this node is a cross-community bridge._
 - **Should `data.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.07796610169491526 - nodes in this community are weakly interconnected._
 - **Should `broll/route.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.10144927536231885 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.11707317073170732 - nodes in this community are weakly interconnected._
