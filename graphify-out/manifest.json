@@ -546,9 +546,9 @@
     "semantic_hash": ""
   },
   "src/components/NativeBridge.tsx": {
-    "mtime": 1795961639.9840589,
-    "seen": 1795963858.8514621,
-    "ast_hash": "f10614f519bd8b50deaaa3ab2237695d",
+    "mtime": 1795965751.9355674,
+    "seen": 1795967319.0664952,
+    "ast_hash": "4d2bd853c162f9eb26e806709e8b4a5b",
     "semantic_hash": ""
   },
   "src/components/ProjectMenu.tsx": {
@@ -768,9 +768,9 @@
     "semantic_hash": ""
   },
   "src/lib/server/hyperframes.ts": {
-    "mtime": 1795964481.2006924,
-    "seen": 1795964839.5440042,
-    "ast_hash": "755fe9b34144c1218f6f7e7882bf055d",
+    "mtime": 1795967281.1332927,
+    "seen": 1795967319.0665436,
+    "ast_hash": "c7e032f2ea9b6b341cdb68f27a92a1c7",
     "semantic_hash": ""
   },
   "src/lib/server/images.ts": {
