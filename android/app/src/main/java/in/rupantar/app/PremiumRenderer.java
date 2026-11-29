@@ -45,7 +45,9 @@ final class PremiumRenderer {
     // Scales the 1080x1920 page to fill the WebView, and loads every font now (a font used only in a later scene
     // would otherwise start loading when that scene appears, and its first frames would use a fallback)
     private static final String FIT =
-        "(function(){var w=window.innerWidth,h=window.innerHeight,s=w/1080;if(!w||!h)return 0;" +
+        // The view's real size in CSS px comes from Android (its pixels / devicePixelRatio): window.innerWidth can
+        // report the page's own 1080 px width instead, which left the page unscaled and cropped
+        "(function(){var dpr=window.devicePixelRatio||1,w=%d/dpr,h=%d/dpr,s=w/1080;if(!w||!h)return 0;" +
         "[document.documentElement,document.body].forEach(function(e){e.style.setProperty('width',w+'px','important');" +
         "e.style.setProperty('height',h+'px','important');e.style.setProperty('margin','0','important');e.style.setProperty('overflow','hidden','important');});" +
         "var r=document.getElementById('root');r.style.transformOrigin='0 0';r.style.transform='scale('+s+')';" +
@@ -122,7 +124,12 @@ final class PremiumRenderer {
     /** Scales the page once the WebView has its size (it can report 0 just after it's added, which scaled it to nothing) */
     private void fit(long since, Runnable go, Done done) {
         if (stopped) { finish(); done.done(0, "Cancelled"); return; }
-        web.evaluateJavascript(FIT, r -> {
+        if (web.getWidth() == 0 || web.getHeight() == 0) {
+            if (System.currentTimeMillis() - since > 15_000) { finish(); done.done(0, "The HyperFrames page had no size."); }
+            else main.postDelayed(() -> fit(since, go, done), 200);
+            return;
+        }
+        web.evaluateJavascript(String.format(Locale.US, FIT, web.getWidth(), web.getHeight()), r -> {
             if ("1".equals(r)) go.run();
             else if (System.currentTimeMillis() - since > 15_000) { finish(); done.done(0, "The HyperFrames page had no size (" + web.getWidth() + "x" + web.getHeight() + ")."); }
             else main.postDelayed(() -> fit(since, go, done), 200);
