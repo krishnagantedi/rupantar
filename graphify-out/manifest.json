@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "src/app/api/hyperframes/compose/route.ts": {
-    "mtime": 1795964481.2019813,
-    "seen": 1795964839.5438797,
-    "ast_hash": "aff79569b8122057e283319655f6c135",
+    "mtime": 1795969506.002378,
+    "seen": 1795969520.3073025,
+    "ast_hash": "ac75ea81d574fee4aff5c87e3d610325",
     "semantic_hash": ""
   },
   "src/app/api/hyperframes/route.ts": {
@@ -768,9 +768,9 @@
     "semantic_hash": ""
   },
   "src/lib/server/hyperframes.ts": {
-    "mtime": 1795967281.1332927,
-    "seen": 1795967319.0665436,
-    "ast_hash": "c7e032f2ea9b6b341cdb68f27a92a1c7",
+    "mtime": 1795969505.9999752,
+    "seen": 1795969520.3075602,
+    "ast_hash": "8f58de77ce3a03a3bde262cd9bccf5f9",
     "semantic_hash": ""
   },
   "src/lib/server/images.ts": {

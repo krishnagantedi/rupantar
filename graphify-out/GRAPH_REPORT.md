@@ -1,7 +1,7 @@
 # Graph Report - rupantar  (2026-11-29)
 
 ## Corpus Check
-- 262 files · ~243,525 words
+- 262 files · ~243,614 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 5, .example 1, .ico 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `43cfd545`
+- Built from commit: `19f5d475`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -537,15 +537,15 @@ Nodes (13): aws4fetch@^1.0.20, @capacitor/app@^8.1.2, @fontsource-variable/anek-
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `next` connect `createClient` to `createAdmin`, `data.ts`, `broll/route.ts`, `youtube.ts`, `store.ts`, `dependencies`, `NewView.tsx`, `icons.tsx`, `tts.ts`, `sarvam.ts`, `generation.ts`, `sign-in/page.tsx`, `app/layout.tsx`, `ReviewView.tsx`, `llm.ts`, `FormulaEditor.tsx`, `ProjectView.tsx`, `clips.ts`, `hyperframes/route.ts`, `ClipMaker.tsx`, `[id]/voice/route.ts`, `@supabase/ssr`, `ai-services/page.tsx`, `choices/route.ts`, `package.json`?**
-  _High betweenness centrality (0.101) - this node is a cross-community bridge._
+  _High betweenness centrality (0.100) - this node is a cross-community bridge._
 - **Should `motionPainter` be split into smaller, more focused modules?**
   _Cohesion score 0.06839389321141146 - nodes in this community are weakly interconnected._
-- **Why does `soft()` connect `motionPainter` to `[id]/voice/route.ts`, `store.ts`?**
-  _High betweenness centrality (0.073) - this node is a cross-community bridge._
-- **Should `createAdmin` be split into smaller, more focused modules?**
-  _Cohesion score 0.1455026455026455 - nodes in this community are weakly interconnected._
 - **Why does `motionPainter()` connect `motionPainter` to `styles.ts`, `explainerPainter`, `paint.ts`?**
   _High betweenness centrality (0.070) - this node is a cross-community bridge._
+- **Should `createAdmin` be split into smaller, more focused modules?**
+  _Cohesion score 0.1455026455026455 - nodes in this community are weakly interconnected._
+- **Why does `soft()` connect `motionPainter` to `[id]/voice/route.ts`, `store.ts`?**
+  _High betweenness centrality (0.065) - this node is a cross-community bridge._
 - **Should `data.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.07796610169491526 - nodes in this community are weakly interconnected._
 - **Should `broll/route.ts` be split into smaller, more focused modules?**
