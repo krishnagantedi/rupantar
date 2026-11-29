@@ -32,7 +32,7 @@ function chooseIllustrations(lines: PlannedLine[], most = 3) {
   }
   return picked.sort((a, b) => a - b);
 }
-import { EXPRESSIVE, performLines, VOICES, type ExpressiveId, type VoiceId } from "@/lib/server/tts";
+import { EXPRESSIVE, faster, performLines, VOICES, type ExpressiveId, type VoiceId } from "@/lib/server/tts";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 import { directExplainer, layOutTimes, timeWords, type ExplainerPlan } from "@/lib/server/explainer";
 import { scribeReady, scribeWords } from "@/lib/server/scribe";
@@ -165,6 +165,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
     // Music under the voice; timings don't change because the length doesn't
     // (speech-to-text and the presenter's lip sync keep the clean voice)
+    // Voice speed (AI services and costs): the whole take is made quicker, pitch kept, timings moved with it
+    const sped = faster(performed, Number(picks.voicespeed) || 1);
+    performed.wav = sped.wav;
+    performed.timings = sped.timings;
+    performed.durationMs = sped.durationMs;
     const cleanWav = performed.wav;
     const track = await musicTrack;
     if (track) performed.wav = mixWav(performed.wav, track.pcm);

@@ -49,7 +49,7 @@ THIS LINE (#${i + 1} of ${lines.length}, ${dur} s): "${l.say}"
 STORYBOARD for it (use its words, numbers, items and icons as the content; design the visuals yourself): ${JSON.stringify(l.scene)}
 ${design ? `START FROM THIS SCENE LIBRARY DESIGN: "${design.title}": ${design.description}
 Keep its look, layout idea and motion style, but rebuild it for this line: portrait 1080x1920, this line's words and numbers, the colour variables below, and the rules below. Its own page markup (#root, clips, data-start), page-wide styles, timeline setup and gsap.* / document.* calls are NOT used: translate its animations into tl.* calls on q(...) elements.${design.source ? `\nIts source, for reference:\n${design.source}` : ""}
-` : ""}${prev ? `The previous scene used the "${prev}" layout: use a different layout.` : "This is the opening scene: make it a bold hook."}
+` : ""}${i === lines.length - 1 ? "This is the CLOSING scene: one clear takeaway, very big, plus a short call to action (e.g. follow for more). Everything is in place by t0+1.2 and then holds completely still to the end, so the video ends clean, not mid-motion.\n" : ""}${prev ? `The previous scene used the "${prev}" layout: use a different layout.` : "This is the opening scene: make it a bold hook."}
 
 COLOURS: only these CSS variables: var(--bg) background, var(--surface) panels, var(--ink) text, var(--soft) soft text, var(--a1) accent, var(--a2) second accent.
 FONTS: font-family "Display" for headlines, "Body" for everything else.
@@ -69,8 +69,8 @@ RULES (this is a premium video: it must look far richer than a slide; a sparse s
   3. TYPOGRAPHY: the key phrase very big (110-190 px), revealed word by word or with a mask/slide; the key word in the accent with an underline or highlight bar that draws in.
 - At least 15 visible elements and at least 12 animations per scene. Small supporting details add richness: tags, arrows, sparkles, tick marks, labels, mini-stats, progress bars.
 - SHOW what is said: numbers count up (about 1 s), lists build item by item, comparisons split the screen, A→B moves along a drawn path (strokeDashoffset), growth draws a chart.
-- KEEP IT ALIVE: after the entrances, something keeps moving until the line ends: floating (y ±12 px, yoyo), pulsing glows, rotating rings, a cursor clicking, a progress bar filling. Use repeat with yoyo, but make every repeat finish before t0+${dur.toFixed(2)}.
-- DEPTH: soft shadows, slight 3D tilts (rotationX/rotationY up to 15° with transformPerspective:1200), parallax (background and foreground drift at different speeds).
+- THE FRAME STAYS STILL: the background and the layout never move, zoom, pan, tilt or drift. After the entrances only small details may move (a glow pulsing, a progress bar filling, a cursor clicking, a small icon bobbing ±6 px); every repeat finishes before t0+${dur.toFixed(2)}.
+- DEPTH from soft shadows and layering only (no 3D tilts, no parallax).
 - Motion: enter with overshoot (ease "back.out(1.6)" or "power4.out"), staggered about 0.12-0.2 s; first element by t0+0.15; nothing new after t0+${Math.max(0.5, dur - 0.5).toFixed(2)}. Don't animate the scene's exit or a whole-scene camera move: that is done for you.
 - Text 80 px from the sides. Never style #S itself with position, size or margin (it is placed for you); put a full-frame background element inside instead.
 - To rotate or scale anything inside an <svg>, give GSAP svgOrigin:"x y" in viewBox units (e.g. a clock hand turns around the clock's centre); a CSS transform-origin is ignored there.
@@ -209,7 +209,7 @@ function steadyCss(ind: string) {
   return [
     `.cam{position:absolute!important;left:0!important;top:0!important;width:1080px!important;height:1920px!important;margin:0!important;-webkit-mask-image:linear-gradient(#000 0,#000 1400px,transparent 1480px);mask-image:linear-gradient(#000 0,#000 1400px,transparent 1480px)}`,
     `#root *{transition:none!important}`,
-    `.cap{z-index:40;pointer-events:none}.cap span{position:absolute;left:70px;right:70px;top:1500px;height:300px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:"Display"${ind},sans-serif;font-weight:800;font-size:76px;line-height:1.12;color:var(--ink);overflow:hidden}.cap b{color:var(--a1)}`,
+    `section.clip{z-index:1!important}.cap{z-index:1000!important;pointer-events:none}.cap span{position:absolute;left:70px;right:70px;top:1500px;height:300px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:"Display"${ind},sans-serif;font-weight:800;font-size:76px;line-height:1.12;color:var(--ink);overflow:hidden}.cap b{color:var(--a1)}`,
   ];
 }
 
@@ -223,7 +223,9 @@ window.__timelines["main"] = {seek:function(t,s){tl.seek(t,s);__hfCss(t);return 
 
 /** Brings a composition written before these fixes up to date, so kept videos get them without being designed again */
 export function steady(html: string): string {
-  if (html.includes("__hfCss")) return html;
+  // The camera drift (a slow zoom on every scene) is gone: the frame stays still
+  html = html.replace(/tl\.fromTo\(root\.querySelector\("\.cam"\),\{scale:1\},\{scale:1\.035,duration:[\d.]+,ease:"none"\},t0\);\n?/g, "");
+  if (html.includes("__hfCss")) return html.includes("z-index:1000!important") ? html : html.replace(".cap{z-index:40;pointer-events:none}", "section.clip{z-index:1!important}.cap{z-index:1000!important;pointer-events:none}");
   const ind = /\.cap span\{[^}]*font-family:"Display"(,"Indic")?/.exec(html)?.[1] ?? "";
   return html
     .replace(/\.cam\{position:absolute!important;[^}]*\}/, "")
@@ -293,7 +295,6 @@ export function assemble(r: Render, scenes: Scene[]) {
       const d = +(to - from).toFixed(2);
       return `// scene ${i + 1}
 (function(t0,tl){const root=document.getElementById("s${i}");const q=(sel)=>root.querySelectorAll(sel);
-tl.fromTo(root.querySelector(".cam"),{scale:1},{scale:1.035,duration:${d},ease:"none"},t0);
 const report=(e)=>window.__hfErrors.push("scene ${i + 1}: "+(e&&e.message));
 // The scene's own code sees only its timeline and its elements: no page, window or global gsap to reach outside with
 (function(tl,q,t0,report,gsap,document,window,globalThis,self,parent,top,frames){try{${s.js}}catch(e){report(e)}})(tl,q,t0,report);

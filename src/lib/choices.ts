@@ -4,7 +4,7 @@
   rate in src/lib/server). "A typical AI video" = a 40-second Short with about 8 lines.
 */
 
-export type Step = "engine" | "writing" | "planning" | "premium" | "pictures" | "music" | "sfx" | "transcribe" | "voice";
+export type Step = "engine" | "voicespeed" | "writing" | "planning" | "premium" | "pictures" | "music" | "sfx" | "transcribe" | "voice";
 export type Option = { id: string; label: string; cost: string; note?: string };
 export type StepInfo = { step: Step; title: string; what: string; options: Option[]; fixed?: boolean };
 
@@ -15,6 +15,14 @@ export const STEPS: StepInfo[] = [
       { id: "rupantar", label: "Rupantar scenes", cost: "₹0 extra", note: "The built-in scenes: titles, counters, lists, charts, pictures. Draws fastest." },
       { id: "hyperframes", label: "HyperFrames", cost: "About ₹2–5 per video with Gemini Flash", note: "Every line is designed as its own animated scene, starting from the closest Scene library design. No AI pictures. Takes a few minutes longer to draw." },
       { id: "both", label: "Both in sync", cost: "About half the HyperFrames cost", note: "Lines that match a Scene library design use HyperFrames; the rest use Rupantar scenes, in one video." },
+    ],
+  },
+  {
+    step: "voicespeed", title: "Voice speed", what: "How fast the AI voice talks. The pitch stays natural; scenes and captions follow the new timing.",
+    options: [
+      { id: "1", label: "Normal", cost: "₹0" },
+      { id: "1.15", label: "Faster (15%)", cost: "₹0", note: "Recommended for Shorts" },
+      { id: "1.3", label: "Fastest (30%)", cost: "₹0", note: "Punchy; can feel rushed in Telugu or Hindi" },
     ],
   },
   {
@@ -72,7 +80,7 @@ export const STEPS: StepInfo[] = [
 ];
 
 export type Choices = Record<Step, string>;
-export const DEFAULTS: Choices = { engine: "rupantar", writing: "auto", planning: "auto", premium: "gemini-flash", pictures: "on", music: "library", sfx: "on", transcribe: "sarvam", voice: "sarvam" };
+export const DEFAULTS: Choices = { engine: "rupantar", voicespeed: "1.15", writing: "auto", planning: "auto", premium: "gemini-flash", pictures: "on", music: "library", sfx: "on", transcribe: "sarvam", voice: "sarvam" };
 
 /** Keeps only known steps and options */
 export function cleanChoices(raw: unknown): Choices {

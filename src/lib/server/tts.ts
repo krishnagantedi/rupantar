@@ -1,4 +1,5 @@
 import "server-only";
+import { speedUp } from "@/lib/server/tempo";
 import { scribeReady, scribeWords } from "@/lib/server/scribe";
 import type { LangId } from "@/lib/prefs";
 import { addSpend } from "@/lib/server/spend";
@@ -411,4 +412,17 @@ function resample(data: Buffer, from: number, to: number) {
     out.writeInt16LE(Math.round(data.readInt16LE(a * 2) * (1 - f) + data.readInt16LE(b * 2) * f), i * 2);
   }
   return out;
+}
+
+/** The finished voice made quicker (pitch kept), with every line's timing moved to match */
+export function faster<T extends { wav: string; timings: { startMs: number; endMs: number }[]; durationMs: number }>(v: T, factor: number): T {
+  if (!(factor > 1.01)) return v;
+  const { rate, data } = pcmOf(Buffer.from(v.wav, "base64"));
+  const sped = speedUp(data, factor);
+  return {
+    ...v,
+    wav: wavFile(sped, rate).toString("base64"),
+    timings: v.timings.map((t) => ({ startMs: Math.round(t.startMs / factor), endMs: Math.round(t.endMs / factor) })),
+    durationMs: Math.round(v.durationMs / factor),
+  };
 }
