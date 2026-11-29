@@ -200,7 +200,7 @@ async function freellm({ system, user, maxTokens }: Message): Promise<LlmResult>
     headers: { Authorization: `Bearer ${process.env.FREELLMAPI_KEY}`, "Content-Type": "application/json" },
     signal: AbortSignal.timeout(Math.min(150_000, 40_000 + maxTokens * 10)),
     body: JSON.stringify({
-      model: process.env.FREELLMAPI_MODEL || "free",
+      model: process.env.FREELLMAPI_MODEL || "auto",
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },
