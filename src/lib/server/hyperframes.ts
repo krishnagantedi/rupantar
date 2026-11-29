@@ -12,7 +12,7 @@ import path from "node:path";
 
 export const HF_VERSION = "0.9.91";
 /** Bumped when the scene prompt or assembly changes, so kept compositions are written again */
-export const SCENES_REV = 4;
+export const SCENES_REV = 5;
 
 type Line = { say: string; startMs: number; endMs: number; scene: Record<string, unknown> };
 export type Render = {
@@ -48,7 +48,7 @@ THE VIDEO: "${r.hook ?? r.topic ?? ""}". The full script, for context: ${JSON.st
 THIS LINE (#${i + 1} of ${lines.length}, ${dur} s): "${l.say}"
 STORYBOARD for it (use its words, numbers, items and icons as the content; design the visuals yourself): ${JSON.stringify(l.scene)}
 ${design ? `START FROM THIS SCENE LIBRARY DESIGN: "${design.title}": ${design.description}
-Keep its look, layout idea and motion style, but rebuild it for this line: portrait 1080x1920, this line's words and numbers, the colour variables below, and the rules below (its own script tags, timeline setup and fixed text are not used).${design.source ? `\nIts source, for reference:\n${design.source}` : ""}
+Keep its look, layout idea and motion style, but rebuild it for this line: portrait 1080x1920, this line's words and numbers, the colour variables below, and the rules below. Its own page markup (#root, clips, data-start), page-wide styles, timeline setup and gsap.* / document.* calls are NOT used: translate its animations into tl.* calls on q(...) elements.${design.source ? `\nIts source, for reference:\n${design.source}` : ""}
 ` : ""}${prev ? `The previous scene used the "${prev}" layout: use a different layout.` : "This is the opening scene: make it a bold hook."}
 
 COLOURS: only these CSS variables: var(--bg) background, var(--surface) panels, var(--ink) text, var(--soft) soft text, var(--a1) accent, var(--a2) second accent.
@@ -86,7 +86,7 @@ export function parseScene(text: string): Scene {
   return { css: part("css"), html: part("html"), js: part("js") };
 }
 
-const HARD = /empty|scripts|external|non-deterministic|parse/;
+const HARD = /empty|scripts|external|non-deterministic|parse|global code/;
 
 /** A plain scene for a line the model couldn't design, so one bad scene never sinks the whole video */
 function plainScene(l: Line): Scene {
@@ -131,6 +131,8 @@ export function checkScene(s: Scene): string[] {
   if (/<script|<img\s|<video|<audio|<link/i.test(s.html)) p.push("scripts or media in the html");
   if (/url\(\s*["']?http/i.test(s.css)) p.push("external assets in css");
   if (/Math\.random|Date\.|fetch\(|setTimeout|setInterval|requestAnimationFrame|window\.__timelines|gsap\.timeline/.test(s.js)) p.push("non-deterministic or timeline code");
+  // Global calls reach every scene and the captions (gsap.set("span",…) hides all text), so only tl and q are allowed
+  if (/\bgsap\.|document\.|window\./.test(s.js)) p.push("global code outside its scene");
   try {
     new Function("tl", "t0", "q", s.js);
   } catch {
@@ -146,8 +148,48 @@ export async function writeComposition(r: Render): Promise<{ html: string; usd: 
   const spent = { usd: 0, designs: [] as string[] };
   // Lines Rupantar's scenes draw get a plain stand-in (never shown, so never designed)
   const mine = r.hfLines ? new Set(r.hfLines) : null;
-  const scenes = await Promise.all(lines.map((l, i) => (mine && !mine.has(i) ? Promise.resolve(plainScene(l)) : writeScene(r, i, spent))));
+  const scenes = (await Promise.all(lines.map((l, i) => (mine && !mine.has(i) ? Promise.resolve(plainScene(l)) : writeScene(r, i, spent))))).map(contain);
   return { html: assemble(r, scenes), usd: spent.usd, designs: spent.designs };
+}
+
+/**
+ * Keeps a scene inside its own box. Designs adapted from the library bring their own page markup (a root, clips with
+ * their own times) and page-wide styles; any of that leaking out would hide or move every scene and the captions.
+ */
+export function contain(s: Scene): Scene {
+  const html = s.html
+    .replace(/\s(?:data-(?:start|duration|track-index|composition-id|width|height))="[^"]*"/gi, "")
+    .replace(/\sid="root"/gi, "")
+    .replace(/class="([^"]*)"/gi, (_, c: string) => `class="${c.split(/\s+/).filter((x) => x && x !== "clip" && x !== "cam" && x !== "cap" && x !== "wipe").join(" ")}"`);
+  return { ...s, html, css: scopeCss(s.css) };
+}
+
+/** Every rule's selectors start with #S; page-wide ones (html, body, :root, #root, *) become the scene itself */
+export function scopeCss(css: string): string {
+  const out: string[] = [];
+  let i = 0;
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  while (i < src.length) {
+    const open = src.indexOf("{", i);
+    if (open < 0) break;
+    const head = src.slice(i, open).trim();
+    // Find the matching close brace (at-rules hold nested blocks)
+    let depth = 1, j = open + 1;
+    while (j < src.length && depth) { if (src[j] === "{") depth++; else if (src[j] === "}") depth--; j++; }
+    const body = src.slice(open + 1, j - 1);
+    i = j;
+    if (!head) continue;
+    if (/^@(?:-webkit-)?keyframes/i.test(head)) { out.push(`${head}{${body}}`); continue; }
+    if (/^@media|^@supports/i.test(head)) { out.push(`${head}{${scopeCss(body)}}`); continue; }
+    if (head.startsWith("@")) continue; // @import, @font-face and the like aren't a scene's to add
+    const sels = head.split(",").map((x) => x.trim()).filter(Boolean).map((sel) => {
+      const bare = sel.replace(/^(?:html|body|:root|#root|\[data-composition-id[^\]]*\]|\*)(?=$|[\s>+~.:#\[])\s*>?\s*/i, "");
+      if (/^#S\b/.test(bare)) return bare;
+      return bare ? `#S ${bare}` : "#S";
+    });
+    out.push(`${[...new Set(sels)].join(",")}{${body}}`);
+  }
+  return out.join("\n");
 }
 
 /** Puts the scenes into one HyperFrames composition: sections on the timeline, camera drift, transitions, voice */
@@ -207,7 +249,9 @@ export function assemble(r: Render, scenes: Scene[]) {
       return `// scene ${i + 1}
 (function(t0,tl){const root=document.getElementById("s${i}");const q=(sel)=>root.querySelectorAll(sel);
 tl.fromTo(root.querySelector(".cam"),{scale:1},{scale:1.035,duration:${d},ease:"none"},t0);
-try{${s.js}}catch(e){}
+const report=(e)=>window.__hfErrors.push("scene ${i + 1}: "+(e&&e.message));
+// The scene's own code sees only its timeline and its elements: no page, window or global gsap to reach outside with
+(function(tl,q,t0,report,gsap,document,window,globalThis,self,parent,top,frames){try{${s.js}}catch(e){report(e)}})(tl,q,t0,report);
 })(${from},safe);`;
     })
     .join("\n");
@@ -224,6 +268,7 @@ ${capHtml}
 ${wipes}
 </div>
 <script>
+window.__hfErrors=[];window.addEventListener("error",function(e){window.__hfErrors.push(String(e.message))});
 const tl = gsap.timeline({ paused: true });
 function guard(v){if(v&&typeof v==="object")["onUpdate","onStart","onComplete"].forEach(function(k){var f=v[k];if(typeof f==="function")v[k]=function(){try{return f.apply(this,arguments)}catch(e){}}});return v}
 const safe={set:function(a,v,p){if(a)tl.set(a,guard(v),p);return safe},to:function(a,v,p){if(a)tl.to(a,guard(v),p);return safe},from:function(a,v,p){if(a)tl.from(a,guard(v),p);return safe},fromTo:function(a,f,v,p){if(a)tl.fromTo(a,f,guard(v),p);return safe}};
