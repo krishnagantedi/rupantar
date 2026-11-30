@@ -1,5 +1,6 @@
 "use client";
 
+import { CopyStyle } from "./CopyStyle";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { IconCheck, IconPlay, IconWave, IconSliders } from "@/components/icons";
@@ -363,7 +364,7 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
     const { Clips, startAi } = await import("@/lib/native/clips");
     // Newer app builds do every step on the phone's side, so locking the screen doesn't stop it
     try {
-      await startAi({
+      const job = await startAi({
         baseUrl: window.location.origin,
         body: { index, voice, preset: look.preset || null, type: look.type || null, presenter: false, look: aiStyle.look, mood: aiStyle.mood || null, brief: brief || null, music: aiStyle.music, sfx: aiStyle.sfx },
         title: short.hook,
@@ -372,6 +373,8 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
         shortIndex: index,
       });
       setStage({ kind: "queued", ai: true, note: "It keeps going if you lock the phone or switch apps. We'll notify you when it's ready." });
+      // Straight to Videos with this one open, so you can see it being made
+      router.push(`/videos/?open=${encodeURIComponent(job.id)}`);
       return;
     } catch (e) {
       if ((e as { code?: string }).code !== "UNIMPLEMENTED") {
@@ -553,6 +556,13 @@ export function ClipMaker({ projectId, projectTitle, index, short, segments, dur
             </>
           }
         >
+          <CopyStyle
+            onCopy={(c) => {
+              setLook({ preset: c.palette, type: c.type });
+              setAiStyle({ look: c.look, mood: c.mood, feel: c.feel, note: c.note, music: c.music, sfx: c.sfx });
+              setCapLook({ ...capLook, preset: c.palette, type: c.type, place: c.captionPlace });
+            }}
+          />
           <h3 className="text-[19px] font-semibold tracking-[-0.025em]">Style</h3>
           <div className="mb-9 mt-3 grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Style">
             {(

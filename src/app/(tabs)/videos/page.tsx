@@ -6,7 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { IconPlay, IconScript, IconUpload } from "@/components/icons";
 import { isApp } from "@/lib/native";
 import { useBackClose } from "@/lib/useBackClose";
-import { canEdit, plainError, type VideoJob } from "@/lib/native/clips";
+import { canEdit, canRetryClip, plainError, type VideoJob } from "@/lib/native/clips";
 import { WebVideos } from "./WebVideos";
 import { CloudList } from "./CloudList";
 import { YouTubePosts } from "./YouTubePosts";
@@ -85,18 +85,29 @@ export default function VideosPage() {
       const { Clips } = await import("@/lib/native/clips");
       setJobs((await Clips.listJobs()).jobs);
       handle = await Clips.addListener("jobs", ({ jobs }) => setJobs(jobs));
+      // "?open=<id>": a video just started elsewhere opens here with its progress
+      const id = new URLSearchParams(window.location.search).get("open");
+      if (id) setViewing(id);
     })();
     return () => handle?.remove();
   }, []);
 
   async function act(job: VideoJob, what: "play" | "share" | "delete" | "retry") {
-    const { Clips, retryAi } = await import("@/lib/native/clips");
+    const { Clips, retryAi, retryClip } = await import("@/lib/native/clips");
     try {
       if (what === "retry") {
-        if (await retryAi(job)) {
-          setViewing(null);
-          setNote("Making it again. It keeps going if you lock the phone.");
-        } else router.push(`/project/${job.projectId}/?clip=${job.shortIndex}`);
+        // Made again with the same settings as before; nothing to choose
+        const next = job.kind === "ai" ? await retryAi(job) : await retryClip(job);
+        if (!next) {
+          router.push(`/project/${job.projectId}/?clip=${job.shortIndex}`);
+          return;
+        }
+        setFilter("all");
+        setJobs((await Clips.listJobs()).jobs);
+        // The new one opens right away, so its progress is in front of you
+        setViewing(next.id);
+        setNote("Making it again with the same settings. It keeps going if you lock the phone or switch apps.");
+        return;
       }
       if (what === "play" && job.path) await Clips.play({ path: job.path });
       if (what === "share" && job.path) await Clips.share({ path: job.path, text: job.title });
@@ -355,7 +366,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
         {job.stage === "failed" && (
           <>
             <p className="mt-2 text-[12.5px] font-medium text-danger">{plainError(job.error) || STAGE.failed}</p>
-            {job.kind === "ai" ? (
+            {job.kind === "ai" || canRetryClip(job) ? (
               <button type="button" className="btn btn-teal mt-3 w-full" onClick={() => onAct("retry")}>
                 Try again
               </button>

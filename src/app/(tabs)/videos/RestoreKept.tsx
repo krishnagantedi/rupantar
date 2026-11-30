@@ -30,11 +30,11 @@ export function RestoreKept({ hereVideoIds }: { hereVideoIds: string[] }) {
   async function restore(list: Kept[]) {
     setBusy(true);
     setNote(null);
-    const { Clips } = await import("@/lib/native/clips");
+    const { startAi } = await import("@/lib/native/clips");
     let started = 0;
     for (const k of list) {
       try {
-        await Clips.makeAiFromServer({ projectId: k.projectId, projectTitle: k.projectTitle, shortIndex: k.shortIndex, title: k.title, baseUrl: window.location.origin, replay: k.videoId });
+        await startAi({ projectId: k.projectId, projectTitle: k.projectTitle, shortIndex: k.shortIndex, title: k.title, baseUrl: window.location.origin, replay: k.videoId });
         started++;
       } catch {
         /* one that can't start doesn't stop the rest */
