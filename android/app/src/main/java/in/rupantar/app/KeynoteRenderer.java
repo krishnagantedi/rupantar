@@ -3822,11 +3822,15 @@ final class KeynoteRenderer extends BitmapOverlay {
             text(c, plainOf(it.label), M + 104, y + 62, 34, bold, ink, 1, Paint.Align.LEFT, W - 2 * M - 140);
         }
         if (n == 0 && !l.sub.isEmpty()) text(c, l.sub, M, top + height + 70, 40, medium, soft, 1, Paint.Align.LEFT, W - 2 * M);
-        float rr = 60 + ease(clamp((s - 0.15f) / (1.5f * sTempo))) * 1700;
+        // The light opens from the top-left corner until its clear middle covers the far corner too
+        // (it stopped at 1700 px, short of the 2200 px diagonal, so the bottom of the frame stayed dark)
+        float open = ease(clamp((s - 0.15f) / (1.5f * sTempo)));
+        if (open >= 1) return;
+        float far = (float) Math.hypot(W, H) / 0.55f, rr = 60 + open * far;
         int night = dark ? 0xFF050506 : 0xFF0C0D10;
         p.setShader(new RadialGradient(0, 0, rr, new int[]{withAlpha(night, 0), withAlpha(night, 0), withAlpha(night, 0.97f)}, new float[]{0, 0.55f, 1}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, p);
-        if (rr < 1700) {
+        {
             p.setShader(new RadialGradient(0, 0, rr * 0.6f, 0x1FFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, p);
         }
