@@ -187,7 +187,7 @@ RULES (this is a premium video: it must look far richer than a slide; a sparse s
   2. HERO VISUAL, big (at least 700 px wide or tall): a custom inline-SVG illustration of what THIS line says, a literal or visual metaphor for its specific words (a lock for security, a seed growing for starting small, scissors for cutting cost, a bridge for connecting two things, a tower of blocks for building up...). Invent it from this line's meaning. Do NOT fall back to a generic phone, laptop, rocket, coin stack or bar chart unless the line is literally about one; those are overused and every video already has them. Detailed: several shapes, lines, small labels and icons, not one rounded box.
   3. TYPOGRAPHY: the key phrase very big (110-190 px), revealed word by word or with a mask/slide; the key word in the accent with an underline or highlight bar that draws in.
 - READABLE ON A PHONE: no text smaller than 32 px anywhere (labels, tags, chips, card titles 34-48 px; card body 36 px; key numbers 120 px or more). Fewer, bigger elements beat many tiny ones: at most 4 cards or items, each at least 300 px wide.
-- Keep text clear: never place a big faint background word or shape behind the headline or subtitle; if you use one, put it in a band the text does not cover. Headline and subtitle never overlap each other or other elements.
+- NO giant faint background words or letters anywhere (no ghost text like "INTACT" behind things). Headline at most 2 lines: size it so it fits (about 96-120 px for 2-4 words). Leave at least 60 px of empty space between the headline block and the visual below it, and between any two elements; labels, notes and handwritten annotations sit in empty space, never on top of cards or text. Every element stays inside x 60-1020. Headline and subtitle never overlap each other or other elements.
 - Every entrance finishes within 0.9 seconds of the scene starting. Stagger gaps between similar items (cards, rows, chips) are at most 0.08 s, so they all arrive together and none sits half-faded for long.
 - Animate only elements inside this scene, selected through q(...); never use bare tag names like "span" or "div".
 - At least 20 visible elements and at least 14 animations per scene. Small supporting details add richness: tags, arrows, sparkles, tick marks, labels, mini-stats, progress bars.
@@ -378,7 +378,7 @@ function steadyCss(ind: string) {
  * frame's own time, counted from the start of their scene.
  */
 const STEADY_JS = `function __hfCss(t){if(!document.getAnimations)return;document.getAnimations().forEach(function(a){try{var el=a.effect&&a.effect.target;var sec=el&&el.closest?el.closest("section.clip"):null;var s0=sec?parseFloat(sec.getAttribute("data-start"))||0:0;a.pause();a.currentTime=Math.max(0,(t-s0)*1000);}catch(e){}});}
-window.__timelines["main"] = {seek:function(t,s){tl.seek(t,s);__hfCss(t);if(typeof __drawFrames==="function")__drawFrames(t);return this},time:function(){return tl.time()},duration:function(){return tl.duration()}};`;
+window.__timelines["main"] = {seek:function(t,s){if(!window.__fitDone){window.__fitDone=1;try{__fitHeads()}catch(e){}}tl.seek(t,s);__hfCss(t);if(typeof __drawFrames==="function")__drawFrames(t);return this},time:function(){return tl.time()},duration:function(){return tl.duration()}};`;
 
 /**
  * Captions can't be touched by anything a scene brings (a stray <style>, a CSS animation, a transform): they sat
@@ -391,6 +391,12 @@ const CAP_LOCK = `.cap{animation:none!important;transform:none!important;scale:n
 const SEEDED = `(function(){var s=20261130;Math.random=function(){s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();`;
 /** The animation libraries every scene may use (MIT, kept on this site in public/libs) */
 const LIBS = ["rough-4.6.6", "flubber-0.4.2", "zdog-1.1.3"].map((f) => `<script src="/libs/${f}.js"></script>`).join("\n");
+/**
+ * Headlines that wrap past two lines run into the diagram under them: on the first frame (fonts loaded), each scene's
+ * headline is made smaller until it fits in two lines, and nothing is left wider than the frame.
+ */
+const FIT_HEADS = `function __fitHeads(){document.querySelectorAll("section .cam").forEach(function(cam){cam.querySelectorAll("h1,h2,.title,.headline,.hero-title,.big").forEach(function(h){var fs=parseFloat(getComputedStyle(h).fontSize)||0;if(!fs||h.closest(".cap"))return;for(var n=0;n<14;n++){var lh=parseFloat(getComputedStyle(h).lineHeight)||fs*1.1;var tooTall=h.offsetHeight>lh*2.3,tooWide=h.scrollWidth>Math.min(1000,h.offsetWidth+4)&&h.offsetWidth>0;if(!tooTall&&!tooWide)break;fs*=0.92;h.style.setProperty("font-size",fs+"px","important");}})})}`;
+
 /** Redraws of library output (flubber morphs, Zdog turns), run after every seek with the scene's own time */
 const FRAMES = `const __frames=[];function __drawFrames(t){for(var i=0;i<__frames.length;i++){var f=__frames[i];if(t<f.a-0.25||t>f.b+0.25)continue;try{f.fn(Math.min(Math.max(t-f.a,0),f.b-f.a))}catch(e){}}}`;
 
@@ -398,6 +404,7 @@ const FRAMES = `const __frames=[];function __drawFrames(t){for(var i=0;i<__frame
 export function steady(html: string): string {
   // The scene area was faded out with a CSS mask, which made the phone draw the captions in a separate layer that
   // came out squashed into a thin line: a plain clip and a soft band above the captions instead
+  if (!html.includes("__fitHeads")) html = html.replace('window.__timelines["main"] = {seek:function(t,s){', `${FIT_HEADS}\nwindow.__timelines["main"] = {seek:function(t,s){if(!window.__fitDone){window.__fitDone=1;try{__fitHeads()}catch(e){}}`);
   if (!html.includes("force3D: false")) html = html.replace("const tl = gsap.timeline({ paused: true });", "gsap.config({ force3D: false });\nconst tl = gsap.timeline({ paused: true });");
   if (html.includes(MASK)) html = html.split(MASK).join("clip-path:inset(0 0 440px 0)}").replace(/(<div class="wipe clip" id="w1")/, '<div class="band"></div>\n$1').replace("</style></head>", `\n.band{position:absolute;left:0;top:1380px;width:1080px;height:110px;background:linear-gradient(rgba(0,0,0,0),var(--bg));z-index:40;pointer-events:none}</style></head>`);
   html = html.split("l=l.filter(function(e){return e&&e.nodeType===1&&root.contains(e)})").join("l=l.filter(function(e){return e!=null&&(!e.nodeType||(e.nodeType===1&&root.contains(e)))})");
@@ -516,6 +523,7 @@ window.__hfErrors=[];window.addEventListener("error",function(e){window.__hfErro
 gsap.config({ force3D: false });
 const tl = gsap.timeline({ paused: true });
 ${FRAMES}
+${FIT_HEADS}
 function guard(v){if(v&&typeof v==="object")["onUpdate","onStart","onComplete"].forEach(function(k){var f=v[k];if(typeof f==="function")v[k]=function(){try{return f.apply(this,arguments)}catch(e){}}});return v}
 function inside(w,root){function pick(a){if(!root||a==null)return null;var l=typeof a==="string"?Array.prototype.slice.call(root.querySelectorAll(a)):(a.nodeType?[a]:(a.length!=null?Array.prototype.slice.call(a):[a]));l=l.filter(function(e){return e!=null&&(!e.nodeType||(e.nodeType===1&&root.contains(e)))});return l.length?l:null}return{set:function(a,v,p){a=pick(a);if(a)w.set(a,v,p);return this},to:function(a,v,p){a=pick(a);if(a)w.to(a,v,p);return this},from:function(a,v,p){a=pick(a);if(a)w.from(a,v,p);return this},fromTo:function(a,f,v,p){a=pick(a);if(a)w.fromTo(a,f,v,p);return this}}}
 const safe={set:function(a,v,p){if(a)tl.set(a,guard(v),p);return safe},to:function(a,v,p){if(a)tl.to(a,guard(v),p);return safe},from:function(a,v,p){if(a)tl.from(a,guard(v),p);return safe},fromTo:function(a,f,v,p){if(a)tl.fromTo(a,f,guard(v),p);return safe}};
