@@ -1,4 +1,5 @@
 import "server-only";
+import { betterHook } from "@/lib/hooks";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { z } from "zod";
 import type { Segment } from "@/lib/data";
@@ -21,6 +22,7 @@ const Written = z
 // One Short. Line numbers are optional here: a missing or garbled one is repaired from the text.
 const ShortItem = z.object({
   hook: Written,
+  hook_alt: z.string().nullish(),
   body: Written,
   cta: z.string().default(""),
   caption: z.string().default(""),
@@ -293,6 +295,11 @@ async function generateWeekNow(projectId: string, make: MakeSettings) {
       return [a, b];
     }
 
+    /** The second hook, only when it passes the same checks as the first (language, and no invented numbers) */
+    function checkedAlt(alt?: string | null) {
+      if (!alt?.trim()) return null;
+      return scriptProblems(language, style, [alt]).length || numberProblems(transcriptText, [alt]).length ? null : alt;
+    }
     /* Keeps up to the chosen number of scripts, skipping ones that repeat an earlier script's point or clip */
     function pickShorts(all: ShortItem[]) {
       const kept: { s: ShortItem; a: number; b: number }[] = [];
@@ -309,7 +316,7 @@ async function generateWeekNow(projectId: string, make: MakeSettings) {
       while (kept.length < want && spare.length) kept.push(spare.shift()!);
       kept.sort((x, y) => x.a - y.a);
       return kept.slice(0, want).map(({ s, a, b }) => ({
-        hook: fix(s.hook),
+        hook: fix(betterHook(s.hook, checkedAlt(s.hook_alt))),
         body: fix(s.body),
         cta: fix(s.cta),
         caption: fix(s.caption),
@@ -381,11 +388,11 @@ async function rewriteItemNow(projectId: string, kind: "short" | "post", index: 
     const lines = numbered(segments.slice(s.fromLine - 1, s.toLine));
     const res = await ask(
       rewriteShortPrompt(language, style, lines, `${s.hook}\n${s.body}\n${s.cta}`),
-      z.object({ hook: Written, body: Written, cta: z.string().default(""), caption: z.string().default("") }),
+      z.object({ hook: Written, hook_alt: z.string().nullish(), body: Written, cta: z.string().default(""), caption: z.string().default("") }),
       2500,
       usage,
     );
-    output.shorts[index] = { ...s, hook: fix(res.hook), body: fix(res.body), cta: fix(res.cta), caption: fix(res.caption), seconds: speakingSeconds(`${res.hook} ${res.body} ${res.cta}`) };
+    output.shorts[index] = { ...s, hook: fix(betterHook(res.hook, res.hook_alt && !scriptProblems(language, style, [res.hook_alt]).length && !numberProblems(plain(segments), [res.hook_alt]).length ? res.hook_alt : null)), body: fix(res.body), cta: fix(res.cta), caption: fix(res.caption), seconds: speakingSeconds(`${res.hook} ${res.body} ${res.cta}`) };
   } else {
     const p = output.posts[index];
     if (!p) throw new Error("No such post");
