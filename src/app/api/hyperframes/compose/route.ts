@@ -16,7 +16,8 @@ export async function POST(request: Request) {
   const { data: me } = await supabase.auth.getClaims();
   const user = me?.claims?.sub as string | undefined;
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  const videoId = String(((await request.json().catch(() => ({}))) as { videoId?: string }).videoId ?? "").replace(/[^\w~-]/g, "").slice(0, 60);
+  const sent = (await request.json().catch(() => ({}))) as { videoId?: string; plan?: Render & { mode?: string } };
+  const videoId = String(sent.videoId ?? "").replace(/[^\w~-]/g, "").slice(0, 60);
   if (!videoId) return NextResponse.json({ error: "Which video?" }, { status: 400 });
 
   // Kept designs are brought up to date (steady frames, caption band) each time, at no cost
@@ -24,8 +25,11 @@ export async function POST(request: Request) {
   if (keptHtml) return new Response(steady(keptHtml.toString()), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
   const kept = await getBuffer(`renders/${user}/${videoId}.json`).catch(() => null);
-  if (!kept) return NextResponse.json({ error: "This video's plan isn't kept any more. Make it again from its Short." }, { status: 404 });
-  const render = JSON.parse(kept.toString()) as Render & { mode?: string };
+  // Not kept (storage was down when the video was made): the phone sends the plan it was given
+  const fromPhone = !kept && sent.plan && typeof sent.plan === "object" && String(sent.plan.videoId ?? "") === videoId ? sent.plan : null;
+  if (!kept && !fromPhone) return NextResponse.json({ error: "This video's plan isn't kept any more. Make it again from its Short." }, { status: 404 });
+  const render = (kept ? JSON.parse(kept.toString()) : fromPhone) as Render & { mode?: string };
+  if (fromPhone) console.log("hyperframes plan sent by the phone", videoId);
   if (!render.lines?.length || render.mode) return NextResponse.json({ error: "HyperFrames works on AI videos only." }, { status: 400 });
   try {
     // Fonts load from this site, since the phone opens the page with the site as its address

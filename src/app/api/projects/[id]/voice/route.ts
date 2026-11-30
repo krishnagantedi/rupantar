@@ -389,6 +389,12 @@ const STOP = new Set(["that", "this", "with", "from", "have", "your", "they", "w
 
 /** Sends a finished video's plan to the phone and keeps a copy (with its voice), so it can be changed by typing */
 async function keepAndSend(userId: string | undefined, body: Record<string, unknown>) {
-  if (userId) await putFile(`renders/${userId}/${body.videoId}.json`, JSON.stringify(body), "application/json").catch((e) => console.warn("keeping the plan failed", e));
-  return NextResponse.json(body);
+  // When storage is down the plan isn't kept: the phone then sends it with its HyperFrames request instead
+  const kept = userId
+    ? await putFile(`renders/${userId}/${body.videoId}.json`, JSON.stringify(body), "application/json").then(
+        () => true,
+        (e) => (console.warn("keeping the plan failed", e), false),
+      )
+    : false;
+  return NextResponse.json({ ...body, kept });
 }

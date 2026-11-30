@@ -25,8 +25,14 @@ export async function putFile(path: string, body: Buffer | string, contentType: 
   // Signed first, then sent with a plain body so the size goes with it (R2 refuses uploads without one)
   const bytes = typeof body === "string" ? Buffer.from(body) : body;
   const signed = await s.client.sign(at(s.base, path), { method: "PUT", body: new Uint8Array(bytes), headers: { "Content-Type": contentType, "Content-Length": String(bytes.length) } });
-  const res = await fetch(signed.url, { method: "PUT", headers: signed.headers, body: new Uint8Array(bytes) });
-  if (!res.ok) throw new Error(`storage put ${res.status} ${(await res.text()).slice(0, 200)}`);
+  // Brief storage outages (503, 429, 500s) are tried again: a plan that isn't kept can't be designed by HyperFrames
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(signed.url, { method: "PUT", headers: signed.headers, body: new Uint8Array(bytes) }).catch(() => null);
+    if (res?.ok) return;
+    const busy = !res || res.status === 429 || res.status >= 500;
+    if (!busy || attempt >= 3) throw new Error(`storage put ${res?.status ?? "network"} ${res ? (await res.text()).slice(0, 200) : ""}`);
+    await new Promise((r) => setTimeout(r, 600 * 2 ** attempt));
+  }
 }
 
 /** The file as a stream with its size, or null when it isn't there */

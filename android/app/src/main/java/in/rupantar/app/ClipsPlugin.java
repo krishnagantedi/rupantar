@@ -1175,6 +1175,12 @@ public class ClipsPlugin extends Plugin {
                     try {
                         // An edited video is designed from its edited plan
                         JSONObject q = new JSONObject().put("videoId", replay != null ? replay : r.optString("videoId"));
+                        // Storage was down when the plan was made, so it isn't kept: send it along (without the voice)
+                        if (replay == null && r.has("kept") && !r.optBoolean("kept")) {
+                            JSONObject plan = new JSONObject(r.toString());
+                            plan.remove("audio");
+                            q.put("plan", plan);
+                        }
                         html = new String(post(base + "/api/hyperframes/compose/", q.toString(), 280_000), java.nio.charset.StandardCharsets.UTF_8);
                         if (!html.contains("__timelines")) throw new IllegalStateException(html.length() > 200 ? html.substring(0, 200) : html);
                         if ("both".equals(engine)) ranges = hfRanges(lines, r.optJSONArray("hfLines"), r.optLong("durationMs"));
