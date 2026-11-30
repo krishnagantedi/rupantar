@@ -15,7 +15,7 @@ import { choice } from "@/lib/server/choices";
 
 export type LlmResult = { text: string; model: string; tokensIn: number; tokensOut: number; costUsd: number };
 /** "plan": turning a script into scenes and shots (a faster, cheaper model does this well) */
-type Message = { system: string; user: string; maxTokens: number; task?: "write" | "plan"; model?: string; purpose?: "writing" | "planning" | "premium" };
+type Message = { system: string; user: string; maxTokens: number; task?: "write" | "plan"; model?: string; purpose?: "writing" | "planning" | "premium"; pro?: boolean };
 
 const INR_PER_USD = 88;
 
@@ -88,7 +88,7 @@ let busyUntil = 0;
 async function gemini(msg: Message): Promise<LlmResult> {
   // Premium users: Gemini Pro first. Everyone: the newest Flash, then the previous one if it's overloaded
   const flash = [process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.7-flash"];
-  const models = premiumNow() ? [process.env.GEMINI_PREMIUM_MODEL || "gemini-3.1-pro-preview", "gemini-3-pro-preview", ...flash] : flash;
+  const models = premiumNow() || msg.pro ? [process.env.GEMINI_PREMIUM_MODEL || "gemini-3.1-pro-preview", "gemini-3-pro-preview", ...flash] : flash;
   let last: unknown;
   for (const model of models) {
     try {
@@ -202,6 +202,7 @@ async function chosen(msg: Message): Promise<LlmResult | null> {
     if (!CLAUDE_OFF && c === "claude-haiku" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-haiku-5-5" });
     if (!CLAUDE_OFF && c === "claude-sonnet" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-sonnet-5-5" });
     if (c === "gemini-flash" && process.env.GEMINI_API_KEY && (await geminiAllowed("text"))) return await gemini(msg);
+    if (c === "gemini-pro" && process.env.GEMINI_API_KEY && (await geminiAllowed("text"))) return await gemini({ ...msg, pro: true });
     if (c === "sarvam") return await sarvam(msg);
   } catch (e) {
     console.error(`${c} (chosen for ${step}) failed, using the usual chain:`, e);

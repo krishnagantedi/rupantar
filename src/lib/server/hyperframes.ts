@@ -57,8 +57,59 @@ function briefFor(r: Render, i: number) {
   ].filter((x) => x !== "").join("\n");
 }
 
+
+/*
+  Variety: each scene of a video is given its own layout and motion style, drawn from these pools without repeats and in
+  a different order every video. The model only picks the hero visual; what it draws is decided by the line's meaning.
+*/
+const LAYOUTS = [
+  "split screen: two halves that contrast (left vs right, or top vs bottom)",
+  "one giant object in the centre with labels orbiting and pointing at it",
+  "diagonal composition: a bold band across the frame, text cascading down the slope",
+  "stacked cards fanning out like a hand of cards, each with its own mini-visual",
+  "a winding path or timeline running down the frame with stops along it",
+  "a large ring or gauge with data points and labels around its edge",
+  "a grid of 6-9 tiles that fill in one by one, each with a tiny icon",
+  "overlapping circles (a Venn) with the key phrase where they meet",
+  "rising steps or a staircase that the key phrase climbs",
+  "a spotlight on one huge word, small chips and tags drifting in around it",
+  "a conveyor: items travel from left to right through a machine or filter",
+  "a before/after wipe: one state is replaced by another with a sliding divider",
+  "a radial burst: shapes and lines radiate out from the centre",
+  "stacked horizontal bands of text, like a marquee, each band sliding in from a different side",
+  "layered windows or panels cascading, like app screens stacked with offsets",
+  "a hand-drawn feel: scribbled underlines, circles and arrows drawn around the key words",
+];
+const MOTIONS = [
+  "mask reveals and wipes (elements uncover by growing width or height)",
+  "elastic pop-ins with overshoot, staggered",
+  "stroke-drawing: lines, arrows and outlines draw themselves (strokeDashoffset)",
+  "word-by-word typewriter reveal with a highlight bar that sweeps",
+  "a staggered cascade from one side, each element sliding in a little after the last",
+  "scale-from-zero bursts with expanding rings",
+  "count-ups and progress bars filling",
+  "cards that flip or rotate in (rotation) and settle",
+  "bounce-drops from above that settle with a small rebound",
+  "slide-and-settle from alternating sides, like a zipper closing",
+];
+export type Concept = { layout: string; motion: string };
+
+/** Each scene gets a different layout and motion, shuffled per video, so videos don't repeat each other */
+export function concepts(count: number): Concept[] {
+  const shuffle = <T,>(a: T[]) => {
+    const b = [...a];
+    for (let i = b.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [b[i], b[j]] = [b[j], b[i]];
+    }
+    return b;
+  };
+  const L = shuffle(LAYOUTS), M = shuffle(MOTIONS);
+  return Array.from({ length: count }, (_, i) => ({ layout: L[i % L.length], motion: M[i % M.length] }));
+}
+
 /** One line's scene: the model sees the whole script for context and designs only this line */
-export function scenePrompt(r: Render, i: number, design?: { title: string; description: string; source: string }) {
+export function scenePrompt(r: Render, i: number, design?: { title: string; description: string; source: string }, concept?: Concept) {
   const lines = r.lines ?? [];
   const l = lines[i];
   const dur = sec(l.endMs - l.startMs);
@@ -72,6 +123,9 @@ ${design ? `START FROM THIS SCENE LIBRARY DESIGN: "${design.title}": ${design.de
 Keep its look, layout idea and motion style, but rebuild it for this line: portrait 1080x1920, this line's words and numbers, the colour variables below, and the rules below. Its own page markup (#root, clips, data-start), page-wide styles, timeline setup and gsap.* / document.* calls are NOT used: translate its animations into tl.* calls on q(...) elements.${design.source ? `\nIts source, for reference:\n${design.source}` : ""}
 ` : ""}${i === lines.length - 1 ? "This is the CLOSING scene: one clear takeaway, very big, plus a short call to action (e.g. follow for more). Everything is in place by t0+1.2 and then holds completely still to the end, so the video ends clean, not mid-motion.\n" : ""}${prev ? `The previous scene used the "${prev}" layout: use a different layout.` : "This is the opening scene: make it a bold hook."}
 
+${concept ? `THIS SCENE'S COMPOSITION (chosen so no two scenes or videos look alike; follow it): ${concept.layout}.
+THIS SCENE'S MOTION STYLE: ${concept.motion}. Let it drive how everything enters.
+` : ""}
 COLOURS: only these CSS variables: var(--bg) background, var(--surface) panels, var(--ink) text, var(--soft) soft text, var(--a1) accent, var(--a2) second accent.
 FONTS: font-family "Display" for headlines, "Body" for everything else.
 
@@ -86,9 +140,9 @@ Reply with exactly three tagged parts and nothing else:
 RULES (this is a premium video: it must look far richer than a slide; a sparse scene is a failure):
 - FILL THE FRAME. Use the whole area from y=160 to y=1440 (below 1440 is kept for captions). Three layers:
   1. BACKGROUND that moves the whole time: e.g. a huge soft gradient shape, a subtle grid or dotted field, big outlined numerals or words at 10% opacity, drifting rings or blobs. Built with CSS/SVG, slowly moving or rotating for the whole line.
-  2. HERO VISUAL, big (at least 700 px wide or tall): a custom inline-SVG illustration of what is said, e.g. a phone or laptop with UI inside, a person silhouette at a desk, a rising chart with axes and data points, a flow of connected nodes, a map with a moving path, a rocket, a stack of coins, a gauge, a funnel. Detailed: several shapes, lines, small labels and icons, not one rounded box.
+  2. HERO VISUAL, big (at least 700 px wide or tall): a custom inline-SVG illustration of what THIS line says, a literal or visual metaphor for its specific words (a lock for security, a seed growing for starting small, scissors for cutting cost, a bridge for connecting two things, a tower of blocks for building up...). Invent it from this line's meaning. Do NOT fall back to a generic phone, laptop, rocket, coin stack or bar chart unless the line is literally about one; those are overused and every video already has them. Detailed: several shapes, lines, small labels and icons, not one rounded box.
   3. TYPOGRAPHY: the key phrase very big (110-190 px), revealed word by word or with a mask/slide; the key word in the accent with an underline or highlight bar that draws in.
-- At least 15 visible elements and at least 12 animations per scene. Small supporting details add richness: tags, arrows, sparkles, tick marks, labels, mini-stats, progress bars.
+- At least 20 visible elements and at least 14 animations per scene. Small supporting details add richness: tags, arrows, sparkles, tick marks, labels, mini-stats, progress bars.
 - SHOW what is said: numbers count up (about 1 s), lists build item by item, comparisons split the screen, A→B moves along a drawn path (strokeDashoffset), growth draws a chart.
 - THE FRAME STAYS STILL: the background and the layout never move, zoom, pan, tilt or drift. After the entrances only small details may move (a glow pulsing, a progress bar filling, a cursor clicking, a small icon bobbing ±6 px); every repeat finishes before t0+${dur.toFixed(2)}.
 - DEPTH from soft shadows and layering only (no 3D tilts, no parallax).
@@ -119,28 +173,33 @@ function plainScene(l: Line): Scene {
   };
 }
 
-async function writeScene(r: Render, i: number, spent: { usd: number; designs: string[] }, plain: Set<Scene>): Promise<Scene> {
+async function writeScene(r: Render, i: number, spent: { usd: number; designs: string[] }, plain: Set<Scene>, concept: Concept): Promise<Scene> {
   const began = Date.now();
   const l = (r.lines ?? [])[i];
-  const pick = libraryFor(l.say, l.scene);
+  // A design another line of this video already uses is skipped, so no two scenes start from the same one
+  const pick = libraryFor(l.say, l.scene, new Set(spent.designs));
+  if (pick) spent.designs.push(pick.item.name); // recorded before any waiting, so the lines written in parallel see it
   const design = pick ? { title: pick.item.title, description: pick.item.description, source: await librarySource(pick.item) } : undefined;
-  if (pick) spent.designs.push(pick.item.name);
+  let best: { scene: Scene; problems: string[] } | null = null;
+  let feedback = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     // A second try only if it can finish inside the request's time
-    if (attempt > 0 && Date.now() - began > 110_000) break;
+    if (attempt > 0 && Date.now() - began > 100_000) break;
     try {
-      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with the three tagged parts only.", user: scenePrompt(r, i, design), maxTokens: 6000, task: "plan", purpose: "premium" });
+      const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with the three tagged parts only.", user: scenePrompt(r, i, design, concept) + feedback, maxTokens: 9000, task: "plan", purpose: "premium" });
       spent.usd += res.costUsd;
       const scene = parseScene(res.text);
       const problems = checkScene(scene);
       if (!problems.length) return scene;
       console.warn(`premium scene ${i + 1}: ${problems.join("; ")}`);
-      // Only thin: used as it is. A second paid try is only for a scene that can't be used at all
-      if (!problems.some((p) => HARD.test(p))) return scene;
+      // A usable but thin scene is kept as the fallback while a second, richer try is made
+      if (!problems.some((p) => HARD.test(p)) && (!best || problems.length <= best.problems.length)) best = { scene, problems };
+      feedback = `\n\nYOUR PREVIOUS ATTEMPT WAS NOT GOOD ENOUGH: ${problems.join("; ")}. Write it again from scratch and fix every one of these. Make it clearly richer: more distinct shapes and labels in the hero visual, more elements, more animations, and keep to the composition and motion style given above.`;
     } catch (e) {
       console.warn(`premium scene ${i + 1} failed`, e);
     }
   }
+  if (best) return best.scene;
   const p = plainScene((r.lines ?? [])[i]);
   plain.add(p);
   return p;
@@ -149,8 +208,8 @@ async function writeScene(r: Render, i: number, spent: { usd: number; designs: s
 export function checkScene(s: Scene): string[] {
   const p: string[] = [];
   if (!s.html.trim()) p.push("empty scene");
-  if ((s.html.match(/<[a-z]/gi) ?? []).length < 14) p.push("too sparse");
-  if ((s.js.match(/\b(?:to|from|fromTo|set)\(/g) ?? []).length < 8) p.push("too few animations");
+  if ((s.html.match(/<[a-z]/gi) ?? []).length < 18) p.push("too sparse");
+  if ((s.js.match(/\b(?:to|from|fromTo|set)\(/g) ?? []).length < 10) p.push("too few animations");
   if (/<script|<img\s|<video|<audio|<link/i.test(s.html)) p.push("scripts or media in the html");
   if (/url\(\s*["']?http/i.test(s.css)) p.push("external assets in css");
   if (/Math\.random|Date\.|fetch\(|setTimeout|setInterval|requestAnimationFrame|window\.__timelines|gsap\.timeline/.test(s.js)) p.push("non-deterministic or timeline code");
@@ -172,7 +231,8 @@ export async function writeComposition(r: Render): Promise<{ html: string; usd: 
   // Lines Rupantar's scenes draw get a plain stand-in (never shown, so never designed)
   const mine = r.hfLines ? new Set(r.hfLines) : null;
   const plain = new Set<Scene>();
-  const scenesRaw = await Promise.all(lines.map((l, i) => (mine && !mine.has(i) ? Promise.resolve(plainScene(l)) : writeScene(r, i, spent, plain))));
+  const plan = concepts(lines.length);
+  const scenesRaw = await Promise.all(lines.map((l, i) => (mine && !mine.has(i) ? Promise.resolve(plainScene(l)) : writeScene(r, i, spent, plain, plan[i]))));
   const scenes = scenesRaw.map(contain);
   // Nothing designed (usually the AI service is out of credit or busy): say so instead of a video of plain fallbacks
   const designed = (mine ? [...mine] : lines.map((_, i) => i)).filter((i) => !plain.has(scenesRaw[i]));

@@ -23,35 +23,41 @@ const LAYOUT_HINTS: Record<string, string> = {
 
 export type LibraryPick = { item: Item; score: number };
 
-/** The closest library design for a line, if any is a real match */
-export function libraryFor(say: string, scene: Record<string, unknown> | undefined): LibraryPick | null {
+/**
+ * A library design for a line. Not always the single closest one: that gave every video the same design for the same
+ * kind of line. Among the designs that match nearly as well, one is picked at random (weighted by how well it fits),
+ * and a design already used by another line of this video is skipped.
+ */
+export function libraryFor(say: string, scene: Record<string, unknown> | undefined, used: ReadonlySet<string> = new Set()): LibraryPick | null {
   const template = String(scene?.template ?? "");
   const want = [...words(say), ...words(JSON.stringify(scene ?? {})), ...words(LAYOUT_HINTS[template] ?? ""), ...words(LAYOUT_HINTS[template] ?? "")];
   if (!want.length) return null;
-  let best: LibraryPick | null = null;
+  const ranked: LibraryPick[] = [];
   for (const item of ITEMS) {
     const tags = new Set(item.tags.flatMap(words));
     const text = new Set(words(`${item.title} ${item.description}`));
     let score = 0;
     for (const w of want) score += tags.has(w) ? 3 : text.has(w) ? 1 : 0;
     if (item.type === "block") score += 1; // whole scenes adapt better than small effects
-    if (!best || score > best.score) best = { item, score };
+    if (score >= 6) ranked.push({ item, score });
   }
-  return best && best.score >= 6 ? best : null;
+  ranked.sort((a, b) => b.score - a.score);
+  if (!ranked.length) return null;
+  const fresh = ranked.filter((x) => !used.has(x.item.name));
+  const close = fresh.filter((x) => x.score >= ranked[0].score * 0.4).slice(0, 10);
+  const pool = close.length ? close : fresh.slice(0, 3);
+  if (!pool.length) return null;
+  let roll = Math.random() * pool.reduce((n, x) => n + x.score, 0);
+  for (const x of pool) if ((roll -= x.score) <= 0) return x;
+  return pool[0];
 }
 
 /**
- * Which lines HyperFrames draws when both engines share a video: the opening line and the lines with the
- * strongest library matches, about half of them, so the two take turns.
+ * Which lines HyperFrames draws when both engines share a video: every line. Rupantar's scenes stay only as the
+ * automatic stand-in for a line the scene designer could not produce, so one bad scene never sinks the video.
  */
 export function hyperframesLines(lines: { say: string; scene?: Record<string, unknown> }[]): number[] {
-  if (!lines.length) return [];
-  const scored = lines.map((l, i) => ({ i, s: libraryFor(l.say, l.scene)?.score ?? 0 }));
-  const take = Math.max(1, Math.round(lines.length / 2));
-  const chosen = new Set([0, ...scored.slice(1).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.i)].slice(0, take));
-  // Not enough matches: alternate from the start
-  for (let i = 0; chosen.size < take && i < lines.length; i += 2) chosen.add(i);
-  return [...chosen].sort((a, b) => a - b);
+  return lines.map((_, i) => i);
 }
 
 const cache = new Map<string, string>();

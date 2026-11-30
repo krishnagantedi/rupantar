@@ -14,7 +14,7 @@ export const STEPS: StepInfo[] = [
     options: [
       { id: "rupantar", label: "Rupantar scenes", cost: "₹0 extra", note: "The built-in scenes: titles, counters, lists, charts, pictures. Draws fastest." },
       { id: "hyperframes", label: "HyperFrames", cost: "About ₹2–5 per video with Gemini Flash", note: "Every line is designed as its own animated scene, starting from the closest Scene library design. No AI pictures. Takes a few minutes longer to draw." },
-      { id: "both", label: "Both in sync", cost: "About half the HyperFrames cost", note: "Lines that match a Scene library design use HyperFrames; the rest use Rupantar scenes, in one video." },
+      { id: "both", label: "HyperFrames, Rupantar as backup", cost: "Same as HyperFrames", note: "Every line is designed with HyperFrames. A line the designer can't finish falls back to a Rupantar scene, so a video never fails." },
     ],
   },
   {
@@ -36,7 +36,8 @@ export const STEPS: StepInfo[] = [
   {
     step: "premium", title: "HyperFrames scene designer", what: "The AI that designs HyperFrames scenes (when HyperFrames or Both is picked above).",
     options: [
-      { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹2–5 per video" },
+      { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹5–15 per video" },
+      { id: "gemini-pro", label: "Gemini Pro (strongest)", cost: "About ₹40–80 per video", note: "Richer, more inventive scenes. Costs several times more." },
       { id: "sarvam", label: "Sarvam 105B", cost: "About ₹1–3 per video", note: "Often can't write scene code; plain scenes likely" },
     ],
   },
@@ -72,7 +73,7 @@ export const STEPS: StepInfo[] = [
 ];
 
 export type Choices = Record<Step, string>;
-export const DEFAULTS: Choices = { engine: "rupantar", writing: "auto", planning: "auto", premium: "gemini-flash", pictures: "on", music: "library", sfx: "on", transcribe: "sarvam", voice: "sarvam" };
+export const DEFAULTS: Choices = { engine: "hyperframes", writing: "auto", planning: "auto", premium: "gemini-flash", pictures: "on", music: "library", sfx: "on", transcribe: "sarvam", voice: "sarvam" };
 
 /** Keeps only known steps and options */
 export function cleanChoices(raw: unknown): Choices {
