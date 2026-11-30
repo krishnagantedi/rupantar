@@ -365,8 +365,9 @@ export function scopeCss(css: string): string {
  */
 function steadyCss(ind: string) {
   return [
-    `.cam{position:absolute!important;left:0!important;top:0!important;width:1080px!important;height:1920px!important;margin:0!important;-webkit-mask-image:linear-gradient(#000 0,#000 1400px,transparent 1480px);mask-image:linear-gradient(#000 0,#000 1400px,transparent 1480px)}`,
+    `.cam{position:absolute!important;left:0!important;top:0!important;width:1080px!important;height:1920px!important;margin:0!important;clip-path:inset(0 0 440px 0)}`,
     `#root *{transition:none!important}`,
+    `.band{position:absolute;left:0;top:1380px;width:1080px;height:110px;background:linear-gradient(rgba(0,0,0,0),var(--bg));z-index:40;pointer-events:none}`,
     `section.clip{z-index:1!important}.cap{z-index:1000!important;pointer-events:none}.cap span{position:absolute;left:70px;right:70px;top:1650px;transform:translateY(-50%);text-align:center;font-family:"Display"${ind},sans-serif;font-weight:800;font-size:76px;line-height:1.12;color:var(--ink)}.cap b{color:var(--a1)}`,
   ];
 }
@@ -383,6 +384,7 @@ window.__timelines["main"] = {seek:function(t,s){tl.seek(t,s);__hfCss(t);if(type
  * Captions can't be touched by anything a scene brings (a stray <style>, a CSS animation, a transform): they sat
  * squashed into a thin line while a scene's animation played on them. Bigger too, with a soft halo to read on any scene.
  */
+const MASK = "-webkit-mask-image:linear-gradient(#000 0,#000 1400px,transparent 1480px);mask-image:linear-gradient(#000 0,#000 1400px,transparent 1480px)}";
 const CAP_LOCK = `.cap{animation:none!important;transform:none!important;scale:none!important;zoom:1!important;filter:none!important}.cap span{zoom:1!important;filter:none!important;animation:none!important;transform:translateY(-50%)!important;scale:none!important;rotate:none!important;translate:none!important;font-size:92px!important;line-height:1.08!important;letter-spacing:-0.01em;text-shadow:0 0 18px var(--bg),0 0 6px var(--bg),0 2px 0 var(--bg)}.cap b{animation:none!important;transform:none!important}`;
 
 /** Library code that reaches for chance gets the same numbers on every load, so every render of a frame matches */
@@ -394,6 +396,10 @@ const FRAMES = `const __frames=[];function __drawFrames(t){for(var i=0;i<__frame
 
 /** Brings a composition written before these fixes up to date, so kept videos get them without being designed again */
 export function steady(html: string): string {
+  // The scene area was faded out with a CSS mask, which made the phone draw the captions in a separate layer that
+  // came out squashed into a thin line: a plain clip and a soft band above the captions instead
+  if (!html.includes("force3D: false")) html = html.replace("const tl = gsap.timeline({ paused: true });", "gsap.config({ force3D: false });\nconst tl = gsap.timeline({ paused: true });");
+  if (html.includes(MASK)) html = html.split(MASK).join("clip-path:inset(0 0 440px 0)}").replace(/(<div class="wipe clip" id="w1")/, '<div class="band"></div>\n$1').replace("</style></head>", `\n.band{position:absolute;left:0;top:1380px;width:1080px;height:110px;background:linear-gradient(rgba(0,0,0,0),var(--bg));z-index:40;pointer-events:none}</style></head>`);
   html = html.split("l=l.filter(function(e){return e&&e.nodeType===1&&root.contains(e)})").join("l=l.filter(function(e){return e!=null&&(!e.nodeType||(e.nodeType===1&&root.contains(e)))})");
   if (!html.includes(".cap span{animation:none")) html = html.replace("</style></head>", `\n${CAP_LOCK}</style></head>`);
   if (!html.includes("function inside(")) {
@@ -501,10 +507,13 @@ ${LIBS}
 <audio id="voice" src="assets/voice.wav" data-start="0" data-duration="${total}" data-track-index="1"></audio>
 ${sections}
 ${capHtml}
+<div class="band"></div>
 ${wipes}
 </div>
 <script>
 window.__hfErrors=[];window.addEventListener("error",function(e){window.__hfErrors.push(String(e.message))});
+// 2D transforms only: GSAP's 3D ones make the phone's WebView draw elements in separate layers, which came out squashed
+gsap.config({ force3D: false });
 const tl = gsap.timeline({ paused: true });
 ${FRAMES}
 function guard(v){if(v&&typeof v==="object")["onUpdate","onStart","onComplete"].forEach(function(k){var f=v[k];if(typeof f==="function")v[k]=function(){try{return f.apply(this,arguments)}catch(e){}}});return v}
