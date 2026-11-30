@@ -7,6 +7,7 @@ import { IconPlay, IconScript, IconUpload } from "@/components/icons";
 import { isApp } from "@/lib/native";
 import { useBackClose } from "@/lib/useBackClose";
 import { canEdit, plainError, type VideoJob } from "@/lib/native/clips";
+import { titleTips } from "@/lib/hooks";
 import { WebVideos } from "./WebVideos";
 import { CloudList } from "./CloudList";
 import { YouTubePosts } from "./YouTubePosts";
@@ -569,6 +570,13 @@ function PostSheet({ job, onClose }: { job: VideoJob; onClose: () => void }) {
               Title
               <input className="mt-1 w-full rounded-xl border border-edge bg-raised px-3 py-2 text-[14px] font-normal" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
             </label>
+            {titleTips(title).length > 0 && (
+              <ul className="-mt-1.5 space-y-0.5 text-[11.5px] leading-snug text-ink-faint">
+                {titleTips(title).slice(0, 3).map((t) => (
+                  <li key={t}>• {t}</li>
+                ))}
+              </ul>
+            )}
             <label className="block text-[12px] font-semibold">
               Description
               <textarea className="mt-1 h-24 w-full rounded-xl border border-edge bg-raised px-3 py-2 text-[13px] font-normal" value={description} onChange={(e) => setDescription(e.target.value)} />

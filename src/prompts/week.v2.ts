@@ -6,8 +6,11 @@
 import { SHORT_LENGTHS, type ShortLength } from "@/lib/make";
 import type { LangId, WritingStyle } from "@/lib/prefs";
 import { voiceRules } from "./week.v1";
+import { hookGuide } from "@/lib/hooks";
 
-export const PROMPT_VERSION = "week.v2.3";
+export const PROMPT_VERSION = "week.v2.4";
+// v2.4: hooks built on 18 named formulas with rules; each script also gives a second hook on a different
+// formula, and the server keeps the stronger one (hook score, for hooks in English letters).
 // v2.3: first passing run (about 7 of 9 usable). Fixes: 12 scripts asked so 10 survive checks, no repeated
 // points, English words kept in English letters, CTAs must ask the viewer to act, hashtag rules.
 // v2.2: Shorts came back in English and copied the example hooks verbatim; a thread invented a number.
@@ -25,13 +28,8 @@ Rules you never break:
 - Never write labels like "Hook:", "Point 1:", "CTA:" inside the text.
 - Reply with one JSON object only, matching the format given. No text before or after it.`;
 
-const HOOK_GUIDE = `A hook is the first 3 seconds and must give the viewer a reason to keep watching. Pick the pattern that suits each moment:
-- lead with the most surprising number from that part of the transcript
-- state the creator's boldest or most contrarian opinion from that part, as a short claim
-- ask the viewer a direct question that the script then answers
-- name a common mistake or a warning
-- tease the outcome or result the script delivers
-Write every hook fresh from this video's content, under 14 words. Never reuse wording from these instructions.`;
+// Hook formulas and rules from youtube-agent-skill (MIT), see src/lib/hooks.ts
+const HOOK_GUIDE = hookGuide();
 
 function englishRule(language: LangId, style: WritingStyle) {
   if (language === "en" || style !== "mixed") return "";
@@ -61,13 +59,14 @@ ${HOOK_GUIDE}
 
 For each script:
 - "hook": newly written, following the guide above.
+- "hook_alt": a second hook for the same script, on a DIFFERENT formula from the guide.
 - "body": ${L.sentences} short spoken sentences, ${L.words} in total, that deliver the idea with its specific numbers or steps from the transcript, ending on a payoff line.
 - "cta": one closing line that asks the viewer to DO something, tied to THIS script: answer a specific question in the comments, save it, share it with a named kind of person, follow for part 2, or watch the full video. Never a wish or a hope ("I hope this helps" is not a CTA). No two scripts may share a CTA.
 - "caption": on-screen text, under 7 words, different from the hook.
 - "from_line" and "to_line": first and last line numbers used: ${lines[2]} lines, so to_line is from_line + ${lines[3]} to from_line + ${lines[4]}.
 
 Reply with this JSON shape, replacing every <...> with your writing, and include all ${count} scripts:
-{"shorts":[{"hook":"<new hook>","body":"<${L.sentences} spoken sentences>","cta":"<closing line>","caption":"<on-screen text>","from_line":<first line number>,"to_line":<last line number>}]}${finalRule(language, style)}`,
+{"shorts":[{"hook":"<new hook>","hook_alt":"<second hook, other formula>","body":"<${L.sentences} spoken sentences>","cta":"<closing line>","caption":"<on-screen text>","from_line":<first line number>,"to_line":<last line number>}]}${finalRule(language, style)}`,
   };
 }
 
@@ -108,8 +107,10 @@ ${HOOK_GUIDE}
 
 Body: 4 to 6 short spoken sentences, 70 to 110 words. CTA: one line that fits this script. Caption: under 7 words.
 
+Also give "hook_alt": a second hook on another formula from the guide.
+
 Reply with this JSON shape, replacing every <...>:
-{"hook":"<new hook>","body":"<4 to 6 spoken sentences>","cta":"<closing line>","caption":"<on-screen text>"}${finalRule(language, style)}`,
+{"hook":"<new hook>","hook_alt":"<second hook, other formula>","body":"<4 to 6 spoken sentences>","cta":"<closing line>","caption":"<on-screen text>"}${finalRule(language, style)}`,
   };
 }
 
