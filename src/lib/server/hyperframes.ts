@@ -3,6 +3,8 @@ import { completeWithClaude } from "@/lib/server/llm";
 import { libraryFor, librarySource } from "@/lib/server/library";
 import { graphicsFor, type Brief } from "@/lib/brief";
 import { motionCues, type Cue } from "@/lib/server/motionSound";
+import { geminiAllowed } from "@/lib/server/spend";
+import { choice } from "@/lib/server/choices";
 import { mkdtemp, mkdir, writeFile, copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -294,6 +296,11 @@ export function checkScene(s: Scene, tool?: Tool): string[] {
 export async function writeComposition(r: Render): Promise<{ html: string; usd: number; designs: string[]; cues: Cue[] }> {
   const lines = r.lines ?? [];
   if (!lines.length) throw new Error("no lines");
+  // Only Gemini can design scenes (Sarvam answers with notes, not HTML, so every scene came back empty): when the
+  // Gemini daily limit is used up, say so instead of spending on replies that can't be used
+  const designer = await choice("premium").catch(() => "auto");
+  if (designer !== "sarvam" && !(await geminiAllowed("text")))
+    throw new Error(`Gemini's daily spending limit (GEMINI_DAILY_USD, now $${process.env.GEMINI_DAILY_USD || 1.1}) is used up for today, so HyperFrames scenes can't be designed until midnight India time or until the limit is raised.`);
   const spent = { usd: 0, designs: [] as string[] };
   // Lines Rupantar's scenes draw get a plain stand-in (never shown, so never designed)
   const mine = r.hfLines ? new Set(r.hfLines) : null;
@@ -303,7 +310,7 @@ export async function writeComposition(r: Render): Promise<{ html: string; usd: 
   const scenes = scenesRaw.map(contain);
   // Nothing designed (usually the AI service is out of credit or busy): say so instead of a video of plain fallbacks
   const designed = (mine ? [...mine] : lines.map((_, i) => i)).filter((i) => !plain.has(scenesRaw[i]));
-  if (!designed.length) throw new Error("The AI scene designer isn't available right now (check the Anthropic credit), so no scenes were designed.");
+  if (!designed.length) throw new Error("The AI scene designer didn't return any usable scenes (Gemini may be busy or its daily limit used up), so no scenes were designed.");
   // Sounds on the moments things land in each scene (lines Rupantar's scenes draw aren't shown, so they get none)
   let cues: Cue[] = [];
   try {
