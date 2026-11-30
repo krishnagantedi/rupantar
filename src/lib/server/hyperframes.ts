@@ -205,7 +205,22 @@ export function parseScene(text: string): Scene {
     const m = new RegExp(`<${tag}>([\\s\\S]*?)(?:</${tag}>|<(?:css|html|js)>|$)`, "i").exec(text);
     return (m?.[1] ?? "").replace(/^\s*```[a-z]*\s*/i, "").replace(/```\s*$/, "").trim();
   };
-  return { css: part("css"), html: part("html"), js: part("js") };
+  const tagged = { css: part("css"), html: part("html"), js: part("js") };
+  if (tagged.html && tagged.js) return tagged;
+  // Some replies skip the tags and give markdown code blocks (```css / ```html / ```js) or one page with
+  // <style> and <script>: take the parts from those instead of losing the scene
+  const fence = (langs: string) => [...text.matchAll(new RegExp("```(?:" + langs + ")\\s*\\n([\\s\\S]*?)```", "gi"))].map((m) => m[1].trim()).join("\n");
+  let css = tagged.css || fence("css|scss"), html = tagged.html || fence("html|xml|svg"), js = tagged.js || fence("js|javascript|ts|typescript");
+  if (!html || !js) {
+    const page = html || text;
+    const style = [...page.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+    const script = [...page.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join("\n");
+    if (!css && style) css = style.trim();
+    if (!js && script) js = script.trim();
+    if (html || style || script) html = (html || page).replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "").replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "").replace(/<!doctype[^>]*>|<\/?(?:html|head|body)[^>]*>|<meta[^>]*>|<title>[\s\S]*?<\/title>/gi, "").trim();
+  }
+  if (!html && !js) console.warn("scene reply had no parts:", text.slice(0, 300).replace(/\s+/g, " "));
+  return { css, html, js };
 }
 
 const HARD = /empty|scripts|external|non-deterministic|parse|global code/;
@@ -241,7 +256,7 @@ async function writeScene(r: Render, i: number, spent: { usd: number; designs: s
       console.warn(`premium scene ${i + 1}: ${problems.join("; ")}`);
       // A usable but thin scene is kept as the fallback while a second, richer try is made
       if (!problems.some((p) => HARD.test(p)) && (!best || problems.length <= best.problems.length)) best = { scene, problems };
-      feedback = `\n\nYOUR PREVIOUS ATTEMPT WAS NOT GOOD ENOUGH: ${problems.join("; ")}. Write it again from scratch and fix every one of these. Make it clearly richer: more distinct shapes and labels in the hero visual, more elements, more animations, and keep to the composition, motion style and library given above.`;
+      feedback = `\n\nYOUR PREVIOUS ATTEMPT WAS NOT GOOD ENOUGH: ${problems.join("; ")}.${problems.includes("empty scene") ? " Your reply was missing its parts: answer with exactly <css>...</css>, <html>...</html> and <js>...</js>, nothing else." : ""} Write it again from scratch and fix every one of these. Make it clearly richer: more distinct shapes and labels in the hero visual, more elements, more animations, and keep to the composition, motion style and library given above.`;
     } catch (e) {
       console.warn(`premium scene ${i + 1} failed`, e);
     }
