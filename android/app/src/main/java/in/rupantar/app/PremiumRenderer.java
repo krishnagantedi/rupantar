@@ -126,7 +126,14 @@ final class PremiumRenderer {
         if (web == null) return;
         if (stopped) { finish(); done.done(0, "Cancelled"); return; }
         if (web.getWidth() == 0 || web.getHeight() == 0) {
-            if (System.currentTimeMillis() - since > 15_000) { finish(); done.done(0, "The HyperFrames page had no size."); }
+            // The screen isn't being laid out (phone locked or another app in front): size the page ourselves,
+            // since frames are drawn straight from it and don't need the screen
+            if (System.currentTimeMillis() - since > 1_000) {
+                web.measure(android.view.View.MeasureSpec.makeMeasureSpec(KeynoteRenderer.OUT_W, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(KeynoteRenderer.OUT_H, android.view.View.MeasureSpec.EXACTLY));
+                web.layout(0, 0, KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H);
+            }
+            if (System.currentTimeMillis() - since > 15_000) { finish(); done.done(0, "The HyperFrames page had no size. Keep Rupantar open on screen while it draws, then try again."); }
             else main.postDelayed(() -> fit(since, go, done), 200);
             return;
         }
