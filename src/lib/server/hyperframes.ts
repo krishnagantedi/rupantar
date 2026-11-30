@@ -304,6 +304,10 @@ window.__timelines["main"] = {seek:function(t,s){tl.seek(t,s);__hfCss(t);return 
 
 /** Brings a composition written before these fixes up to date, so kept videos get them without being designed again */
 export function steady(html: string): string {
+  if (!html.includes("function inside(")) {
+    html = html.replace(/\}\)\((\d+(?:\.\d+)?),safe\);/g, (_, f: string, o: number) => `})(${f},inside(safe,document.getElementById("s${(html.slice(0, o).match(/\/\/ scene (\d+)/g) ?? []).length ? (html.slice(0, o).match(/\/\/ scene (\d+)/g) ?? []).length - 1 : 0}")));`);
+    html = html.replace("const safe={set:", 'function inside(w,root){function pick(a){if(!root||a==null)return null;var l=typeof a==="string"?Array.prototype.slice.call(root.querySelectorAll(a)):(a.nodeType?[a]:(a.length!=null?Array.prototype.slice.call(a):[a]));l=l.filter(function(e){return e&&e.nodeType===1&&root.contains(e)});return l.length?l:null}return{set:function(a,v,p){a=pick(a);if(a)w.set(a,v,p);return this},to:function(a,v,p){a=pick(a);if(a)w.to(a,v,p);return this},from:function(a,v,p){a=pick(a);if(a)w.from(a,v,p);return this},fromTo:function(a,f,v,p){a=pick(a);if(a)w.fromTo(a,f,v,p);return this}}}\nconst safe={set:');
+  }
   // The camera drift (a slow zoom on every scene) is gone: the frame stays still
   // Captions centred without flex (flex dropped the space next to a highlighted word: "Line1 has")
   html = html.replace(/(\.cap span\{position:absolute;left:70px;right:70px;)top:1500px;height:300px;display:flex;align-items:center;justify-content:center;([^}]*?)overflow:hidden\}/, "$1top:1650px;transform:translateY(-50%);$2}").replace(/(\.cap span\{[^}]*?);overflow:hidden\}/, "$1}");
@@ -381,7 +385,7 @@ export function assemble(r: Render, scenes: Scene[]) {
 const report=(e)=>window.__hfErrors.push("scene ${i + 1}: "+(e&&e.message));
 // The scene's own code sees only its timeline and its elements: no page, window or global gsap to reach outside with
 (function(tl,q,t0,report,gsap,document,window,globalThis,self,parent,top,frames){try{${s.js}}catch(e){report(e)}})(tl,q,t0,report);
-})(${from},safe);`;
+})(${from},inside(safe,document.getElementById("s${i}")));`;
     })
     .join("\n");
   const wipeJs = lines.slice(1).map((_, k) => `tl.fromTo("#w${k + 1}",{x:-1080},{x:1080,duration:0.4,ease:"power3.inOut"},${wipeAt(k + 1)});`).join("\n");
@@ -400,6 +404,7 @@ ${wipes}
 window.__hfErrors=[];window.addEventListener("error",function(e){window.__hfErrors.push(String(e.message))});
 const tl = gsap.timeline({ paused: true });
 function guard(v){if(v&&typeof v==="object")["onUpdate","onStart","onComplete"].forEach(function(k){var f=v[k];if(typeof f==="function")v[k]=function(){try{return f.apply(this,arguments)}catch(e){}}});return v}
+function inside(w,root){function pick(a){if(!root||a==null)return null;var l=typeof a==="string"?Array.prototype.slice.call(root.querySelectorAll(a)):(a.nodeType?[a]:(a.length!=null?Array.prototype.slice.call(a):[a]));l=l.filter(function(e){return e&&e.nodeType===1&&root.contains(e)});return l.length?l:null}return{set:function(a,v,p){a=pick(a);if(a)w.set(a,v,p);return this},to:function(a,v,p){a=pick(a);if(a)w.to(a,v,p);return this},from:function(a,v,p){a=pick(a);if(a)w.from(a,v,p);return this},fromTo:function(a,f,v,p){a=pick(a);if(a)w.fromTo(a,f,v,p);return this}}}
 const safe={set:function(a,v,p){if(a)tl.set(a,guard(v),p);return safe},to:function(a,v,p){if(a)tl.to(a,guard(v),p);return safe},from:function(a,v,p){if(a)tl.from(a,guard(v),p);return safe},fromTo:function(a,f,v,p){if(a)tl.fromTo(a,f,guard(v),p);return safe}};
 ${js}
 ${capJs}
