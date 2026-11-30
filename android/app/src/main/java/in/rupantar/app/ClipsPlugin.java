@@ -1177,6 +1177,14 @@ public class ClipsPlugin extends Plugin {
                         if (!html.contains("__timelines")) throw new IllegalStateException(html.length() > 200 ? html.substring(0, 200) : html);
                         if ("both".equals(engine)) ranges = hfRanges(lines, r.optJSONArray("hfLines"), r.optLong("durationMs"));
                         job.note = null;
+                        // Sounds on what moves in the scenes are mixed into the kept voice track as the scenes are designed
+                        try {
+                            String key = replay != null ? replay : r.optString("videoId");
+                            JSONObject kept = new JSONObject(new String(get(base + "/api/render/?key=" + java.net.URLEncoder.encode(key, "UTF-8"), 120_000), java.nio.charset.StandardCharsets.UTF_8));
+                            if (kept.optInt("motionSound", 0) > 0 && kept.has("audio")) r.put("audio", kept.optString("audio"));
+                        } catch (Exception e) {
+                            android.util.Log.w("Rupantar", "motion sound not fetched: " + e.getMessage());
+                        }
                     } catch (Exception e) {
                         // The video is still made, with Rupantar's scenes
                         html = null;

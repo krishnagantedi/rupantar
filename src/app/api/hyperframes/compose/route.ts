@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getBuffer, putFile } from "@/lib/server/store";
 import { SCENES_REV, steady, writeComposition, type Render } from "@/lib/server/hyperframes";
 import { record } from "@/lib/server/usage";
+import { keepMotionSound } from "@/lib/server/motionSound";
 import { BRIEF_DEFAULTS, cleanBrief, type Brief } from "@/lib/brief";
 
 // HyperFrames AI video for rendering on the phone: the AI designs each line (or, when both engines share the video,
@@ -32,7 +33,13 @@ export async function POST(request: Request) {
     const made = await writeComposition({ ...render, brief: render.brief ? cleanBrief(render.brief) : BRIEF_DEFAULTS });
     const html = made.html.replace(/assets\/fonts\//g, "/fonts/full/");
     await putFile(`hyperframes/${user}/${videoId}.r${SCENES_REV}.html`, html, "text/html");
-    await record({ userId: user, video: videoId, kind: "hyperframes_scenes", usd: made.usd, detail: { lines: render.hfLines?.length ?? render.lines.length, designs: made.designs } });
+    // Sounds where things land in the scenes, mixed into the kept voice track the phone renders with
+    const sounds = await keepMotionSound(user, videoId, made.cues).catch((e) => {
+      console.warn("motion sound failed", e);
+      return 0;
+    });
+    console.log("motion sound", videoId, `${sounds} cues`);
+    await record({ userId: user, video: videoId, kind: "hyperframes_scenes", usd: made.usd, detail: { lines: render.hfLines?.length ?? render.lines.length, designs: made.designs, sounds: made.cues.length } });
     return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("hyperframes compose failed", e);

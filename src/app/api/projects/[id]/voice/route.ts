@@ -161,6 +161,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // Background music is fetched (or made, while the library is small) alongside the voice
     const picks = await getChoices();
     const effects = body.sfx === false || picks.sfx === "off" || standing.sfx === "none" ? Promise.resolve({}) : within(sfxSet(), 45_000);
+    // Sounds on what moves in HyperFrames scenes follow the same choice (added when the scenes are designed)
+    const sound = body.sfx === false || picks.sfx === "off" || standing.sfx === "none" ? "off" : standing.sfx === "few" ? "few" : "on";
     const musicTrack = body.music === false || picks.music === "off" ? Promise.resolve(null) : within(musicFor(musicMood(story ? ["cinematic"] : plan.moods)), 90_000);
     const performed = await performLines(spoken, language, speaker).catch((e) => {
       if (!("gemini" in speaker)) throw e;
@@ -260,6 +262,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       videoId,
       audio: performed.wav,
       format: "wav",
+      sound,
       theme: plan.theme,
       style: lookStyle,
       topic: plan.topic,

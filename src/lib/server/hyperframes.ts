@@ -2,6 +2,7 @@ import "server-only";
 import { completeWithClaude } from "@/lib/server/llm";
 import { libraryFor, librarySource } from "@/lib/server/library";
 import { graphicsFor, type Brief } from "@/lib/brief";
+import { motionCues, type Cue } from "@/lib/server/motionSound";
 import { mkdtemp, mkdir, writeFile, copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -92,7 +93,10 @@ const MOTIONS = [
   "bounce-drops from above that settle with a small rebound",
   "slide-and-settle from alternating sides, like a zipper closing",
 ];
-export type Concept = { layout: string; motion: string };
+/** Animation libraries loaded in every composition (MIT, full builds in public/libs), each driven by the timeline */
+export type Tool = "rough" | "flubber" | "zdog";
+const TOOLS: Tool[] = ["rough", "flubber", "zdog"];
+export type Concept = { layout: string; motion: string; tool?: Tool };
 
 /** Each scene gets a different layout and motion, shuffled per video, so videos don't repeat each other */
 export function concepts(count: number): Concept[] {
@@ -105,7 +109,47 @@ export function concepts(count: number): Concept[] {
     return b;
   };
   const L = shuffle(LAYOUTS), M = shuffle(MOTIONS);
-  return Array.from({ length: count }, (_, i) => ({ layout: L[i % L.length], motion: M[i % M.length] }));
+  // About half the scenes (a different share and order each video) get one of the libraries, never the same twice in a row
+  const share = 0.35 + Math.random() * 0.3;
+  const slots = shuffle(Array.from({ length: count }, (_, i) => i)).slice(0, Math.max(1, Math.round(count * share)));
+  const order = shuffle(TOOLS);
+  const tools: (Tool | undefined)[] = Array(count).fill(undefined);
+  slots.sort((a, b) => a - b).forEach((s, k) => {
+    let t = order[k % order.length];
+    if (s > 0 && tools[s - 1] === t) t = order[(k + 1) % order.length];
+    tools[s] = t;
+  });
+  return Array.from({ length: count }, (_, i) => ({ layout: L[i % L.length], motion: M[i % M.length], tool: tools[i] }));
+}
+
+/** How to use the library this scene is given; colours are literal because SVG attributes can't read CSS variables */
+function toolGuide(tool: Tool, pal: ReturnType<typeof palette>) {
+  const hex = `Colour values for its options (SVG attributes and canvas can't read CSS variables): ink ${pal.ink}, accent ${pal.a1}, second accent ${pal.a2}, panel ${pal.surface}, soft ${pal.soft}, background ${pal.bg}.`;
+  const frame = `frame(fn) runs fn(t) on every frame, with t = seconds since this scene began. Use it only to redraw this library's output, and keep it a pure function of t: the same t must always give the same picture (frames are rendered out of order).`;
+  if (tool === "rough")
+    return `THIS SCENE'S LIBRARY: rough.js (hand-drawn, sketchy shapes), loaded as \`rough\`. Make it part of the hero visual or the emphasis.
+- Put an empty <svg class="sk" width="..." height="..." viewBox="..."> in the html where the drawing goes.
+- const sk=q(".sk")[0]; const rc=rough.svg(sk); then draw and append, e.g. sk.appendChild(rc.rectangle(40,40,600,320,{seed:7,roughness:1.6,bowing:1.2,stroke:"${pal.a1}",strokeWidth:5,fill:"${pal.a2}",fillStyle:"hachure",hachureGap:14}));
+- Shapes: rectangle(x,y,w,h), circle(cx,cy,d), ellipse(cx,cy,w,h), line(x1,y1,x2,y2), linearPath([[x,y],...]), polygon([[x,y],...]), arc(cx,cy,w,h,start,stop,closed), curve([[x,y],...]), path("M ..."). fillStyle: hachure, solid, zigzag, cross-hatch, dots, dashed, zigzag-line.
+- ALWAYS give every shape its own seed (1-999), so it looks the same on every frame.
+- Draw it in like a pen: each appended shape is a <g>; for each p of g.querySelectorAll("path"): const L=p.getTotalLength(); tl.fromTo(p,{strokeDasharray:L,strokeDashoffset:L},{strokeDashoffset:0,duration:0.45,ease:"power2.out"},t0+0.3+k*0.06).
+- Good uses: circling or underlining the key word, hand-drawn arrows (a curve plus two short lines for the head), sketched boxes, a hatched bar chart, a doodled icon of what the line says.
+${hex}`;
+  if (tool === "flubber")
+    return `THIS SCENE'S LIBRARY: flubber (smooth shape morphing), loaded as \`flubber\`, plus frame(fn). Make a morph the hero moment.
+- An <svg> with a <path class="m" d="..."/> in the html.
+- const mix=flubber.interpolate(shapeA, shapeB, {maxSegmentLength:6}); shapes are SVG path strings or point arrays [[x,y],...]. Also flubber.toCircle(path,cx,cy,r), flubber.fromCircle(cx,cy,r,path), flubber.toRect(path,x,y,w,h), flubber.fromRect(x,y,w,h,path), flubber.separate(path,[paths]) and flubber.combine([paths],path) (one shape splitting into many, or many merging into one: these return a list of interpolators, one per <path>), flubber.interpolateAll([...],[...]).
+- Drive it with frame: frame(t=>{const p=Math.min(1,Math.max(0,(t-0.4)/0.9));const e=p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;q(".m")[0].setAttribute("d",mix(e));}); chain several (A→B at 0.4 s, B→C at 1.8 s) by picking the interpolator from t.
+- Morph between shapes that mean something for this line: a seed into a tree, a messy blob into a neat square, a crack closing, a circle becoming a heart or a tick, a bar turning into an arrow. Draw both shapes in detail.
+- ${frame}
+${hex}`;
+  return `THIS SCENE'S LIBRARY: Zdog (flat, friendly pseudo-3D), loaded as \`Zdog\`, plus frame(fn). Make a 3D object the hero visual.
+- A <svg class="z" width="760" height="760"></svg> (or a <canvas class="z" width="760" height="760">) in the html where the object goes.
+- const illo=new Zdog.Illustration({element:q(".z")[0],zoom:1.5}); then build: new Zdog.Box({addTo:illo,width:120,height:120,depth:120,stroke:false,color:"${pal.a1}",leftFace:"${pal.a2}",rightFace:"${pal.surface}",topFace:"${pal.ink}"}); also Zdog.Ellipse({diameter,quarters,stroke}), Zdog.Rect, Zdog.RoundedRect({cornerRadius}), Zdog.Polygon({sides,radius}), Zdog.Shape({path:[{x,y,z},...],stroke,closed}), Zdog.Hemisphere, Zdog.Cone, Zdog.Cylinder({diameter,length}), Zdog.Anchor and Zdog.Group to group parts; place parts with translate:{x,y,z} and rotate:{x,y,z}, fill:true for solid shapes. Build something specific to this line (a house, a trophy, a key, a gift, a globe of rings, stacked blocks), with at least 8 parts.
+- Never use dragRotate, resize, Zdog.Ticker or any loop. Turn it only through frame: frame(t=>{illo.rotate.y=-0.5+t*0.6;illo.rotate.x=-0.25;illo.updateRenderGraph();}); a slow turn, no faster than 0.8 per second.
+- Bring the whole object in with a timeline tween on its element: tl.from(q(".z"),{scale:0.6,opacity:0,duration:0.6,ease:"back.out(1.6)"},t0+0.15). This object may turn; the frame and the layout still stay still.
+- ${frame}
+${hex}`;
 }
 
 /** One line's scene: the model sees the whole script for context and designs only this line */
@@ -125,7 +169,7 @@ Keep its look, layout idea and motion style, but rebuild it for this line: portr
 
 ${concept ? `THIS SCENE'S COMPOSITION (chosen so no two scenes or videos look alike; follow it): ${concept.layout}.
 THIS SCENE'S MOTION STYLE: ${concept.motion}. Let it drive how everything enters.
-` : ""}
+` : ""}${concept?.tool ? `\n${toolGuide(concept.tool, palette(r))}\n` : ""}
 COLOURS: only these CSS variables: var(--bg) background, var(--surface) panels, var(--ink) text, var(--soft) soft text, var(--a1) accent, var(--a2) second accent.
 FONTS: font-family "Display" for headlines, "Body" for everything else.
 
@@ -135,7 +179,7 @@ Reply with exactly three tagged parts and nothing else:
 <js>...</js>
 - html: the scene's content (no wrapper; it goes inside a full-frame 1080x1920 box). Draw every visual with HTML/CSS/inline SVG: shapes, icons, charts, arrows. No images.
 - css: scope EVERY selector under #S (replaced with the scene's id), e.g. "#S .title{...}". Position elements absolutely in px.
-- js: GSAP calls on the existing paused timeline \`tl\`, with times as \`t0 + seconds\` (t0 = when this line starts). Select elements with q(".title") (scoped to this scene). Only tl.set / tl.to / tl.from / tl.fromTo animating opacity, x, y, scale, scaleX, scaleY, rotation, width, height, strokeDashoffset, visibility. Count-ups: const o={v:0}; tl.to(o,{v:200,duration:1,ease:"power2.out",onUpdate:()=>{q(".n")[0].textContent=Math.round(o.v)}},t0+0.3). No Math.random, Date, fetch or timers.
+- js: GSAP calls on the existing paused timeline \`tl\`, with times as \`t0 + seconds\` (t0 = when this line starts). Select elements with q(".title") (scoped to this scene). Only tl.set / tl.to / tl.from / tl.fromTo animating opacity, x, y, scale, scaleX, scaleY, rotation, width, height, strokeDasharray, strokeDashoffset, visibility. Count-ups: const o={v:0}; tl.to(o,{v:200,duration:1,ease:"power2.out",onUpdate:()=>{q(".n")[0].textContent=Math.round(o.v)}},t0+0.3). No Math.random, Date, fetch or timers.
 
 RULES (this is a premium video: it must look far richer than a slide; a sparse scene is a failure):
 - FILL THE FRAME. Use the whole area from y=160 to y=1440 (below 1440 is kept for captions). Three layers:
@@ -192,12 +236,12 @@ async function writeScene(r: Render, i: number, spent: { usd: number; designs: s
       const res = await completeWithClaude({ system: "You design HyperFrames scenes. Reply with the three tagged parts only.", user: scenePrompt(r, i, design, concept) + feedback, maxTokens: 9000, task: "plan", purpose: "premium" });
       spent.usd += res.costUsd;
       const scene = parseScene(res.text);
-      const problems = checkScene(scene);
+      const problems = checkScene(scene, concept.tool);
       if (!problems.length) return scene;
       console.warn(`premium scene ${i + 1}: ${problems.join("; ")}`);
       // A usable but thin scene is kept as the fallback while a second, richer try is made
       if (!problems.some((p) => HARD.test(p)) && (!best || problems.length <= best.problems.length)) best = { scene, problems };
-      feedback = `\n\nYOUR PREVIOUS ATTEMPT WAS NOT GOOD ENOUGH: ${problems.join("; ")}. Write it again from scratch and fix every one of these. Make it clearly richer: more distinct shapes and labels in the hero visual, more elements, more animations, and keep to the composition and motion style given above.`;
+      feedback = `\n\nYOUR PREVIOUS ATTEMPT WAS NOT GOOD ENOUGH: ${problems.join("; ")}. Write it again from scratch and fix every one of these. Make it clearly richer: more distinct shapes and labels in the hero visual, more elements, more animations, and keep to the composition, motion style and library given above.`;
     } catch (e) {
       console.warn(`premium scene ${i + 1} failed`, e);
     }
@@ -208,18 +252,20 @@ async function writeScene(r: Render, i: number, spent: { usd: number; designs: s
   return p;
 }
 
-export function checkScene(s: Scene): string[] {
+export function checkScene(s: Scene, tool?: Tool): string[] {
   const p: string[] = [];
   if (!s.html.trim()) p.push("empty scene");
   if ((s.html.match(/<[a-z]/gi) ?? []).length < 18) p.push("too sparse");
   if ((s.js.match(/\b(?:to|from|fromTo|set)\(/g) ?? []).length < 10) p.push("too few animations");
   if (/<script|<img\s|<video|<audio|<link/i.test(s.html)) p.push("scripts or media in the html");
   if (/url\(\s*["']?http/i.test(s.css)) p.push("external assets in css");
-  if (/Math\.random|Date\.|fetch\(|setTimeout|setInterval|requestAnimationFrame|window\.__timelines|gsap\.timeline/.test(s.js)) p.push("non-deterministic or timeline code");
+  if (/Math\.random|Date\.|new Date|performance\.|fetch\(|setTimeout|setInterval|requestAnimationFrame|window\.__timelines|gsap\.timeline|\.Ticker|dragRotate|\.animate\(/.test(s.js)) p.push("non-deterministic or timeline code");
+  if (tool && !new RegExp(`\\b${tool === "zdog" ? "Zdog" : tool}\\.`).test(s.js)) p.push(`didn't use the ${tool} library it was given`);
+  if (/\brough\.(?:svg|canvas|generator)\(/.test(s.js) && !/seed\s*:/.test(s.js)) p.push("rough shapes without a seed");
   // Global calls reach every scene and the captions (gsap.set("span",…) hides all text), so only tl and q are allowed
   if (/\bgsap\.|document\.|window\./.test(s.js)) p.push("global code outside its scene");
   try {
-    new Function("tl", "t0", "q", s.js);
+    new Function("tl", "t0", "q", "rough", "flubber", "Zdog", "frame", s.js);
   } catch {
     p.push("js doesn't parse");
   }
@@ -227,7 +273,7 @@ export function checkScene(s: Scene): string[] {
 }
 
 /** The whole video: every line's scene, written in parallel */
-export async function writeComposition(r: Render): Promise<{ html: string; usd: number; designs: string[] }> {
+export async function writeComposition(r: Render): Promise<{ html: string; usd: number; designs: string[]; cues: Cue[] }> {
   const lines = r.lines ?? [];
   if (!lines.length) throw new Error("no lines");
   const spent = { usd: 0, designs: [] as string[] };
@@ -240,7 +286,14 @@ export async function writeComposition(r: Render): Promise<{ html: string; usd: 
   // Nothing designed (usually the AI service is out of credit or busy): say so instead of a video of plain fallbacks
   const designed = (mine ? [...mine] : lines.map((_, i) => i)).filter((i) => !plain.has(scenesRaw[i]));
   if (!designed.length) throw new Error("The AI scene designer isn't available right now (check the Anthropic credit), so no scenes were designed.");
-  return { html: assemble(r, scenes), usd: spent.usd, designs: spent.designs };
+  // Sounds on the moments things land in each scene (lines Rupantar's scenes draw aren't shown, so they get none)
+  let cues: Cue[] = [];
+  try {
+    cues = motionCues(scenes, sceneTimes(r), new Set(lines.map((_, i) => i).filter((i) => (mine && !mine.has(i)) || plain.has(scenesRaw[i]))));
+  } catch (e) {
+    console.warn("motion cues failed", e);
+  }
+  return { html: assemble(r, scenes), usd: spent.usd, designs: spent.designs, cues };
 }
 
 /**
@@ -303,7 +356,14 @@ function steadyCss(ind: string) {
  * frame's own time, counted from the start of their scene.
  */
 const STEADY_JS = `function __hfCss(t){if(!document.getAnimations)return;document.getAnimations().forEach(function(a){try{var el=a.effect&&a.effect.target;var sec=el&&el.closest?el.closest("section.clip"):null;var s0=sec?parseFloat(sec.getAttribute("data-start"))||0:0;a.pause();a.currentTime=Math.max(0,(t-s0)*1000);}catch(e){}});}
-window.__timelines["main"] = {seek:function(t,s){tl.seek(t,s);__hfCss(t);return this},time:function(){return tl.time()},duration:function(){return tl.duration()}};`;
+window.__timelines["main"] = {seek:function(t,s){tl.seek(t,s);__hfCss(t);if(typeof __drawFrames==="function")__drawFrames(t);return this},time:function(){return tl.time()},duration:function(){return tl.duration()}};`;
+
+/** Library code that reaches for chance gets the same numbers on every load, so every render of a frame matches */
+const SEEDED = `(function(){var s=20261130;Math.random=function(){s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();`;
+/** The animation libraries every scene may use (MIT, kept on this site in public/libs) */
+const LIBS = ["rough-4.6.6", "flubber-0.4.2", "zdog-1.1.3"].map((f) => `<script src="/libs/${f}.js"></script>`).join("\n");
+/** Redraws of library output (flubber morphs, Zdog turns), run after every seek with the scene's own time */
+const FRAMES = `const __frames=[];function __drawFrames(t){for(var i=0;i<__frames.length;i++){var f=__frames[i];if(t<f.a-0.25||t>f.b+0.25)continue;try{f.fn(Math.min(Math.max(t-f.a,0),f.b-f.a))}catch(e){}}}`;
 
 /** Brings a composition written before these fixes up to date, so kept videos get them without being designed again */
 export function steady(html: string): string {
@@ -329,6 +389,13 @@ export function steady(html: string): string {
 }
 
 /** Puts the scenes into one HyperFrames composition: sections on the timeline, camera drift, transitions, voice */
+/** When each line's scene is on screen: from its line's start to the next line's start, so there are no gaps */
+export function sceneTimes(r: Render) {
+  const lines = r.lines ?? [];
+  const total = sec(r.durationMs);
+  return lines.map((l, i) => ({ from: i === 0 ? 0 : sec(l.startMs), to: i === lines.length - 1 ? total : sec(lines[i + 1].startMs) }));
+}
+
 export function assemble(r: Render, scenes: Scene[]) {
   const lines = r.lines ?? [];
   const pal = palette(r);
@@ -338,7 +405,7 @@ export function assemble(r: Render, scenes: Scene[]) {
   const face = (name: string, file: string) => (file ? `@font-face{font-family:"${name}";src:url("assets/fonts/${file}");font-weight:100 900;font-display:block}` : "");
   // Each section runs from its line's start to the next line's start, so there are no gaps
   const ind = fontFile(indic.display) ? `,"Indic"` : "";
-  const at = lines.map((l, i) => ({ from: i === 0 ? 0 : sec(l.startMs), to: i === lines.length - 1 ? total : sec(lines[i + 1].startMs) }));
+  const at = sceneTimes(r);
   const css = [
     face("Display", fontFile(fonts.display) || "InterTight.ttf"),
     face("Body", fontFile(fonts.body) || "InterTight.ttf"),
@@ -386,15 +453,18 @@ export function assemble(r: Render, scenes: Scene[]) {
       return `// scene ${i + 1}
 (function(t0,tl){const root=document.getElementById("s${i}");const q=(sel)=>root.querySelectorAll(sel);
 const report=(e)=>window.__hfErrors.push("scene ${i + 1}: "+(e&&e.message));
-// The scene's own code sees only its timeline and its elements: no page, window or global gsap to reach outside with
-(function(tl,q,t0,report,gsap,document,window,globalThis,self,parent,top,frames){try{${s.js}}catch(e){report(e)}})(tl,q,t0,report);
+const frame=(fn)=>{if(typeof fn==="function")__frames.push({a:${from},b:${to},fn:fn})};
+// The scene's own code sees only its timeline, its elements and the libraries: no page, window or global gsap to reach outside with
+(function(tl,q,t0,report,rough,flubber,Zdog,frame,gsap,document,window,globalThis,self,parent,top,frames){try{${s.js}}catch(e){report(e)}})(tl,q,t0,report,window.rough,window.flubber,window.Zdog,frame);
 })(${from},inside(safe,document.getElementById("s${i}")));`;
     })
     .join("\n");
   const wipeJs = lines.slice(1).map((_, k) => `tl.fromTo("#w${k + 1}",{x:-1080},{x:1080,duration:0.4,ease:"power3.inOut"},${wipeAt(k + 1)});`).join("\n");
   return `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=1080, height=1920">
+<script>${SEEDED}</script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+${LIBS}
 <style>${css}</style></head>
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${total}" data-width="1080" data-height="1920">
@@ -406,6 +476,7 @@ ${wipes}
 <script>
 window.__hfErrors=[];window.addEventListener("error",function(e){window.__hfErrors.push(String(e.message))});
 const tl = gsap.timeline({ paused: true });
+${FRAMES}
 function guard(v){if(v&&typeof v==="object")["onUpdate","onStart","onComplete"].forEach(function(k){var f=v[k];if(typeof f==="function")v[k]=function(){try{return f.apply(this,arguments)}catch(e){}}});return v}
 function inside(w,root){function pick(a){if(!root||a==null)return null;var l=typeof a==="string"?Array.prototype.slice.call(root.querySelectorAll(a)):(a.nodeType?[a]:(a.length!=null?Array.prototype.slice.call(a):[a]));l=l.filter(function(e){return e&&e.nodeType===1&&root.contains(e)});return l.length?l:null}return{set:function(a,v,p){a=pick(a);if(a)w.set(a,v,p);return this},to:function(a,v,p){a=pick(a);if(a)w.to(a,v,p);return this},from:function(a,v,p){a=pick(a);if(a)w.from(a,v,p);return this},fromTo:function(a,f,v,p){a=pick(a);if(a)w.fromTo(a,f,v,p);return this}}}
 const safe={set:function(a,v,p){if(a)tl.set(a,guard(v),p);return safe},to:function(a,v,p){if(a)tl.to(a,guard(v),p);return safe},from:function(a,v,p){if(a)tl.from(a,guard(v),p);return safe},fromTo:function(a,f,v,p){if(a)tl.fromTo(a,f,guard(v),p);return safe}};
@@ -414,7 +485,7 @@ ${capJs}
 ${wipeJs}
 window.__timelines = window.__timelines || {};
 ${STEADY_JS}
-tl.seek(0);
+tl.seek(0);__drawFrames(0);
 </script>
 </body></html>`;
 }
