@@ -1654,7 +1654,7 @@ public class ClipsPlugin extends Plugin {
                     : new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, style);
                 picture = new EditedMediaItem.Builder(
                     new MediaItem.Builder().setUri(Uri.fromFile(blank)).setImageDurationMs(voiceMs).build())
-                    .setFrameRate(explainer || premiumFrames ? 30 : 60)
+                    .setFrameRate(60)
                     .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
                         Presentation.createForWidthAndHeight(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
                         // Both engines: Rupantar's scenes underneath, HyperFrames' frames on top during its lines

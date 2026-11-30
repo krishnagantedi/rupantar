@@ -29,7 +29,8 @@ import java.util.Locale;
  */
 @UnstableApi
 final class PremiumRenderer {
-    static final int FPS = 30;
+    // Every Rupantar video is 60 fps
+    static final int FPS = 60;
 
     interface Progress { void at(int frame, int total); }
     interface Done { void done(int frames, String error); }
@@ -317,7 +318,7 @@ final class PremiumRenderer {
         if (frame != null) { frame.recycle(); frame = null; }
     }
 
-    /** The saved frames as the video's picture, one per 1/30 s */
+    /** The saved frames as the video's picture, one per 1/60 s */
     static final class Frames extends BitmapOverlay {
         private final File dir;
         private final int count;
