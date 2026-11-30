@@ -1,4 +1,5 @@
 import "server-only";
+import { speedUp } from "@/lib/server/tempo";
 import { scribeReady, scribeWords } from "@/lib/server/scribe";
 import type { LangId } from "@/lib/prefs";
 import { addSpend } from "@/lib/server/spend";
@@ -176,7 +177,8 @@ async function lineWav(text: string, language: LangId, pace: number, voice: Spea
 async function geminiWav(text: string, voiceName: string, pace: number, style: string) {
   const model = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
   const tempo = pace >= 1.15 ? "quick, punchy pace" : pace <= 1 ? "unhurried pace" : "brisk pace";
-  const how = `${style || "engaging, natural"}; ${tempo}; like a confident Indian creator talking to camera, varied pitch, not reading`;
+  // One steady voice for the whole take: the owner found per-line acting (high on some lines, low on others) unnatural
+  const how = `${style || "warm, confident, natural"}; ${tempo}; like a confident Indian creator talking to camera in one continuous take: the same steady pitch, tone and energy from the first word to the last, no sudden rises, no shouting, no whispering, not reading`;
   const send = (body: object) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
@@ -226,7 +228,7 @@ async function performWhole(lines: SpokenLine[], voiceName: string, language?: L
   let wav: Buffer | null = null;
   for (let attempt = 0; attempt < 2 && !wav; attempt++) {
     try {
-      wav = await geminiWav(script, voiceName, 1.12, `energetic short-video narration that changes with each line (${moods}); a clear pause of about one second after each line, short natural pauses inside lines`);
+      wav = await geminiWav(script, voiceName, 1.12, `clear, upbeat short-video narration in ONE consistent tone for the whole script (overall feel: ${moods || "confident"}); do not change voice, pitch or energy between lines; a clear pause of about one second after each line, short natural pauses inside lines`);
     } catch (e) {
       // One retry after Google's suggested wait when we hit a per-minute limit
       const msg = e instanceof Error ? e.message : "";
@@ -411,4 +413,17 @@ function resample(data: Buffer, from: number, to: number) {
     out.writeInt16LE(Math.round(data.readInt16LE(a * 2) * (1 - f) + data.readInt16LE(b * 2) * f), i * 2);
   }
   return out;
+}
+
+/** The finished voice made quicker (pitch kept), with every line's timing moved to match */
+export function faster<T extends { wav: string; timings: { startMs: number; endMs: number }[]; durationMs: number }>(v: T, factor: number): T {
+  if (!(factor > 1.01)) return v;
+  const { rate, data } = pcmOf(Buffer.from(v.wav, "base64"));
+  const sped = speedUp(data, factor);
+  return {
+    ...v,
+    wav: wavFile(sped, rate).toString("base64"),
+    timings: v.timings.map((t) => ({ startMs: Math.round(t.startMs / factor), endMs: Math.round(t.endMs / factor) })),
+    durationMs: Math.round(v.durationMs / factor),
+  };
 }

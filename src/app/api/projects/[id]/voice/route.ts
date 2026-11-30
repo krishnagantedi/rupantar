@@ -8,6 +8,11 @@ import { layOut, NEEDS_ITEMS, parseLoose, PHOTO_LAYOUTS, PlanSchema, POOLS, type
 import { mixWav, musicFor, musicMood, within } from "@/lib/server/music";
 import { putFile } from "@/lib/server/store";
 import { addSfx, sfxSet } from "@/lib/server/sfx";
+import { getChoices } from "@/lib/server/choices";
+import { videoBrief } from "@/lib/server/brief";
+import { BRIEF_DEFAULTS, briefText } from "@/lib/brief";
+import { normalizeWav } from "@/lib/server/loudness";
+import { hyperframesLines } from "@/lib/server/library";
 import { geminiAllowed } from "@/lib/server/spend";
 import { isPremiumUser, withPremium } from "@/lib/server/premium";
 import { presenterAllowed, presenterReady, presentersLeft, startPresenter } from "@/lib/server/presenter";
@@ -30,7 +35,7 @@ function chooseIllustrations(lines: PlannedLine[], most = 3) {
   }
   return picked.sort((a, b) => a - b);
 }
-import { EXPRESSIVE, performLines, VOICES, type ExpressiveId, type VoiceId } from "@/lib/server/tts";
+import { EXPRESSIVE, faster, performLines, VOICES, type ExpressiveId, type VoiceId } from "@/lib/server/tts";
 import { createAdmin, createClient } from "@/lib/supabase/server";
 import { directExplainer, layOutTimes, timeWords, type ExplainerPlan } from "@/lib/server/explainer";
 import { scribeReady, scribeWords } from "@/lib/server/scribe";
@@ -132,7 +137,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (meter.usd > 0) await record({ userId, projectId: id, video: videoId, kind: "failed", usd: meter.usd, detail: { short: body.index, parts: meter.parts } });
       return NextResponse.json({ error: "The AI couldn't plan the explainer right now (its writing service is unavailable). Try again in a few minutes." }, { status: 503 });
     }
-    const plan: Plan = story ? { theme: "dark", topic: story.topic, lines: [], source: story.source, moods: [] } : await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short, creatorBrief(project, body.brief)));
+    // The creator's production template, filled in by the AI for this video (style, hook, graphics, spellings, CTA);
+    // explainers keep the fixed rules only
+    const standing = story ? { ...BRIEF_DEFAULTS } : await videoBrief(short, language, creatorBrief(project, body.brief));
+    const plan: Plan = story ? { theme: "dark", topic: story.topic, lines: [], source: story.source, moods: [] } : await withPremium(premium, () => direct(language, (prefs?.writing_style ?? "mixed") as WritingStyle, short, creatorBrief(project, body.brief, briefText(standing))));
     // 2. Each line is voiced separately with its own pace, then joined with real pauses
     // Expressive voices need the Gemini key; without it they fall back to the Sarvam voice of the same kind
     const speaker = myVoice
@@ -145,12 +153,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const lookStyle = pickStyle(body.preset, body.type, language);
     // Formula switches: still frames and simple fades
     if (body.camera === false) lookStyle.variants.camera = 3;
+    // The brief's still frame: no camera move or drifting background, and plain fades between scenes (app builds from Nov 30 2026)
+    if (standing.stillFrame) Object.assign(lookStyle.variants, { still: true, transition: 0 });
     if (body.transitions === "simple") lookStyle.variants.transition = 0;
     let voiceNote = voice in EXPRESSIVE && !("gemini" in speaker) ? "The expressive voice isn't available right now, so the standard voice was used." : "";
     const spoken = story ? story.lines : plan.lines;
     // Background music is fetched (or made, while the library is small) alongside the voice
-    const effects = body.sfx === false ? Promise.resolve({}) : within(sfxSet(), 45_000);
-    const musicTrack = body.music === false ? Promise.resolve(null) : within(musicFor(musicMood(story ? ["cinematic"] : plan.moods)), 90_000);
+    const picks = await getChoices();
+    const effects = body.sfx === false || picks.sfx === "off" || standing.sfx === "none" ? Promise.resolve({}) : within(sfxSet(), 45_000);
+    // Sounds on what moves in HyperFrames scenes follow the same choice (added when the scenes are designed)
+    const sound = body.sfx === false || picks.sfx === "off" || standing.sfx === "none" ? "off" : standing.sfx === "few" ? "few" : "on";
+    const musicTrack = body.music === false || picks.music === "off" ? Promise.resolve(null) : within(musicFor(musicMood(story ? ["cinematic"] : plan.moods)), 90_000);
     const performed = await performLines(spoken, language, speaker).catch((e) => {
       if (!("gemini" in speaker)) throw e;
       // Gemini voice busy or failing: read it with the Sarvam voice of the same kind instead
@@ -162,6 +175,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
     // Music under the voice; timings don't change because the length doesn't
     // (speech-to-text and the presenter's lip sync keep the clean voice)
+    // Voice speed (the brief's cut rules): the whole take is made quicker, pitch kept, timings moved with it
+    const sped = faster(performed, standing.speed);
+    performed.wav = sped.wav;
+    performed.timings = sped.timings;
+    performed.durationMs = sped.durationMs;
     const cleanWav = performed.wav;
     const track = await musicTrack;
     if (track) performed.wav = mixWav(performed.wav, track.pcm);
@@ -169,7 +187,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     console.log("music", track ? musicMood(story ? ["cinematic"] : plan.moods) : "none");
     // Soft effects on scene changes (a pop where a list or chart builds)
     const fx = (await effects) ?? {};
-    performed.wav = addSfx(performed.wav, performed.timings.map((t) => t.startMs), fx, story ? [] : plan.lines.map((l) => NEEDS_ITEMS.has(l.scene.template)));
+    // "Few" effects: the opening, every third scene change and the closing chime
+    const last = performed.timings.length - 1;
+    const fewStarts = performed.timings.map((t, i) => (standing.sfx === "few" && i % 3 !== 0 && i !== last ? -1 : t.startMs));
+    const keep = fewStarts.map((t) => t >= 0);
+    performed.wav = addSfx(performed.wav, fewStarts.filter((t) => t >= 0), fx, story ? [] : plan.lines.map((l) => NEEDS_ITEMS.has(l.scene.template)).filter((_, i) => keep[i]));
+    // Finished loudness as the brief asks (YouTube plays at -14 LUFS)
+    const loud = normalizeWav(performed.wav, standing.lufs);
+    performed.wav = loud.wav;
+    console.log("loudness", Number.isFinite(loud.before) ? `${loud.before.toFixed(1)} → ${standing.lufs} LUFS` : "unmeasured");
     console.log("sound effects", Object.keys(fx).join(",") || "none");
     if (story) {
       // Explainer: every word's moment (Scribe listens to the voice when it's set up), then shots and captions
@@ -205,7 +231,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       });
     }
     // Topic illustrations: the app fetches each one from /illustration before rendering
-    const illustrations = body.pictures !== false && (await geminiAllowed()) ? chooseIllustrations(plan.lines, premium ? 4 : 3) : [];
+    // Who draws the scenes (AI services and costs): Rupantar's scenes, HyperFrames, or both taking turns.
+    // HyperFrames lines draw their own visuals, so they get no AI pictures.
+    const engine = presenterFor ? "rupantar" : picks.engine;
+    const hfLines = engine === "hyperframes" ? plan.lines.map((_, i) => i) : engine === "both" ? hyperframesLines(plan.lines) : [];
+    const mineHf = new Set(hfLines);
+    const illustrations = body.pictures !== false && engine !== "hyperframes" && (await geminiAllowed())
+      ? chooseIllustrations(plan.lines, premium ? 4 : 3).filter((i) => !mineHf.has(i))
+      : [];
     for (const i of illustrations) {
       plan.lines[i].scene.alt = plan.lines[i].scene.template;
       // Each picture gets one of the photo layouts, so a video mixes them
@@ -229,6 +262,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       videoId,
       audio: performed.wav,
       format: "wav",
+      sound,
       theme: plan.theme,
       style: lookStyle,
       topic: plan.topic,
@@ -236,6 +270,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       presenter,
       premium,
       illustrations: illustrations.map((i) => ({ index: i, visual: plan.lines[i].visual })),
+      engine,
+      ...(engine === "rupantar" ? {} : { hfLines }),
+      // The brief's process: stop for the plan and 3 style frames before drawing (HyperFrames scenes can be previewed)
+      approve: engine !== "rupantar" && standing.approveStyleFrames,
+      brief: standing,
+      loudness: { before: Number.isFinite(loud.before) ? +loud.before.toFixed(1) : null, target: standing.lufs },
       durationMs: performed.durationMs,
       hook: short.hook,
       lines: plan.lines.map((l, i) => ({ say: l.say, ...performed.timings[i], scene: l.scene })),
@@ -282,9 +322,10 @@ async function direct(language: LangId, style: WritingStyle, short: { hook: stri
 }
 
 /** What the creator asked for: their own words for this video, then the project's description */
-function creatorBrief(project: { idea?: string | null; prompt?: string | null }, extra?: string) {
+function creatorBrief(project: { idea?: string | null; prompt?: string | null }, extra?: string, standing = "") {
   const parts = [extra?.trim() ? `For this video: ${extra.trim()}` : "", project.idea?.trim() ? `The creator's idea: ${project.idea.trim()}` : "", !project.idea && project.prompt?.trim() ? `The plan: ${project.prompt.trim()}` : ""];
-  return parts.filter(Boolean).join("\n").slice(0, 900);
+  // The standing brief comes last and is never cut off
+  return [parts.filter(Boolean).join("\n").slice(0, 900), standing ? `The creator's standing brief:\n${standing}` : ""].filter(Boolean).join("\n");
 }
 
 // Words that suggest an icon, for the backup plan

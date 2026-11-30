@@ -1,4 +1,5 @@
 import "server-only";
+import { choice } from "@/lib/server/choices";
 import { addSpend, geminiAllowed } from "@/lib/server/spend";
 import type { Palette } from "@/lib/styles";
 import { premiumNow } from "@/lib/server/premium";
@@ -53,6 +54,7 @@ async function generate(model: string, text: string, sized: boolean, aspect = "1
 
 /** Draws one illustration; null if it couldn't be made */
 export async function illustrate(topic: string, visual: string, palette: Palette, style: string): Promise<{ data: Buffer; mime: string } | null> {
+  if ((await choice("pictures").catch(() => "on")) === "off") return null; // switched off in Settings
   return draw(prompt(topic, visual, palette, style));
 }
 

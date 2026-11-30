@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getBuffer, putFile } from "@/lib/server/store";
-import { SCENES_REV, writeComposition, type Render } from "@/lib/server/hyperframes";
+import { SCENES_REV, steady, writeComposition, type Render } from "@/lib/server/hyperframes";
 import { record } from "@/lib/server/usage";
+import { keepMotionSound } from "@/lib/server/motionSound";
+import { BRIEF_DEFAULTS, cleanBrief, type Brief } from "@/lib/brief";
 
-// Premium video for rendering on the phone: the AI designs each line as a HyperFrames scene, and the phone plays
-// the composition frame by frame. Written once per video and kept, so making it again costs nothing.
+// HyperFrames AI video for rendering on the phone: the AI designs each line (or, when both engines share the video,
+// its HyperFrames lines) as a scene starting from the closest Scene library design, and the phone plays the
+// composition frame by frame. Written once per video and kept, so making it again costs nothing.
 export const maxDuration = 300;
 
 export async function POST(request: Request) {
@@ -16,22 +19,31 @@ export async function POST(request: Request) {
   const videoId = String(((await request.json().catch(() => ({}))) as { videoId?: string }).videoId ?? "").replace(/[^\w~-]/g, "").slice(0, 60);
   if (!videoId) return NextResponse.json({ error: "Which video?" }, { status: 400 });
 
+  // Kept designs are brought up to date (steady frames, caption band) each time, at no cost
   const keptHtml = await getBuffer(`hyperframes/${user}/${videoId}.r${SCENES_REV}.html`).catch(() => null);
-  if (keptHtml) return new Response(keptHtml.toString(), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  if (keptHtml) return new Response(steady(keptHtml.toString()), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
   const kept = await getBuffer(`renders/${user}/${videoId}.json`).catch(() => null);
   if (!kept) return NextResponse.json({ error: "This video's plan isn't kept any more. Make it again from its Short." }, { status: 404 });
   const render = JSON.parse(kept.toString()) as Render & { mode?: string };
-  if (!render.lines?.length || render.mode) return NextResponse.json({ error: "Premium works on AI videos only." }, { status: 400 });
+  if (!render.lines?.length || render.mode) return NextResponse.json({ error: "HyperFrames works on AI videos only." }, { status: 400 });
   try {
     // Fonts load from this site, since the phone opens the page with the site as its address
-    const made = await writeComposition(render);
+    // The brief the AI wrote for this video, kept with its plan
+    const made = await writeComposition({ ...render, brief: render.brief ? cleanBrief(render.brief) : BRIEF_DEFAULTS });
     const html = made.html.replace(/assets\/fonts\//g, "/fonts/full/");
     await putFile(`hyperframes/${user}/${videoId}.r${SCENES_REV}.html`, html, "text/html");
-    await record({ userId: user, video: videoId, kind: "premium_scenes", usd: made.usd, detail: { lines: render.lines.length } });
+    // Sounds where things land in the scenes, mixed into the kept voice track the phone renders with
+    const sounds = await keepMotionSound(user, videoId, made.cues).catch((e) => {
+      console.warn("motion sound failed", e);
+      return 0;
+    });
+    console.log("motion sound", videoId, `${sounds} cues`);
+    await record({ userId: user, video: videoId, kind: "hyperframes_scenes", usd: made.usd, detail: { lines: render.hfLines?.length ?? render.lines.length, designs: made.designs, sounds: made.cues.length } });
     return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
-    console.error("premium compose failed", e);
-    return NextResponse.json({ error: "The premium scenes couldn't be designed. Try again." }, { status: 502 });
+    console.error("hyperframes compose failed", e);
+    const m = e instanceof Error && /designer isn't available/.test(e.message) ? e.message : "The HyperFrames scenes couldn't be designed. Try again.";
+    return NextResponse.json({ error: m }, { status: 502 });
   }
 }

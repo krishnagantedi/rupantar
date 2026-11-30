@@ -2,6 +2,7 @@ import "server-only";
 import { addSpend, geminiAllowed } from "@/lib/server/spend";
 import { premiumNow } from "@/lib/server/premium";
 import { charge } from "@/lib/server/meter";
+import { choice } from "@/lib/server/choices";
 
 /*
   One interface for the writing model, so the provider can be swapped with an env var:
@@ -14,7 +15,7 @@ import { charge } from "@/lib/server/meter";
 
 export type LlmResult = { text: string; model: string; tokensIn: number; tokensOut: number; costUsd: number };
 /** "plan": turning a script into scenes and shots (a faster, cheaper model does this well) */
-type Message = { system: string; user: string; maxTokens: number; task?: "write" | "plan" };
+type Message = { system: string; user: string; maxTokens: number; task?: "write" | "plan"; model?: string; purpose?: "writing" | "planning" | "premium"; pro?: boolean };
 
 const INR_PER_USD = 88;
 
@@ -57,9 +58,11 @@ async function sarvam({ system, user, maxTokens }: Message): Promise<LlmResult> 
   return { text: msg?.content?.trim() ? msg.content : msg?.reasoning_content ?? "", model, tokensIn, tokensOut, costUsd: costInr / INR_PER_USD };
 }
 
-async function claude({ system, user, maxTokens, task }: Message): Promise<LlmResult> {
+async function claude({ system, user, maxTokens, task, model: msg_model }: Message): Promise<LlmResult> {
+  // Switched off on the owner's request: Rupantar writes with Gemini, then Sarvam, never Claude
+  if (CLAUDE_OFF) throw new Error("Claude is switched off");
   // Writing the week uses CLAUDE_MODEL; planning video scenes uses CLAUDE_PLAN_MODEL (Sonnet by default)
-  const model = task === "plan" ? process.env.CLAUDE_PLAN_MODEL || "claude-sonnet-5-5" : process.env.CLAUDE_MODEL || "claude-haiku-5-5";
+  const model = msg_model ?? (task === "plan" ? process.env.CLAUDE_PLAN_MODEL || "claude-sonnet-5-5" : process.env.CLAUDE_MODEL || "claude-haiku-5-5");
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
@@ -85,11 +88,22 @@ let busyUntil = 0;
 async function gemini(msg: Message): Promise<LlmResult> {
   // Premium users: Gemini Pro first. Everyone: the newest Flash, then the previous one if it's overloaded
   const flash = [process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.7-flash"];
-  const models = premiumNow() ? [process.env.GEMINI_PREMIUM_MODEL || "gemini-3.1-pro-preview", "gemini-3-pro-preview", ...flash] : flash;
+  const models = premiumNow() || msg.pro ? [process.env.GEMINI_PREMIUM_MODEL || "gemini-3.1-pro-preview", "gemini-3-pro-preview", ...flash] : flash;
   let last: unknown;
   for (const model of models) {
     try {
-      return await geminiOnce(model, msg);
+      return await slot(async () => {
+        // Busy for a moment: wait what Google asks (up to 25 s, twice) on the same model before moving on
+        for (let attempt = 0; ; attempt++) {
+          try {
+            return await geminiOnce(model, msg);
+          } catch (e) {
+            const w = e instanceof Busy && !e.daily ? (e.waitSec ?? 4 * (attempt + 1)) : null;
+            if (w === null || w > 25 || attempt >= 2) throw e;
+            await new Promise((r) => setTimeout(r, w * 1000 + 300));
+          }
+        }
+      });
     } catch (e) {
       last = e;
       const timedOut = e instanceof Error && e.name === "TimeoutError";
@@ -101,7 +115,25 @@ async function gemini(msg: Message): Promise<LlmResult> {
   throw last;
 }
 
-class Busy extends Error {}
+class Busy extends Error {
+  constructor(message: string, readonly waitSec: number | null = null, readonly daily = false) {
+    super(message);
+  }
+}
+
+// A few Gemini requests at a time: many at once (a week's writing runs parts in parallel) trip the per-minute limit
+let running = 0;
+const waiting: (() => void)[] = [];
+async function slot<T>(fn: () => Promise<T>): Promise<T> {
+  if (running >= 2) await new Promise<void>((r) => waiting.push(r));
+  running++;
+  try {
+    return await fn();
+  } finally {
+    running--;
+    waiting.shift()?.();
+  }
+}
 class Missing extends Error {} // model name not available to this key
 
 async function geminiOnce(model: string, { system, user, maxTokens }: Message): Promise<LlmResult> {
@@ -129,7 +161,14 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
     res = await send(false);
   }
   if (res.status === 404) throw new Missing(`Gemini ${model} not available`);
-  if (res.status === 503 || res.status === 429 || res.status === 500) throw new Busy(`Gemini ${model} busy: ${res.status}`);
+  if (res.status === 503 || res.status === 429 || res.status === 500) {
+    // Google says why and how long to wait (e.g. "retryDelay": "17s"); a daily quota can't be waited out
+    const body = await res.text().catch(() => "");
+    const wait = Number(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/.exec(body)?.[1] ?? "");
+    const daily = /PerDay|per day|daily/i.test(body);
+    console.warn(`Gemini ${model} ${res.status}${daily ? " (daily limit)" : ""}: ${body.replace(/\s+/g, " ").slice(0, 300)}`);
+    throw new Busy(`Gemini ${model} busy: ${res.status}`, Number.isFinite(wait) ? wait : null, daily);
+  }
   if (!res.ok) throw new Error(`Gemini failed: ${res.status} ${(await res.text()).slice(0, 800)}`);
   const data = (await res.json()) as {
     candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
@@ -148,8 +187,38 @@ async function geminiOnce(model: string, { system, user, maxTokens }: Message): 
   return { text, model, tokensIn, tokensOut, costUsd };
 }
 
+/** The owner asked that Claude write nothing: no scripts, plans or scenes. Flip to false to allow it again. */
+const CLAUDE_OFF = true;
+
+/**
+ * The service chosen in Settings for this step runs first; if it fails, the usual chain takes over so a video never
+ * stops. "auto" keeps the server's default behaviour.
+ */
+async function chosen(msg: Message): Promise<LlmResult | null> {
+  const step = msg.purpose ?? (msg.task === "plan" ? "planning" : "writing");
+  const c = await choice(step).catch(() => "auto");
+  if (c === "auto") return null;
+  try {
+    if (!CLAUDE_OFF && c === "claude-haiku" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-haiku-5-5" });
+    if (!CLAUDE_OFF && c === "claude-sonnet" && process.env.ANTHROPIC_API_KEY) return await claude({ ...msg, model: "claude-sonnet-5-5" });
+    if (c === "gemini-flash" && process.env.GEMINI_API_KEY && (await geminiAllowed("text"))) return await gemini(msg);
+    if (c === "gemini-pro" && process.env.GEMINI_API_KEY && (await geminiAllowed("text"))) return await gemini({ ...msg, pro: true });
+    if (c === "sarvam") return await sarvam(msg);
+  } catch (e) {
+    console.error(`${c} (chosen for ${step}) failed, using the usual chain:`, e);
+  }
+  return null;
+}
+
 export async function complete(msg: Message): Promise<LlmResult> {
-  const provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
+  const picked = await chosen(msg);
+  if (picked) return picked;
+  return completeDefault(msg);
+}
+
+async function completeDefault(msg: Message): Promise<LlmResult> {
+  let provider = process.env.LLM_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "sarvam");
+  if (provider === "claude" && CLAUDE_OFF) provider = process.env.GEMINI_API_KEY ? "gemini" : "sarvam";
   if (provider === "claude") {
     try {
       return await claude(msg);
@@ -160,33 +229,35 @@ export async function complete(msg: Message): Promise<LlmResult> {
         try {
           return await gemini(msg);
         } catch (g) {
-          console.error("Gemini failed too, using Sarvam:", g);
+          console.error("Gemini failed too, moving on:", g);
         }
       }
       return sarvam(msg);
     }
   }
+  // Gemini, then Sarvam, so writing never stops
   if (provider === "gemini" && (Date.now() > busyUntil || premiumNow()) && (await geminiAllowed("text"))) {
     try {
       return await gemini(msg);
     } catch (e) {
-      console.error("Gemini failed, using Sarvam:", e);
-      return sarvam(msg);
+      console.error("Gemini failed, moving on:", e);
     }
   }
   return sarvam(msg);
 }
 
-/** Claude (the planning model, Sonnet) writes this, whatever the writing provider is; falls back to the usual chain */
+/** The planning writer: the service chosen for planning, else Claude when allowed, else Gemini then Sarvam */
 export async function completeWithClaude(msg: Message): Promise<LlmResult> {
-  if (process.env.ANTHROPIC_API_KEY) {
+  const picked = await chosen({ ...msg, purpose: msg.purpose ?? "planning" });
+  if (picked) return picked;
+  if (!CLAUDE_OFF && process.env.ANTHROPIC_API_KEY) {
     try {
       return await claude({ ...msg, task: "plan" });
     } catch (e) {
       console.error("Claude failed, using the usual writer:", e);
     }
   }
-  return complete(msg);
+  return completeDefault(msg);
 }
 
 /** Pulls the first JSON object out of a model reply (some models wrap it in prose or fences). */

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { isApp } from "@/lib/native";
 
 const syncing = new Set<string>();
+const failedAt = new Map<string, number>();
 
 /* Inside the Android app: brings sign-in back from Chrome and makes the back button go back a screen */
 export function NativeBridge() {
@@ -48,12 +49,26 @@ export function NativeBridge() {
           : "/sign-in/?error=1";
       });
       // Finished videos go to the account's cloud storage too, so the website shows them
+      // One upload at a time (every progress update used to start another round, so dozens ran at once and the
+      // connections were reset), and a video that failed waits 10 minutes before it's tried again
+      let latest: import("@/lib/native/clips").VideoJob[] = [];
+      let running = false;
       const syncJobs = async (jobs: import("@/lib/native/clips").VideoJob[]) => {
+        latest = jobs;
+        if (running) return;
+        running = true;
+        try {
+          await syncRound();
+        } finally {
+          running = false;
+        }
+      };
+      const syncRound = async () => {
         const { uploadVideo, uploadFromPhone, isSynced } = await import("@/lib/sync");
         const { Capacitor } = await import("@capacitor/core");
-        for (const j of jobs) {
+        for (const j of latest) {
           const localId = `app-${j.id}`;
-          if (j.stage !== "ready" || !j.path || isSynced(localId) || syncing.has(localId)) continue;
+          if (j.stage !== "ready" || !j.path || isSynced(localId) || syncing.has(localId) || (failedAt.get(localId) ?? 0) > Date.now() - 600_000) continue;
           syncing.add(localId);
           const meta = { localId, kind: j.kind, title: j.title, projectId: j.projectId || null, projectTitle: j.projectTitle, shortIndex: j.shortIndex, durationMs: j.durationMs ?? 0, thumb: j.thumb ?? "", madeOn: "app" as const };
           try {
@@ -65,8 +80,10 @@ export function NativeBridge() {
               const blob = await (await fetch(Capacitor.convertFileSrc(j.path))).blob();
               await uploadVideo(new Blob([blob], { type: "video/mp4" }), meta);
             }
-          } catch {
-            /* tried again next time the app opens */
+          } catch (e) {
+            failedAt.set(localId, Date.now());
+            // Tried again in 10 minutes; reported so a failing upload shows in the server logs
+            fetch("/api/crash/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report: `VIDEO UPLOAD FAILED (${j.kind}): ${(e as Error)?.message ?? e}`, build: "sync" }) }).catch(() => {});
           } finally {
             syncing.delete(localId);
           }

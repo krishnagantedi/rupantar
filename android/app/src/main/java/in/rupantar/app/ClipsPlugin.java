@@ -445,11 +445,14 @@ public class ClipsPlugin extends Plugin {
                 AudioScan.Result scan = AudioScan.scan(env, from, to, trim, even);
                 if ((trim || even) && !scan.hadAudio) notes.add("This video has no sound track, so pauses and volume were left as they are.");
 
-                // 4. Pieces: each framing shot, minus the cut pauses, in order
+                // The brief's "later take wins": earlier takes of a repeated line are cut too
+                final List<long[]> kept = minus(scan.keep, steps.optJSONArray("dropRanges"));
+
+                // 4. Pieces: each framing shot, minus the cut pauses and earlier takes, in order
                 List<long[]> pieces = new ArrayList<>(); // {srcStart, srcEnd, shotIndex}
                 for (int si = 0; si < shots.size(); si++) {
                     SmartFrame.Shot sh = shots.get(si);
-                    for (long[] k : scan.keep) {
+                    for (long[] k : kept) {
                         long a = Math.max(sh.startMs, k[0]), b = Math.min(sh.endMs, k[1]);
                         if (b - a >= 120) pieces.add(new long[]{a, b, si});
                     }
@@ -460,7 +463,7 @@ public class ClipsPlugin extends Plugin {
                 for (long[] pc : pieces) totalMs += pc[1] - pc[0];
 
                 // Source time (from the clip start) to time in the finished clip
-                final List<long[]> keep = scan.keep;
+                final List<long[]> keep = kept;
                 java.util.function.LongUnaryOperator out = rel -> {
                     long abs = from + rel, acc = 0;
                     for (long[] k : keep) {
@@ -1162,20 +1165,98 @@ public class ClipsPlugin extends Plugin {
                     pool.awaitTermination(180, java.util.concurrent.TimeUnit.SECONDS);
                 }
 
+                // HyperFrames (all lines, or its share when both engines take turns): the server designs the scenes
+                String engine = r.optString("engine", "rupantar");
+                String html = null;
+                long[][] ranges = null;
+                if (("hyperframes".equals(engine) || "both".equals(engine)) && lines != null && r.optString("videoId", "").length() > 0) {
+                    job.note = "Designing the HyperFrames scenes…";
+                    handler.post(() -> publishJobs(false));
+                    try {
+                        // An edited video is designed from its edited plan
+                        JSONObject q = new JSONObject().put("videoId", replay != null ? replay : r.optString("videoId"));
+                        html = new String(post(base + "/api/hyperframes/compose/", q.toString(), 280_000), java.nio.charset.StandardCharsets.UTF_8);
+                        if (!html.contains("__timelines")) throw new IllegalStateException(html.length() > 200 ? html.substring(0, 200) : html);
+                        if ("both".equals(engine)) ranges = hfRanges(lines, r.optJSONArray("hfLines"), r.optLong("durationMs"));
+                        job.note = null;
+                        // Sounds on what moves in the scenes are mixed into the kept voice track as the scenes are designed
+                        try {
+                            String key = replay != null ? replay : r.optString("videoId");
+                            JSONObject kept = new JSONObject(new String(get(base + "/api/render/?key=" + java.net.URLEncoder.encode(key, "UTF-8"), 120_000), java.nio.charset.StandardCharsets.UTF_8));
+                            if (kept.optInt("motionSound", 0) > 0 && kept.has("audio")) r.put("audio", kept.optString("audio"));
+                        } catch (Exception e) {
+                            android.util.Log.w("Rupantar", "motion sound not fetched: " + e.getMessage());
+                        }
+                    } catch (Exception e) {
+                        // The video is still made, with Rupantar's scenes
+                        html = null;
+                        job.note = "HyperFrames couldn't design the scenes, so Rupantar's scenes were used.";
+                        android.util.Log.w("Rupantar", "hyperframes compose failed: " + e.getMessage());
+                    }
+                }
+
                 JSObject a = new JSObject(r.toString());
                 a.put("audioBase64", r.optString("audio"));
                 a.remove("audio");
                 a.put("title", job.title);
                 Args args = new Args(a);
-                handler.post(() -> {
+                final String composition = html;
+                final long[][] hf = ranges;
+                final long ms = r.optLong("durationMs");
+                final boolean approve = composition != null && r.optBoolean("approve");
+                Runnable startRender = () -> {
                     job.stage = "queued";
                     job.percent = 0;
                     publishJobs(true);
                     enqueue(job, () -> {
                         job.stage = "rendering";
-                        makeAiOnMain(job, args, null);
+                        if (composition == null || ms <= 0) {
+                            makeAiOnMain(job, args, null);
+                            return;
+                        }
+                        String keep = job.note;
+                        job.note = "Drawing the HyperFrames scenes. Keep Rupantar open.";
+                        publishJobs(false);
+                        File frames = new File(getContext().getCacheDir(), "hf-" + System.currentTimeMillis());
+                        premium = new PremiumRenderer(live != null && live.getActivity() != null ? live.getActivity() : getActivity());
+                        premium.render(base, composition, ms, frames, hf, (i, total) -> {
+                            int p = Math.round(70f * i / total);
+                            if (p != job.percent) { job.percent = p; publishJobs(false); }
+                        }, (count, error) -> {
+                            premium = null;
+                            if (error != null) {
+                                deleteDir(frames);
+                                if ("Cancelled".equals(error)) { job.fail(error); return; }
+                                // Rupantar's scenes instead, so the video still gets made; what went wrong goes to the server
+                                job.note = "HyperFrames couldn't draw the scenes, so Rupantar's scenes were used.";
+                                final String why = error;
+                                new Thread(() -> {
+                                    try {
+                                        post(base + "/api/crash/", new JSONObject().put("report", "HYPERFRAMES " + r.optString("videoId") + ": " + why).put("build", "hf").toString(), 20_000);
+                                    } catch (Exception ignored) { }
+                                }).start();
+                                makeAiOnMain(job, args, null);
+                                return;
+                            }
+                            job.note = keep;
+                            args.frames = frames;
+                            args.frameCount = count;
+                            args.hfRanges = hf;
+                            makeAiOnMain(job, args, null);
+                        });
                     });
-                });
+                };
+                if (approve) {
+                    // The brief's process: the plan and 3 style frames are checked in the app before anything is drawn
+                    handler.post(() -> {
+                        if (job.cancelled) return;
+                        job.stage = "approve";
+                        job.percent = 0;
+                        job.note = "Check the plan and 3 style frames, then draw the full video.";
+                        awaiting.put(job.id, startRender);
+                        publishJobs(true);
+                    });
+                } else handler.post(startRender);
             } catch (Exception e) {
                 String m = e.getMessage();
                 handler.post(() -> job.fail(m == null || m.isEmpty() ? "The AI video couldn't be made. Try again." : m));
@@ -1230,7 +1311,7 @@ public class ClipsPlugin extends Plugin {
                         job.note = "Drawing the scenes. Keep Rupantar open.";
                         File frames = new File(getContext().getCacheDir(), "premium-" + System.currentTimeMillis());
                         premium = new PremiumRenderer(live != null && live.getActivity() != null ? live.getActivity() : getActivity());
-                        premium.render(base, html, ms, frames, (i, total) -> {
+                        premium.render(base, html, ms, frames, null, (i, total) -> {
                             int p = Math.round(70f * i / total);
                             if (p != job.percent) { job.percent = p; publishJobs(false); }
                         }, (count, error) -> {
@@ -1252,6 +1333,43 @@ public class ClipsPlugin extends Plugin {
                 handler.post(() -> job.fail(m == null || m.isEmpty() ? "The premium video couldn't be made. Try again." : m));
             }
         }).start();
+    }
+
+    /** The times HyperFrames draws: each of its lines from its start to the next line's start */
+    private static long[][] hfRanges(org.json.JSONArray lines, org.json.JSONArray which, long totalMs) {
+        if (which == null) return null;
+        java.util.List<long[]> out = new java.util.ArrayList<>();
+        for (int k = 0; k < which.length(); k++) {
+            int i = which.optInt(k, -1);
+            JSONObject l = lines.optJSONObject(i);
+            if (l == null) continue;
+            long start = i == 0 ? 0 : l.optLong("startMs");
+            JSONObject next = lines.optJSONObject(i + 1);
+            long end = next != null ? next.optLong("startMs") : totalMs;
+            if (end > start) out.add(new long[] { start, end });
+        }
+        return out.toArray(new long[0][]);
+    }
+
+    /** The kept ranges with the given ranges (absolute source ms, [[a, b], ...]) taken out */
+    private static List<long[]> minus(List<long[]> keep, org.json.JSONArray drop) {
+        if (drop == null || drop.length() == 0) return keep;
+        List<long[]> out = new ArrayList<>(keep);
+        for (int d = 0; d < drop.length(); d++) {
+            org.json.JSONArray r = drop.optJSONArray(d);
+            if (r == null || r.length() < 2) continue;
+            long a = r.optLong(0), b = r.optLong(1);
+            if (b <= a) continue;
+            List<long[]> next = new ArrayList<>();
+            for (long[] k : out) {
+                if (b <= k[0] || a >= k[1]) { next.add(k); continue; }
+                if (a > k[0]) next.add(new long[]{k[0], a});
+                if (b < k[1]) next.add(new long[]{b, k[1]});
+            }
+            out = next;
+        }
+        // Never everything: a clip that would be empty keeps what it had
+        return out.isEmpty() ? keep : out;
     }
 
     private static void deleteDir(File dir) {
@@ -1524,7 +1642,7 @@ public class ClipsPlugin extends Plugin {
                     .build();
             } else {
                 TextureOverlay drawer = premiumFrames
-                    ? new PremiumRenderer.Frames(call.frames, call.frameCount)
+                    ? new PremiumRenderer.Frames(call.frames, call.frameCount, call.hfRanges)
                     : explainer
                     ? new ExplainerRenderer(getContext().getAssets(), call.scenes, ExplainerRenderer.shots(call.d.optJSONArray("shots")), ExplainerRenderer.groups(call.d.optJSONArray("captions")), call.d.optJSONObject("mood"), call.getString("language", "en"))
                     : new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, style);
@@ -1533,7 +1651,10 @@ public class ClipsPlugin extends Plugin {
                     .setFrameRate(explainer || premiumFrames ? 30 : 60)
                     .setEffects(new Effects(ImmutableList.of(), ImmutableList.of(
                         Presentation.createForWidthAndHeight(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
-                        new OverlayEffect(ImmutableList.of(drawer))
+                        // Both engines: Rupantar's scenes underneath, HyperFrames' frames on top during its lines
+                        new OverlayEffect(premiumFrames && call.hfRanges != null
+                            ? ImmutableList.of(new KeynoteRenderer(getContext().getAssets(), lines, voiceMs * 1000, style), drawer)
+                            : ImmutableList.of(drawer))
                     )))
                     .build();
             }
@@ -1610,8 +1731,9 @@ public class ClipsPlugin extends Plugin {
     static final class Args {
         final JSObject d;
         List<ExplainerRenderer.Scene> scenes; // explainer pictures, decoded once
-        File frames; // premium: the composition's frames, drawn on the phone
+        File frames; // HyperFrames: the composition's frames, drawn on the phone
         int frameCount;
+        long[][] hfRanges; // when HyperFrames shares the video with Rupantar's scenes: the times it draws (ms)
         Args(JSObject d) { this.d = d; }
         String getString(String k) { return d.has(k) && !d.isNull(k) ? d.optString(k) : null; }
         String getString(String k, String def) { String v = getString(k); return v == null ? def : v; }
@@ -1700,6 +1822,8 @@ public class ClipsPlugin extends Plugin {
     }
 
     private static final List<Job> jobs = new ArrayList<>();
+    // AI videos waiting for the creator's OK on their style frames: the drawing that starts on approval
+    private static final java.util.Map<String, Runnable> awaiting = new java.util.HashMap<>();
     private static final java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
     private static Job current;
     private static boolean busy;
@@ -1903,6 +2027,24 @@ public class ClipsPlugin extends Plugin {
         } catch (Exception ignored) { }
     }
 
+    /** The creator OK'd the style frames: the full video is drawn */
+    @PluginMethod
+    public void approveJob(PluginCall call) {
+        String id = call.getString("id");
+        handler.post(() -> {
+            Runnable go = awaiting.remove(id);
+            Job target = null;
+            synchronized (jobs) { for (Job j : jobs) if (j.id.equals(id)) { target = j; break; } }
+            if (go == null || target == null || target.cancelled) {
+                call.reject("This video isn't waiting any more. Make it again.");
+                return;
+            }
+            target.note = null;
+            go.run();
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void listJobs(PluginCall call) {
         JSObject o = new JSObject();
@@ -1922,6 +2064,7 @@ public class ClipsPlugin extends Plugin {
             }
             if (target != null) {
                 target.cancelled = true;
+                awaiting.remove(target.id);
                 if (target == current) {
                     if (transformer != null) transformer.cancel();
                     if (premium != null) premium.stop();
