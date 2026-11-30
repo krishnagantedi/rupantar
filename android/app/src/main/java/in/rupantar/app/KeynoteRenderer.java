@@ -2926,11 +2926,14 @@ final class KeynoteRenderer extends BitmapOverlay {
             tp.setTextAlign(Paint.Align.LEFT);
             tp.setLetterSpacing(0);
         }
-        float t1 = 1.2f * sTempo;
-        float boil = s < t1 ? ease(clamp(s / 0.5f)) : 1 - ease(clamp((s - t1) / 0.6f));
+        // The words come clear by 40% of the scene at the latest (a short closing line never showed them)
+        float span = Math.max(0.8f, ((l.sceneEndUs > l.startUs ? l.sceneEndUs : l.endUs) - l.startUs) / 1e6f);
+        float t1 = Math.min(1.2f * sTempo, span * 0.4f - 0.3f), settle = Math.min(0.6f, Math.max(0.25f, span * 0.2f));
+        t1 = Math.max(0.35f, t1);
+        float boil = s < t1 ? ease(clamp(s / Math.min(0.5f, t1))) : 1 - ease(clamp((s - t1) / settle));
         float top = cy - size * 1.1f;
         int frame = (int) (s * 20), cell = 6;
-        float condense = s > t1 ? 1 + 0.06f * (1 - ease(clamp((s - t1) / 0.6f))) : 1;
+        float condense = s > t1 ? 1 + 0.06f * (1 - ease(clamp((s - t1) / settle))) : 1;
         int sv = c.save();
         c.scale(condense, condense, W / 2f, cy);
         if (boil < 0.02f) c.drawBitmap(grainText, 0, top, null);
