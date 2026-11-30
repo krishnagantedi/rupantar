@@ -186,6 +186,7 @@ RULES (this is a premium video: it must look far richer than a slide; a sparse s
   1. BACKGROUND that moves the whole time: e.g. a huge soft gradient shape, a subtle grid or dotted field, big outlined numerals or words at 10% opacity, drifting rings or blobs. Built with CSS/SVG, slowly moving or rotating for the whole line.
   2. HERO VISUAL, big (at least 700 px wide or tall): a custom inline-SVG illustration of what THIS line says, a literal or visual metaphor for its specific words (a lock for security, a seed growing for starting small, scissors for cutting cost, a bridge for connecting two things, a tower of blocks for building up...). Invent it from this line's meaning. Do NOT fall back to a generic phone, laptop, rocket, coin stack or bar chart unless the line is literally about one; those are overused and every video already has them. Detailed: several shapes, lines, small labels and icons, not one rounded box.
   3. TYPOGRAPHY: the key phrase very big (110-190 px), revealed word by word or with a mask/slide; the key word in the accent with an underline or highlight bar that draws in.
+- READABLE ON A PHONE: no text smaller than 32 px anywhere (labels, tags, chips, card titles 34-48 px; card body 36 px; key numbers 120 px or more). Fewer, bigger elements beat many tiny ones: at most 4 cards or items, each at least 300 px wide.
 - Keep text clear: never place a big faint background word or shape behind the headline or subtitle; if you use one, put it in a band the text does not cover. Headline and subtitle never overlap each other or other elements.
 - Every entrance finishes within 0.9 seconds of the scene starting. Stagger gaps between similar items (cards, rows, chips) are at most 0.08 s, so they all arrive together and none sits half-faded for long.
 - Animate only elements inside this scene, selected through q(...); never use bare tag names like "span" or "div".
@@ -271,6 +272,8 @@ export function checkScene(s: Scene, tool?: Tool): string[] {
   const p: string[] = [];
   if (!s.html.trim()) p.push("empty scene");
   if ((s.html.match(/<[a-z]/gi) ?? []).length < 18) p.push("too sparse");
+  const tiny = [...`${s.css} ${s.html}`.matchAll(/font-size\s*:\s*(\d+(?:\.\d+)?)px/gi)].filter((m) => +m[1] < 28).length;
+  if (tiny >= 3) p.push(`text too small to read on a phone (${tiny} sizes under 28 px; use 32 px or more)`);
   if ((s.js.match(/\b(?:to|from|fromTo|set)\(/g) ?? []).length < 10) p.push("too few animations");
   if (/<script|<img\s|<video|<audio|<link/i.test(s.html)) p.push("scripts or media in the html");
   if (/url\(\s*["']?http/i.test(s.css)) p.push("external assets in css");
@@ -316,11 +319,14 @@ export async function writeComposition(r: Render): Promise<{ html: string; usd: 
  * their own times) and page-wide styles; any of that leaking out would hide or move every scene and the captions.
  */
 export function contain(s: Scene): Scene {
+  const styles = [...s.html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
   const html = s.html
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<link[^>]*>/gi, "")
     .replace(/\s(?:data-(?:start|duration|track-index|composition-id|width|height))="[^"]*"/gi, "")
     .replace(/\sid="root"/gi, "")
     .replace(/class="([^"]*)"/gi, (_, c: string) => `class="${c.split(/\s+/).filter((x) => x && x !== "clip" && x !== "cam" && x !== "cap" && x !== "wipe").join(" ")}"`);
-  return { ...s, html, css: scopeCss(s.css) };
+  return { ...s, html, css: scopeCss(`${s.css}\n${styles}`) };
 }
 
 /** Every rule's selectors start with #S; page-wide ones (html, body, :root, #root, *) become the scene itself */
@@ -373,6 +379,12 @@ function steadyCss(ind: string) {
 const STEADY_JS = `function __hfCss(t){if(!document.getAnimations)return;document.getAnimations().forEach(function(a){try{var el=a.effect&&a.effect.target;var sec=el&&el.closest?el.closest("section.clip"):null;var s0=sec?parseFloat(sec.getAttribute("data-start"))||0:0;a.pause();a.currentTime=Math.max(0,(t-s0)*1000);}catch(e){}});}
 window.__timelines["main"] = {seek:function(t,s){tl.seek(t,s);__hfCss(t);if(typeof __drawFrames==="function")__drawFrames(t);return this},time:function(){return tl.time()},duration:function(){return tl.duration()}};`;
 
+/**
+ * Captions can't be touched by anything a scene brings (a stray <style>, a CSS animation, a transform): they sat
+ * squashed into a thin line while a scene's animation played on them. Bigger too, with a soft halo to read on any scene.
+ */
+const CAP_LOCK = `.cap{animation:none!important;transform:none!important;scale:none!important;zoom:1!important;filter:none!important}.cap span{zoom:1!important;filter:none!important;animation:none!important;transform:translateY(-50%)!important;scale:none!important;rotate:none!important;translate:none!important;font-size:92px!important;line-height:1.08!important;letter-spacing:-0.01em;text-shadow:0 0 18px var(--bg),0 0 6px var(--bg),0 2px 0 var(--bg)}.cap b{animation:none!important;transform:none!important}`;
+
 /** Library code that reaches for chance gets the same numbers on every load, so every render of a frame matches */
 const SEEDED = `(function(){var s=20261130;Math.random=function(){s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();`;
 /** The animation libraries every scene may use (MIT, kept on this site in public/libs) */
@@ -382,9 +394,11 @@ const FRAMES = `const __frames=[];function __drawFrames(t){for(var i=0;i<__frame
 
 /** Brings a composition written before these fixes up to date, so kept videos get them without being designed again */
 export function steady(html: string): string {
+  html = html.split("l=l.filter(function(e){return e&&e.nodeType===1&&root.contains(e)})").join("l=l.filter(function(e){return e!=null&&(!e.nodeType||(e.nodeType===1&&root.contains(e)))})");
+  if (!html.includes(".cap span{animation:none")) html = html.replace("</style></head>", `\n${CAP_LOCK}</style></head>`);
   if (!html.includes("function inside(")) {
     html = html.replace(/\}\)\((\d+(?:\.\d+)?),safe\);/g, (_, f: string, o: number) => `})(${f},inside(safe,document.getElementById("s${(html.slice(0, o).match(/\/\/ scene (\d+)/g) ?? []).length ? (html.slice(0, o).match(/\/\/ scene (\d+)/g) ?? []).length - 1 : 0}")));`);
-    html = html.replace("const safe={set:", 'function inside(w,root){function pick(a){if(!root||a==null)return null;var l=typeof a==="string"?Array.prototype.slice.call(root.querySelectorAll(a)):(a.nodeType?[a]:(a.length!=null?Array.prototype.slice.call(a):[a]));l=l.filter(function(e){return e&&e.nodeType===1&&root.contains(e)});return l.length?l:null}return{set:function(a,v,p){a=pick(a);if(a)w.set(a,v,p);return this},to:function(a,v,p){a=pick(a);if(a)w.to(a,v,p);return this},from:function(a,v,p){a=pick(a);if(a)w.from(a,v,p);return this},fromTo:function(a,f,v,p){a=pick(a);if(a)w.fromTo(a,f,v,p);return this}}}\nconst safe={set:');
+    html = html.replace("const safe={set:", 'function inside(w,root){function pick(a){if(!root||a==null)return null;var l=typeof a==="string"?Array.prototype.slice.call(root.querySelectorAll(a)):(a.nodeType?[a]:(a.length!=null?Array.prototype.slice.call(a):[a]));l=l.filter(function(e){return e!=null&&(!e.nodeType||(e.nodeType===1&&root.contains(e)))});return l.length?l:null}return{set:function(a,v,p){a=pick(a);if(a)w.set(a,v,p);return this},to:function(a,v,p){a=pick(a);if(a)w.to(a,v,p);return this},from:function(a,v,p){a=pick(a);if(a)w.from(a,v,p);return this},fromTo:function(a,f,v,p){a=pick(a);if(a)w.fromTo(a,f,v,p);return this}}}\nconst safe={set:');
   }
   // The camera drift (a slow zoom on every scene) is gone: the frame stays still
   // Captions centred without flex (flex dropped the space next to a highlighted word: "Line1 has")
@@ -431,6 +445,7 @@ export function assemble(r: Render, scenes: Scene[]) {
     `.clip{position:absolute!important;left:0!important;top:0!important;width:1080px!important;height:1920px!important;margin:0!important;overflow:hidden}`,
     `.wipe{position:absolute;left:0;top:0;width:1080px;height:1920px;background:var(--a1);z-index:50}`,
     ...steadyCss(ind),
+    CAP_LOCK,
     `h1,h2,h3,.display{font-family:"Display"${ind},sans-serif}`,
     // A rule for the scene itself ("#S {") styles its inner box, so it can't move the scene off the frame
     ...scenes.map((s, i) => s.css.replace(/#S(\s*[{,:])/g, `#s${i} > .cam$1`).replace(/#S\b/g, `#s${i}`)),
@@ -493,7 +508,7 @@ window.__hfErrors=[];window.addEventListener("error",function(e){window.__hfErro
 const tl = gsap.timeline({ paused: true });
 ${FRAMES}
 function guard(v){if(v&&typeof v==="object")["onUpdate","onStart","onComplete"].forEach(function(k){var f=v[k];if(typeof f==="function")v[k]=function(){try{return f.apply(this,arguments)}catch(e){}}});return v}
-function inside(w,root){function pick(a){if(!root||a==null)return null;var l=typeof a==="string"?Array.prototype.slice.call(root.querySelectorAll(a)):(a.nodeType?[a]:(a.length!=null?Array.prototype.slice.call(a):[a]));l=l.filter(function(e){return e&&e.nodeType===1&&root.contains(e)});return l.length?l:null}return{set:function(a,v,p){a=pick(a);if(a)w.set(a,v,p);return this},to:function(a,v,p){a=pick(a);if(a)w.to(a,v,p);return this},from:function(a,v,p){a=pick(a);if(a)w.from(a,v,p);return this},fromTo:function(a,f,v,p){a=pick(a);if(a)w.fromTo(a,f,v,p);return this}}}
+function inside(w,root){function pick(a){if(!root||a==null)return null;var l=typeof a==="string"?Array.prototype.slice.call(root.querySelectorAll(a)):(a.nodeType?[a]:(a.length!=null?Array.prototype.slice.call(a):[a]));l=l.filter(function(e){return e!=null&&(!e.nodeType||(e.nodeType===1&&root.contains(e)))});return l.length?l:null}return{set:function(a,v,p){a=pick(a);if(a)w.set(a,v,p);return this},to:function(a,v,p){a=pick(a);if(a)w.to(a,v,p);return this},from:function(a,v,p){a=pick(a);if(a)w.from(a,v,p);return this},fromTo:function(a,f,v,p){a=pick(a);if(a)w.fromTo(a,f,v,p);return this}}}
 const safe={set:function(a,v,p){if(a)tl.set(a,guard(v),p);return safe},to:function(a,v,p){if(a)tl.to(a,guard(v),p);return safe},from:function(a,v,p){if(a)tl.from(a,guard(v),p);return safe},fromTo:function(a,f,v,p){if(a)tl.fromTo(a,f,guard(v),p);return safe}};
 ${js}
 ${capJs}
