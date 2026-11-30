@@ -1,29 +1,29 @@
 # Graph Report - rupantar  (2026-11-30)
 
 ## Corpus Check
-- 272 files · ~254,952 words
+- 276 files · ~256,953 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 5, .example 1, .ico 1)
 
 ## Summary
-- 2492 nodes · 7679 edges · 121 communities (108 shown, 13 thin omitted)
+- 2514 nodes · 7732 edges · 130 communities (116 shown, 14 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 173 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b4921f76`
+- Built from commit: `b92aec51`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - motionPainter
 - [id]/voice/route.ts
-- data.ts
-- presenter.ts
+- ui.tsx
+- [id]/voice/route.ts
 - youtube.ts
 - CaptionEditor.tsx
 - store.ts
-- [id]/voice/route.ts
+- hyperframes.ts
 - createClient
 - package.json
 - styles.ts
@@ -36,34 +36,34 @@
 - 20261118000000_init.sql
 - prefs.tsx
 - with
-- getBuffer
+- idea/route.ts
 - isApp
-- llm.ts
-- referenceStyle.ts
+- scenes.ts
+- clipFlow.ts
 - FormulaEditor.tsx
 - ProjectView.tsx
-- clips.ts
-- motionSound.ts
+- videos/page.tsx
+- IconCheck
 - steps
 - hyperframes.ts
 - captionPainter
 - devDependencies
 - clamp
 - drawPerson
-- Outside video tools: what Rupantar uses from them
+- motionSound.ts
 - LayerKit.tsx
-- WebVideos.tsx
-- idea/route.ts
+- clips.ts
+- week.v2.ts
 - compilerOptions
 - hyperframes/route.ts
 - ClipMaker.tsx
 - ClipsPlugin
-- edit/route.ts
+- ReviewView.tsx
 - STYLES.md
-- explainerPainter
-- prefs.tsx
+- explainerPaint.ts
+- FormulaEditor
 - @mediapipe/tasks-vision
-- retakes.ts
+- edit/route.ts
 - Bahi-Khata Ledger (बही-खाता): Style Prompt
 - School Blackboard (स्कूल ब्लैकबोर्ड): Style Prompt
 - Hand-painted Film Poster (हाथ से पेंट किया फ़िल्म पोस्टर): Style Prompt
@@ -91,14 +91,14 @@
 - Warli Stick Figures (वारली चित्रकला): Style Prompt
 - voiceSample.ts
 - captionPainter
-- loudness.ts
+- motionPaint.ts
 - react
 - How to make a Rupantar clip in a style
 - signature_moves
 - build_catalog.py
 - @supabase/ssr
 - ScreenSkeleton
-- makeClip
+- Outside video tools: what Rupantar uses from them
 - scripts
 - style.schema.json
 - additionalProperties
@@ -118,26 +118,35 @@
 - hyperframes/README.md
 - ai-services/page.tsx
 - library/page.tsx
-- useBackClose.ts
-- RestoreKept.tsx
+- getBuffer
+- @fontsource-variable/geist@^5.3.0
 - @capacitor/cli
-- server/library.ts
-- scenes.ts
+- @fontsource-variable/plus-jakarta-sans@^5.3.0
 - composer
 - ApplySheet.tsx
-- @capacitor/app
+- layout.ts
 - eslint.config.mjs
-- FormulaLibrary.tsx
+- clamp
+- explainerPainter
 - package.json
-- @fontsource-variable/anek-tamil@^5.3.0
-- StyleFrames.tsx
+- @fontsource-variable/anek-latin@^5.3.0
+- SceneTimeline.tsx
+- hooks.ts
 - jsonrepair
-- YouTubePosts.tsx
+- director.v3.ts
+- useBackClose
+- composer
+- shots.ts
+- StyleFrames.tsx
+- server/library.ts
+- uploads.ts
+- retakes.ts
+- useBackClose.ts
 
 ## God Nodes (most connected - your core abstractions)
 1. `motionPainter()` - 248 edges
-2. `text()` - 188 edges
-3. `scene()` - 188 edges
+2. `scene()` - 188 edges
+3. `text()` - 188 edges
 4. `clamp()` - 178 edges
 5. `mainOf()` - 170 edges
 6. `plain()` - 169 edges
@@ -147,133 +156,133 @@
 10. `lay()` - 125 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `video-shotcraft` --references--> `letterspace()`  [INFERRED]
+- `video-shotcraft` --references--> `flyline()`  [INFERRED]
   third_party/video-shotcraft/NOTICE.md → src/lib/web/motionPaint.ts
 - `video-shotcraft` --references--> `fracture()`  [INFERRED]
   third_party/video-shotcraft/NOTICE.md → src/lib/web/motionPaint.ts
-- `video-shotcraft` --references--> `flyline()`  [INFERRED]
+- `video-shotcraft` --references--> `letterspace()`  [INFERRED]
   third_party/video-shotcraft/NOTICE.md → src/lib/web/motionPaint.ts
 - `video-shotcraft` --references--> `oscilloscope()`  [INFERRED]
   third_party/video-shotcraft/NOTICE.md → src/lib/web/motionPaint.ts
-- `Profile()` --indirect_call--> `IconGlobe()`  [INFERRED]
-  src/app/(tabs)/profile/page.tsx → src/components/icons.tsx
+- `post()` --indirect_call--> `token()`  [INFERRED]
+  src/app/(tabs)/videos/page.tsx → src/app/api/youtube/posts/route.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (121 total, 13 thin omitted)
+## Communities (130 total, 14 thin omitted)
 
 ### Community 0 - "motionPainter"
 Cohesion: 0.07
 Nodes (260): soft(), clamp(), mix(), motionPainter(), animeImpact(), draw(), attentionBounce(), auroraFlip() (+252 more)
 
 ### Community 1 - "[id]/voice/route.ts"
-Cohesion: 0.08
-Nodes (63): zod, maxDuration, Picks, POST(), Lines, maxDuration, NAMES, POST() (+55 more)
+Cohesion: 0.06
+Nodes (61): server-only, maxDuration, Picks, POST(), POST(), maxDuration, POST(), maxDuration (+53 more)
 
-### Community 2 - "data.ts"
+### Community 2 - "ui.tsx"
 Cohesion: 0.08
-Nodes (45): NewVideo(), Plan(), PAID, PlanView(), greeting(), HomeView(), Home(), Projects() (+37 more)
+Nodes (40): NewVideo(), greeting(), HomeView(), Home(), Projects(), ATTENTION, Card(), FILTERS (+32 more)
 
-### Community 3 - "presenter.ts"
-Cohesion: 0.38
-Nodes (8): GET(), avatarFor(), checkAudioSig(), headers(), PRESENTERS_PER_MONTH, presenterStatus(), sign(), startPresenter()
+### Community 3 - "[id]/voice/route.ts"
+Cohesion: 0.09
+Nodes (39): Lines, maxDuration, NAMES, chooseIllustrations(), creatorBrief(), GET(), ICON_WORDS, keepAndSend() (+31 more)
 
 ### Community 4 - "youtube.ts"
 Cohesion: 0.09
-Nodes (42): GET(), clock(), monthStart(), POST(), POST(), DELETE(), failed(), GET() (+34 more)
+Nodes (45): GET(), clock(), monthStart(), POST(), POST(), DELETE(), failed(), GET() (+37 more)
 
 ### Community 5 - "CaptionEditor.tsx"
-Cohesion: 0.09
-Nodes (30): accentOf(), CAPTION_TYPES, CaptionEditor(), onPointerDown(), onPointerMove(), toggle(), update(), CaptionPreview() (+22 more)
+Cohesion: 0.10
+Nodes (24): accentOf(), CAPTION_TYPES, CaptionEditor(), onPointerDown(), onPointerMove(), toggle(), update(), CaptionPreview() (+16 more)
 
 ### Community 6 - "store.ts"
-Cohesion: 0.10
-Nodes (34): mpg123-decoder@^1.0.3, mpg123-decoder, maxDuration, POST(), GET(), maxDuration, creditLine(), fetchPcm() (+26 more)
+Cohesion: 0.08
+Nodes (46): GET(), DELETE(), GET(), GET(), GET(), maxDuration, DELETE(), creditLine() (+38 more)
 
-### Community 7 - "[id]/voice/route.ts"
-Cohesion: 0.10
-Nodes (28): assemble(), briefFor(), buildProject(), checkScene(), Concept, concepts(), contain(), fontFile() (+20 more)
+### Community 7 - "hyperframes.ts"
+Cohesion: 0.09
+Nodes (30): assemble(), briefFor(), buildProject(), checkScene(), Concept, concepts(), contain(), fontFile() (+22 more)
 
 ### Community 8 - "createClient"
-Cohesion: 0.08
-Nodes (37): nextConfig, next, @vercel/blob, DELETE(), POST(), POST(), DELETE(), PATCH() (+29 more)
+Cohesion: 0.09
+Nodes (27): nextConfig, next, @vercel/blob, DELETE(), POST(), POST(), DELETE(), PATCH() (+19 more)
 
 ### Community 9 - "package.json"
-Cohesion: 0.11
-Nodes (19): dependencies, aws4fetch@^1.0.20, @capacitor/browser@^8.0.5, @capacitor/core@^8.6.2, @fontsource-variable/geist@^5.3.0, @fontsource-variable/geist-mono@^5.3.0, @fontsource-variable/plus-jakarta-sans@^5.3.0, @hyperframes/aws-lambda@^0.9.91 (+11 more)
+Cohesion: 0.10
+Nodes (20): dependencies, @aws-sdk/s3-request-presigner@^3.1146.0, @fontsource-variable/anek-devanagari@^5.3.0, @fontsource-variable/anek-tamil@^5.3.0, @hyperframes/aws-lambda@^0.9.91, mediabunny@^1.66.2, mpg123-decoder@^1.0.3, next@16.4.6 (+12 more)
 
 ### Community 10 - "styles.ts"
-Cohesion: 0.07
-Nodes (34): DEMO, LookMotion(), face(), FACES, fam(), LookPicker(), LookSample(), Look (+26 more)
+Cohesion: 0.09
+Nodes (25): FACES, fam(), LookSample(), Look, LIBRARY_STYLES, LibraryStyle, STYLE_CATEGORIES, anek() (+17 more)
 
 ### Community 11 - "media.ts"
-Cohesion: 0.05
-Nodes (44): mediabunny@^1.66.2, mediabunny, CapDoc, CapEdit, Music, Composer, Ctx, Media (+36 more)
+Cohesion: 0.09
+Nodes (23): mediabunny, Music, Detector, Face, FaceTrack, faceTrack(), NONE, audioPiece() (+15 more)
 
 ### Community 12 - "NewView.tsx"
-Cohesion: 0.08
-Nodes (27): EXT_BY_TYPE, NewView(), start(), noop(), Picked, readDuration(), Stage, STYLE_LABEL (+19 more)
+Cohesion: 0.10
+Nodes (25): EXT_BY_TYPE, NewView(), start(), noop(), Picked, readDuration(), Stage, STYLE_LABEL (+17 more)
 
 ### Community 13 - "icons.tsx"
-Cohesion: 0.10
-Nodes (43): Actions(), copy(), Ready(), download(), exportSrt(), notify(), rewrite(), writeAgain() (+35 more)
+Cohesion: 0.12
+Nodes (35): Failed(), ShortRow(), TABS, TabsLayout(), Profile(), STYLE_LABEL, IconBell(), IconChart() (+27 more)
 
 ### Community 14 - "tts.ts"
-Cohesion: 0.14
-Nodes (23): DELETE(), maxDuration, POST(), speedUp(), createVoice(), cutsByHearing(), deleteVoice(), faster() (+15 more)
+Cohesion: 0.12
+Nodes (28): LANG, maxDuration, POST(), DELETE(), maxDuration, POST(), charge(), scribeReady() (+20 more)
 
 ### Community 15 - "sarvam.ts"
-Cohesion: 0.12
+Cohesion: 0.13
 Nodes (27): POST(), maxDuration, POST(), POST(), POST(), maxDuration, POST(), AUDIO_TYPES (+19 more)
 
 ### Community 16 - "generation.ts"
-Cohesion: 0.06
-Nodes (56): maxDuration, POST(), betterHook(), clamp(), FILLER, HOOK_FORMULAS, HOOK_RULES, HookFormula (+48 more)
+Cohesion: 0.12
+Nodes (29): bestSpan(), cleanHashtags(), EMPTY_TAGS, englishLetters(), generateWeekNow(), checkedAlt(), pickShorts(), placeShort() (+21 more)
 
 ### Community 17 - "20261118000000_init.sql"
 Cohesion: 0.08
 Nodes (32): generations_project, generations_user, on_auth_user_created, profiles_updated_at, projects_updated_at, projects_user_created, public.generations, public.handle_new_user() (+24 more)
 
 ### Community 18 - "prefs.tsx"
-Cohesion: 0.39
-Nodes (5): metadata, Privacy(), metadata, Terms(), LegalPage()
+Cohesion: 0.36
+Nodes (6): metadata, Privacy(), metadata, Terms(), IconBack(), LegalPage()
 
 ### Community 19 - "with"
 Cohesion: 0.06
 Nodes (31): runs-on, steps, VERSION_CODE, jobs, apk, name, on, push (+23 more)
 
-### Community 20 - "getBuffer"
-Cohesion: 0.13
-Nodes (24): maxDuration, POST(), GET(), Kept, Line, GET(), KIND_LABEL, me() (+16 more)
+### Community 20 - "idea/route.ts"
+Cohesion: 0.11
+Nodes (25): zod, maxDuration, POST(), Brief, maxDuration, POST(), clock(), maxDuration (+17 more)
 
 ### Community 21 - "isApp"
-Cohesion: 0.12
-Nodes (20): @capacitor/browser, @capacitor/core, metadata, RootLayout(), viewport, SignIn(), google(), SignInPage() (+12 more)
+Cohesion: 0.09
+Nodes (25): @capacitor/browser@^8.0.5, @capacitor/core@^8.6.2, @capacitor/browser, @capacitor/core, metadata, RootLayout(), viewport, HeroArt() (+17 more)
 
-### Community 22 - "llm.ts"
-Cohesion: 0.12
-Nodes (27): server-only, draw(), drawScene(), generate(), illustrate(), prompt(), Ref, Busy (+19 more)
+### Community 22 - "scenes.ts"
+Cohesion: 0.10
+Nodes (28): BoxPx, checkComp(), cleanComp(), Comp, El, num(), Region, REGION_PX (+20 more)
 
-### Community 23 - "referenceStyle.ts"
-Cohesion: 0.18
-Nodes (15): makeAi(), PALETTES, CAPTION_TYPES, deliver(), fileName(), files, makeAiOnWeb(), makeOnWeb() (+7 more)
+### Community 23 - "clipFlow.ts"
+Cohesion: 0.20
+Nodes (14): makeAi(), CAPTION_TYPES, deliver(), fileName(), files, makeAiOnWeb(), makeOnWeb(), pick() (+6 more)
 
 ### Community 24 - "FormulaEditor.tsx"
-Cohesion: 0.12
-Nodes (26): AI_DEFAULT, AiEdits(), CaptionSample(), Chips(), CLIP_DEFAULT, ClipEdits(), Cost(), Mode (+18 more)
+Cohesion: 0.09
+Nodes (33): GLYPH, AI_DEFAULT, AiEdits(), CaptionSample(), Chips(), CLIP_DEFAULT, ClipEdits(), Cost() (+25 more)
 
 ### Community 25 - "ProjectView.tsx"
-Cohesion: 0.07
-Nodes (42): react, ProjectPage(), Failed(), NeedsUpload(), ProjectView(), STYLE_LABEL, Tab, TABS (+34 more)
+Cohesion: 0.14
+Nodes (24): Actions(), copy(), NeedsUpload(), ProjectView(), Ready(), download(), exportSrt(), notify() (+16 more)
 
-### Community 26 - "clips.ts"
-Cohesion: 0.20
-Nodes (19): ago(), canPost(), GAPS, IDEAS, localInput(), nextSlot(), noop(), PostSheet() (+11 more)
+### Community 26 - "videos/page.tsx"
+Cohesion: 0.15
+Nodes (24): ago(), canPost(), GAPS, IDEAS, localInput(), nextSlot(), noop(), PostSheet() (+16 more)
 
-### Community 27 - "motionSound.ts"
-Cohesion: 0.12
-Nodes (23): Scene, cssSizes(), Cue, CueKind, fewer(), kindOf(), makeHole(), Meta (+15 more)
+### Community 27 - "IconCheck"
+Cohesion: 0.27
+Nodes (10): Plan(), PAID, PlanView(), Working(), IconCheck(), ScreenHeader(), Currency, formatPrice() (+2 more)
 
 ### Community 28 - "steps"
 Cohesion: 0.07
@@ -284,72 +293,72 @@ Cohesion: 0.18
 Nodes (11): @hyperframes/aws-lambda, clean(), configured(), credentials(), GET(), Job, maxDuration, me() (+3 more)
 
 ### Community 30 - "captionPainter"
-Cohesion: 0.06
-Nodes (48): LangId, WritingStyle, CaptionGroup, DELIVERY, directExplainer(), ExplainerLine, ExplainerPlan, ExplainerScene (+40 more)
+Cohesion: 0.09
+Nodes (31): CaptionGroup, DELIVERY, directExplainer(), ExplainerLine, ExplainerPlan, ExplainerScene, fitShots(), Graphic (+23 more)
 
 ### Community 31 - "devDependencies"
 Cohesion: 0.13
 Nodes (15): devDependencies, @capacitor/android@^8.6.2, tailwindcss@4.3.3, @tailwindcss/turbopack@4.3.3, @types/node@^20, @types/react@^19, @types/react-dom@^19, typescript@^5 (+7 more)
 
 ### Community 32 - "clamp"
-Cohesion: 0.18
-Nodes (15): clock(), Timeline(), msAt(), onMove(), editedLength(), joinsOf(), keptOf(), removeAt() (+7 more)
+Cohesion: 0.17
+Nodes (18): clock(), Timeline(), msAt(), onMove(), CapDoc, clearDoc(), current(), editedLength() (+10 more)
 
 ### Community 33 - "drawPerson"
 Cohesion: 0.27
 Nodes (21): clamp01(), countUp(), Ctx, drawPerson(), chart(), drawIcon(), endpoint(), fit() (+13 more)
 
-### Community 34 - "Outside video tools: what Rupantar uses from them"
-Cohesion: 0.19
-Nodes (13): clock(), CompStill(), LOOK_NAMES, PersonMoment, plainMain(), SceneBadge, SceneLine, SceneStill() (+5 more)
+### Community 34 - "motionSound.ts"
+Cohesion: 0.14
+Nodes (22): cssSizes(), CueKind, fewer(), keepMotionSound(), kindOf(), makeHole(), Meta, mixCues() (+14 more)
 
 ### Community 35 - "LayerKit.tsx"
 Cohesion: 0.13
 Nodes (13): AddLayers(), FITS, LayerInspector(), LayerLanes(), move(), ms(), mediaLength(), PreviewLayers() (+5 more)
 
-### Community 36 - "WebVideos.tsx"
-Cohesion: 0.14
-Nodes (18): ChangeBox(), go(), act(), YouTubeAppButton(), AiRequest, Caption, Clips, editVideo() (+10 more)
+### Community 36 - "clips.ts"
+Cohesion: 0.13
+Nodes (20): ChangeBox(), go(), act(), restore(), AiRequest, Caption, Clips, editVideo() (+12 more)
 
-### Community 37 - "idea/route.ts"
-Cohesion: 0.14
-Nodes (20): maxDuration, POST(), Brief, maxDuration, POST(), clock(), maxDuration, monthStart() (+12 more)
+### Community 37 - "week.v2.ts"
+Cohesion: 0.21
+Nodes (16): LANG_NAME, MIX_NAME, postsPrompt(), PROMPT_VERSION, rewritePostPrompt(), rewriteShortPrompt(), shortsPrompt(), voiceRules() (+8 more)
 
 ### Community 38 - "compilerOptions"
 Cohesion: 0.11
 Nodes (18): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+10 more)
 
 ### Community 39 - "hyperframes/route.ts"
-Cohesion: 0.14
-Nodes (20): CloudList(), Item, useObjectUrl(), WebVideos(), when(), CloudVideo, cloudVideos(), deleteCloud() (+12 more)
+Cohesion: 0.16
+Nodes (21): CloudList(), Item, useObjectUrl(), WebVideos(), when(), IconDownload(), IconPlay(), CloudVideo (+13 more)
 
 ### Community 40 - "ClipMaker.tsx"
 Cohesion: 0.11
-Nodes (24): AiStyle, ClipMaker(), chooseVideo(), knownVideo(), makeClip(), openEditor(), reviewScenes(), FEELS (+16 more)
+Nodes (20): AiStyle, ClipMaker(), chooseVideo(), knownVideo(), makeClip(), FEELS, noop(), savedLook() (+12 more)
 
-### Community 42 - "edit/route.ts"
-Cohesion: 0.39
-Nodes (7): maxDuration, POST(), ALLOWED, applyChanges(), Change, planEdit(), viewOf()
+### Community 42 - "ReviewView.tsx"
+Cohesion: 0.10
+Nodes (26): LanguagePage(), LanguagePicker(), finish(), next(), STYLE_EXAMPLES, ReviewView(), save(), writeWeek() (+18 more)
 
 ### Community 43 - "STYLES.md"
 Cohesion: 0.12
 Nodes (12): Layout, Licence, Roadmap, Rupantar Style Library (रूपांतर स्टाइल लाइब्रेरी), Use it, Captions & Talking Head, Cinema & Pop, Data, Money & News (+4 more)
 
-### Community 44 - "explainerPainter"
-Cohesion: 0.06
-Nodes (71): FontSpec, AiVideoError, allScenes(), one(), b64ToBytes(), illustrations(), makeExplainer(), sceneImage() (+63 more)
+### Community 44 - "explainerPaint.ts"
+Cohesion: 0.13
+Nodes (22): AiVideoError, allScenes(), one(), b64ToBytes(), illustrations(), makeExplainer(), sceneImage(), VoiceReply (+14 more)
 
-### Community 45 - "prefs.tsx"
-Cohesion: 0.17
-Nodes (17): LanguagePage(), LanguagePicker(), finish(), next(), STYLE_EXAMPLES, HeroArt(), Welcome(), IconArrow() (+9 more)
+### Community 45 - "FormulaEditor"
+Cohesion: 0.16
+Nodes (14): Formulas(), metadata, CaptionMark(), FormulaArt(), CardAction, FormulaCard(), FormulaEditor(), FormulaLibrary() (+6 more)
 
 ### Community 46 - "@mediapipe/tasks-vision"
 Cohesion: 0.67
 Nodes (3): @mediapipe/tasks-vision@^1.2.3, @mediapipe/tasks-vision, getDetector()
 
-### Community 47 - "retakes.ts"
-Cohesion: 0.43
-Nodes (5): earlierTakes(), isRetake(), norm(), overlap(), Phrase
+### Community 47 - "edit/route.ts"
+Cohesion: 0.39
+Nodes (7): maxDuration, POST(), ALLOWED, applyChanges(), Change, planEdit(), viewOf()
 
 ### Community 48 - "Bahi-Khata Ledger (बही-खाता): Style Prompt"
 Cohesion: 0.14
@@ -384,7 +393,7 @@ Cohesion: 0.14
 Nodes (13): 10. Repurposing notes, 11. Avoid, 12. Checklist before export, 1. Essence, and what it is not, 2. Frame & safe zones, 3. Materials & rendering, 4. Colour, 5. Type & captions (+5 more)
 
 ### Community 56 - "Karaoke Bold Captions (कराओके बोल्ड कैप्शन): Style Prompt"
-Cohesion: 0.14
+Cohesion: 0.15
 Nodes (13): 10. Repurposing notes, 11. Avoid, 12. Checklist before export, 1. Essence, and what it is not, 2. Frame & safe zones, 3. Materials & rendering, 4. Colour, 5. Type & captions (+5 more)
 
 ### Community 57 - "Madhubani Line Art (मधुबनी चित्रकला): Style Prompt"
@@ -404,7 +413,7 @@ Cohesion: 0.14
 Nodes (13): 10. Repurposing notes, 11. Avoid, 12. Checklist before export, 1. Essence, and what it is not, 2. Frame & safe zones, 3. Materials & rendering, 4. Colour, 5. Type & captions (+5 more)
 
 ### Community 61 - "Pattachitra Scroll (पट्टचित्र): Style Prompt"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (13): 10. Repurposing notes, 11. Avoid, 12. Checklist before export, 1. Essence, and what it is not, 2. Frame & safe zones, 3. Materials & rendering, 4. Colour, 5. Type & captions (+5 more)
 
 ### Community 62 - "Podcast Split Screen (पॉडकास्ट स्प्लिट स्क्रीन): Style Prompt"
@@ -416,7 +425,7 @@ Cohesion: 0.14
 Nodes (13): 10. Repurposing notes, 11. Avoid, 12. Checklist before export, 1. Essence, and what it is not, 2. Frame & safe zones, 3. Materials & rendering, 4. Colour, 5. Type & captions (+5 more)
 
 ### Community 64 - "Rangoli Motion (रंगोली मोशन): Style Prompt"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (13): 10. Repurposing notes, 11. Avoid, 12. Checklist before export, 1. Essence, and what it is not, 2. Frame & safe zones, 3. Materials & rendering, 4. Colour, 5. Type & captions (+5 more)
 
 ### Community 65 - "Old Cinema Title Cards (पुराने सिनेमा टाइटल कार्ड): Style Prompt"
@@ -432,7 +441,7 @@ Cohesion: 0.14
 Nodes (13): 10. Repurposing notes, 11. Avoid, 12. Checklist before export, 1. Essence, and what it is not, 2. Frame & safe zones, 3. Materials & rendering, 4. Colour, 5. Type & captions (+5 more)
 
 ### Community 68 - "Indian Truck Art (ट्रक आर्ट): Style Prompt"
-Cohesion: 0.14
+Cohesion: 0.15
 Nodes (13): 10. Repurposing notes, 11. Avoid, 12. Checklist before export, 1. Essence, and what it is not, 2. Frame & safe zones, 3. Materials & rendering, 4. Colour, 5. Type & captions (+5 more)
 
 ### Community 69 - "Whiteboard Marker Explainer (व्हाइटबोर्ड मार्कर एक्सप्लेनर): Style Prompt"
@@ -459,9 +468,9 @@ Nodes (8): chooseFile(), takeSample(), bestStart(), lengthOf(), mono(), SAMPLE_S
 Cohesion: 0.36
 Nodes (8): accentOf(), captionPainter(), backOut(), drawToken(), ease(), layout(), spotFor(), luminance()
 
-### Community 75 - "loudness.ts"
-Cohesion: 0.53
-Nodes (4): biquad(), kWeight(), lufs(), normalizeWav()
+### Community 75 - "motionPaint.ts"
+Cohesion: 0.10
+Nodes (15): C, drawIcon(), arc(), oval(), C, FontSet, hexN(), Item (+7 more)
 
 ### Community 76 - "react"
 Cohesion: 0.13
@@ -540,78 +549,110 @@ Cohesion: 0.67
 Nodes (3): description, type, preview
 
 ### Community 103 - "ai-services/page.tsx"
-Cohesion: 0.22
-Nodes (10): AiServices(), Data, Row, rs(), Choices, DEFAULTS, Option, Step (+2 more)
+Cohesion: 0.14
+Nodes (18): AiServices(), Data, Row, rs(), GET(), KIND_LABEL, me(), PART_LABEL (+10 more)
 
 ### Community 104 - "library/page.tsx"
 Cohesion: 0.20
 Nodes (5): KNOWN, TYPES, FILTERS, Item, ITEMS
 
-### Community 105 - "useBackClose.ts"
-Cohesion: 0.40
-Nodes (3): Entry, onPop(), stack
-
-### Community 106 - "RestoreKept.tsx"
-Cohesion: 0.50
-Nodes (3): Kept, RestoreKept(), restore()
+### Community 105 - "getBuffer"
+Cohesion: 0.21
+Nodes (15): maxDuration, POST(), GET(), Kept, Line, Brief, BRIEF_DEFAULTS, cleanBrief() (+7 more)
 
 ### Community 107 - "@capacitor/cli"
 Cohesion: 0.50
 Nodes (3): config, @capacitor/cli@^8.6.2, @capacitor/cli
 
-### Community 108 - "server/library.ts"
-Cohesion: 0.25
-Nodes (8): cache, Item, ITEMS, LAYOUT_HINTS, libraryFor(), LibraryPick, STOP, words()
-
-### Community 109 - "scenes.ts"
-Cohesion: 0.06
-Nodes (58): direct(), fallbackPlan(), iconFor(), BoxPx, checkComp(), cleanComp(), Comp, El (+50 more)
-
 ### Community 110 - "composer"
-Cohesion: 0.29
-Nodes (6): composer(), drawMedia(), drawText(), videoFrame(), ease(), zoomer()
+Cohesion: 0.10
+Nodes (23): CapEdit, Layer, Composer, Ctx, Media, stack(), Faces, facesFor() (+15 more)
 
 ### Community 111 - "ApplySheet.tsx"
-Cohesion: 0.20
-Nodes (13): ApplySheet(), run(), Stage, CaptionMark(), FormulaArt(), GLYPH, FormulaCard(), FormulaEditor() (+5 more)
+Cohesion: 0.17
+Nodes (21): openEditor(), reviewScenes(), ApplySheet(), run(), usable(), Stage, noop(), WeekFormulaButton() (+13 more)
+
+### Community 112 - "layout.ts"
+Cohesion: 0.13
+Nodes (19): fallbackPlan(), iconFor(), DELIVERY, DirectedLine, fitsFor(), LATIN_ONLY, layOut(), LineSchema (+11 more)
 
 ### Community 113 - "eslint.config.mjs"
 Cohesion: 0.33
 Nodes (5): eslintConfig, eslint@^9, eslint-config-next@16.4.6, eslint, eslint-config-next
 
-### Community 114 - "FormulaLibrary.tsx"
-Cohesion: 0.21
-Nodes (11): Formulas(), metadata, CardAction, FormulaLibrary(), actionsFor(), duplicate(), listeners, publish() (+3 more)
+### Community 114 - "clamp"
+Cohesion: 0.37
+Nodes (19): back(), clamp(), easeOut(), accentA(), arrive(), boldFont(), caption(), cards() (+11 more)
+
+### Community 115 - "explainerPainter"
+Cohesion: 0.27
+Nodes (15): explainerPainter(), camOf(), drawShots(), effects(), labelFont(), labels(), layout(), mix() (+7 more)
 
 ### Community 116 - "package.json"
 Cohesion: 0.14
-Nodes (13): @aws-sdk/s3-request-presigner@^3.1146.0, @fontsource-variable/anek-devanagari@^5.3.0, @fontsource-variable/anek-latin@^5.3.0, @fontsource-variable/anek-telugu@^5.3.0, react-dom@19.3.0, name, private, version (+5 more)
+Nodes (13): aws4fetch@^1.0.20, @capacitor/app@^8.1.2, @fontsource-variable/anek-telugu@^5.3.0, @fontsource-variable/geist-mono@^5.3.0, linkedom@^0.18.15, name, private, version (+5 more)
 
-### Community 119 - "StyleFrames.tsx"
+### Community 118 - "SceneTimeline.tsx"
+Cohesion: 0.19
+Nodes (13): clock(), CompStill(), LOOK_NAMES, PersonMoment, plainMain(), SceneBadge, SceneLine, ScenePlan (+5 more)
+
+### Community 119 - "hooks.ts"
+Cohesion: 0.19
+Nodes (14): betterHook(), clamp(), FILLER, HOOK_FORMULAS, HOOK_RULES, HookFormula, hookGuide(), scorable() (+6 more)
+
+### Community 121 - "director.v3.ts"
+Cohesion: 0.20
+Nodes (11): MOOD_TAGS, DIRECTOR_VERSION, directorPrompt(), ICONS, TemplateName, TEMPLATES, DIRECTOR_VERSION, KINDS (+3 more)
+
+### Community 122 - "useBackClose"
+Cohesion: 0.31
+Nodes (8): react, fetchPosts(), local(), Post, state(), when(), YouTubePosts(), Sheet()
+
+### Community 123 - "composer"
+Cohesion: 0.29
+Nodes (6): composer(), drawMedia(), drawText(), videoFrame(), ease(), zoomer()
+
+### Community 124 - "shots.ts"
+Cohesion: 0.25
+Nodes (8): direct(), CUES, moodsFrom(), MoodTag, Shot, shotMenu(), SHOTS, directorPrompt()
+
+### Community 125 - "StyleFrames.tsx"
 Cohesion: 0.28
 Nodes (8): Frame(), onLoad(), seek(), Line, Preview, StyleFrames(), draw(), VideoJob
 
-### Community 122 - "YouTubePosts.tsx"
-Cohesion: 0.39
-Nodes (6): fetchPosts(), local(), Post, state(), when(), YouTubePosts()
+### Community 126 - "server/library.ts"
+Cohesion: 0.25
+Nodes (8): cache, Item, ITEMS, LAYOUT_HINTS, libraryFor(), LibraryPick, STOP, words()
+
+### Community 127 - "uploads.ts"
+Cohesion: 0.25
+Nodes (4): UploadProgress(), Uploads, UploadsPlugin, UploadState
+
+### Community 128 - "retakes.ts"
+Cohesion: 0.43
+Nodes (5): earlierTakes(), isRetake(), norm(), overlap(), Phrase
+
+### Community 129 - "useBackClose.ts"
+Cohesion: 0.40
+Nodes (3): Entry, onPop(), stack
 
 ## Knowledge Gaps
-- **13 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **14 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `next` connect `createClient` to `[id]/voice/route.ts`, `data.ts`, `youtube.ts`, `store.ts`, `package.json`, `NewView.tsx`, `icons.tsx`, `tts.ts`, `sarvam.ts`, `generation.ts`, `prefs.tsx`, `getBuffer`, `isApp`, `ProjectView.tsx`, `clips.ts`, `hyperframes.ts`, `idea/route.ts`, `hyperframes/route.ts`, `ClipMaker.tsx`, `edit/route.ts`, `prefs.tsx`, `@supabase/ssr`, `ai-services/page.tsx`, `library/page.tsx`, `ApplySheet.tsx`, `package.json`?**
-  _High betweenness centrality (0.102) - this node is a cross-community bridge._
+- **Why does `next` connect `createClient` to `[id]/voice/route.ts`, `ui.tsx`, `[id]/voice/route.ts`, `youtube.ts`, `store.ts`, `package.json`, `NewView.tsx`, `icons.tsx`, `tts.ts`, `sarvam.ts`, `prefs.tsx`, `idea/route.ts`, `isApp`, `ProjectView.tsx`, `videos/page.tsx`, `IconCheck`, `hyperframes.ts`, `hyperframes/route.ts`, `ClipMaker.tsx`, `ReviewView.tsx`, `edit/route.ts`, `@supabase/ssr`, `ai-services/page.tsx`, `library/page.tsx`, `getBuffer`, `ApplySheet.tsx`, `package.json`?**
+  _High betweenness centrality (0.099) - this node is a cross-community bridge._
 - **Should `motionPainter` be split into smaller, more focused modules?**
   _Cohesion score 0.06839389321141146 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `ProjectView.tsx` to `data.ts`, `CaptionEditor.tsx`, `package.json`, `styles.ts`, `NewView.tsx`, `icons.tsx`, `isApp`, `FormulaEditor.tsx`, `clips.ts`, `clamp`, `Outside video tools: what Rupantar uses from them`, `LayerKit.tsx`, `hyperframes/route.ts`, `ClipMaker.tsx`, `prefs.tsx`, `ai-services/page.tsx`, `library/page.tsx`, `useBackClose.ts`, `RestoreKept.tsx`, `ApplySheet.tsx`, `FormulaLibrary.tsx`, `package.json`, `StyleFrames.tsx`, `YouTubePosts.tsx`?**
-  _High betweenness centrality (0.058) - this node is a cross-community bridge._
+- **Why does `motionPainter()` connect `motionPainter` to `motionPaint.ts`, `explainerPaint.ts`, `composer`?**
+  _High betweenness centrality (0.066) - this node is a cross-community bridge._
 - **Should `[id]/voice/route.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.0758714969241285 - nodes in this community are weakly interconnected._
-- **Why does `motionPainter()` connect `motionPainter` to `media.ts`, `explainerPainter`?**
-  _High betweenness centrality (0.053) - this node is a cross-community bridge._
-- **Should `data.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.08248587570621468 - nodes in this community are weakly interconnected._
-- **Should `youtube.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.08816326530612245 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06392405063291139 - nodes in this community are weakly interconnected._
+- **Why does `soft()` connect `motionPainter` to `[id]/voice/route.ts`, `store.ts`?**
+  _High betweenness centrality (0.054) - this node is a cross-community bridge._
+- **Should `ui.tsx` be split into smaller, more focused modules?**
+  _Cohesion score 0.08282828282828283 - nodes in this community are weakly interconnected._
+- **Should `[id]/voice/route.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.08985507246376812 - nodes in this community are weakly interconnected._

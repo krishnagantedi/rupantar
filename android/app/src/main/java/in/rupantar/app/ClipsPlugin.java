@@ -62,7 +62,9 @@ import java.util.List;
 @CapacitorPlugin(name = "Clips")
 public class ClipsPlugin extends Plugin {
 
-    private Transformer transformer;
+    // Shared by the whole app process: when Android closes and reopens Rupantar's screen (after switching apps),
+    // a new copy of this plugin starts while the video already being made keeps going in the background
+    private static Transformer transformer;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     /** Opens the phone's file picker for the original video and keeps permission to read it later. */
@@ -1216,7 +1218,7 @@ public class ClipsPlugin extends Plugin {
                         job.note = "Drawing the HyperFrames scenes. Keep Rupantar open.";
                         publishJobs(false);
                         File frames = new File(getContext().getCacheDir(), "hf-" + System.currentTimeMillis());
-                        premium = new PremiumRenderer(getActivity());
+                        premium = new PremiumRenderer(live != null && live.getActivity() != null ? live.getActivity() : getActivity());
                         premium.render(base, composition, ms, frames, hf, (i, total) -> {
                             int p = Math.round(70f * i / total);
                             if (p != job.percent) { job.percent = p; publishJobs(false); }
@@ -1308,7 +1310,7 @@ public class ClipsPlugin extends Plugin {
                         job.stage = "rendering";
                         job.note = "Drawing the scenes. Keep Rupantar open.";
                         File frames = new File(getContext().getCacheDir(), "premium-" + System.currentTimeMillis());
-                        premium = new PremiumRenderer(getActivity());
+                        premium = new PremiumRenderer(live != null && live.getActivity() != null ? live.getActivity() : getActivity());
                         premium.render(base, html, ms, frames, null, (i, total) -> {
                             int p = Math.round(70f * i / total);
                             if (p != job.percent) { job.percent = p; publishJobs(false); }
@@ -1771,7 +1773,7 @@ public class ClipsPlugin extends Plugin {
             durationMs = r.optLong("durationMs");
             savedToGallery = r.optBoolean("savedToGallery");
             thumb = thumbnail(path);
-            VideoWorkService.finished(getContext(), title, true, null);
+            VideoWorkService.finished(appContext(), title, true, null);
             end();
         }
 
@@ -1779,7 +1781,7 @@ public class ClipsPlugin extends Plugin {
             if (cancelled) return;
             stage = "failed";
             error = message;
-            VideoWorkService.finished(getContext(), title, false, message);
+            VideoWorkService.finished(appContext(), title, false, message);
             end();
         }
 
@@ -1819,17 +1821,28 @@ public class ClipsPlugin extends Plugin {
         }
     }
 
-    private final List<Job> jobs = new ArrayList<>();
+    private static final List<Job> jobs = new ArrayList<>();
     // AI videos waiting for the creator's OK on their style frames: the drawing that starts on approval
-    private final java.util.Map<String, Runnable> awaiting = new java.util.HashMap<>();
-    private final java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
-    private Job current;
-    private boolean busy;
-    private long lastPublish;
+    private static final java.util.Map<String, Runnable> awaiting = new java.util.HashMap<>();
+    private static final java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
+    private static Job current;
+    private static boolean busy;
+    private static long lastPublish;
+    // The copy of this plugin attached to the screen now; progress from work started by an older copy goes to it
+    private static volatile ClipsPlugin live;
+    private static boolean restored;
 
     @Override
     public void load() {
-        loadJobs();
+        live = this;
+        boolean first;
+        synchronized (jobs) {
+            first = !restored;
+            restored = true;
+        }
+        // Only when the app process itself was started fresh: then nothing from before is still running
+        if (first) loadJobs();
+        else publishJobs(false);
     }
 
     private Job newJob(String kind, PluginCall call) {
@@ -1913,7 +1926,8 @@ public class ClipsPlugin extends Plugin {
         lastPublish = now;
         JSObject o = new JSObject();
         o.put("jobs", jobsJs());
-        notifyListeners("jobs", o);
+        ClipsPlugin to = live != null ? live : this;
+        to.notifyListeners("jobs", o);
         if (save) saveJobs();
     }
 
@@ -1938,13 +1952,18 @@ public class ClipsPlugin extends Plugin {
             }
         }
         if (active == null) {
-            VideoWorkService.stop(getContext());
+            VideoWorkService.stop(appContext());
             return;
         }
         String text = STAGE_TEXT.getOrDefault(active.stage, "Working");
         if (!"queued".equals(active.stage)) text += "… " + active.percent + "%";
         if (count > 1) text += " · " + (count - 1) + " more waiting";
-        VideoWorkService.progress(getContext(), active.title, text, active.percent);
+        VideoWorkService.progress(appContext(), active.title, text, active.percent);
+    }
+
+    /** Lasts as long as the app, unlike the screen, which Android can close while a video is being made */
+    private android.content.Context appContext() {
+        return getContext().getApplicationContext();
     }
 
     private JSArray jobsJs() {
@@ -1956,7 +1975,7 @@ public class ClipsPlugin extends Plugin {
     }
 
     private void saveJobs() {
-        try (OutputStream os = new FileOutputStream(new File(getContext().getFilesDir(), "jobs.json"))) {
+        try (OutputStream os = new FileOutputStream(new File(appContext().getFilesDir(), "jobs.json"))) {
             os.write(jobsJs().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (Exception ignored) { }
     }
@@ -2298,7 +2317,7 @@ public class ClipsPlugin extends Plugin {
         call.resolve();
     }
 
-    private PremiumRenderer premium;
+    private static PremiumRenderer premium;
 
     private void finish() {
         transformer = null;

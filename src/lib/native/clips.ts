@@ -131,7 +131,7 @@ export function captionsFor(segments: { start: number; end: number; text: string
   return out;
 }
 
-type AiRequest = JobInfo & { baseUrl: string; body: Record<string, unknown> };
+type AiRequest = JobInfo & { baseUrl: string; body?: Record<string, unknown>; replay?: string };
 const KEPT = "rupantar.aiRequests";
 
 function keptRequests(): Record<string, AiRequest> {
@@ -142,31 +142,92 @@ function keptRequests(): Record<string, AiRequest> {
   }
 }
 
-/** Starts an AI video on the phone and keeps its request, so a failed one can be tried again */
-export async function startAi(o: AiRequest): Promise<VideoJob> {
-  const job = await Clips.makeAiFromServer(o);
+/** Keeps how an AI video was asked for, so a failed one is made again the same way */
+function keepAi(jobId: string, o: AiRequest, drop?: string) {
   try {
     const all = keptRequests();
-    all[job.id] = o;
+    if (drop) delete all[drop];
+    all[jobId] = o;
     const ids = Object.keys(all);
     for (const id of ids.slice(0, Math.max(0, ids.length - 40))) delete all[id];
     localStorage.setItem(KEPT, JSON.stringify(all));
   } catch {}
+}
+
+/** Starts an AI video on the phone and keeps its request, so a failed one can be tried again */
+export async function startAi(o: AiRequest): Promise<VideoJob> {
+  const job = await Clips.makeAiFromServer(o);
+  keepAi(job.id, o);
   return job;
 }
 
-/** Makes a failed AI video again with the same settings; false when this phone doesn't have its settings */
-export async function retryAi(job: VideoJob): Promise<boolean> {
-  const req = keptRequests()[job.id];
-  if (!req) return false;
-  await startAi({ ...req, baseUrl: window.location.origin });
+/** The AI video settings last chosen on this phone (the same ones the Make AI video screen opens with) */
+function savedAiBody(index: number): Record<string, unknown> {
+  const read = (k: string) => {
+    try {
+      return JSON.parse(localStorage.getItem(k) || "null");
+    } catch {
+      return null;
+    }
+  };
+  const voice = localStorage.getItem("rupantar.voice.v2") || "female";
+  const look = (read("rupantar.look") ?? {}) as { preset?: string; type?: string };
+  const st = (read("rupantar.aiStyle") ?? {}) as { look?: string; mood?: string; feel?: string[]; note?: string; music?: boolean; sfx?: boolean };
+  const feel = Array.isArray(st.feel) ? st.feel.filter((f) => typeof f === "string") : [];
+  const brief = [feel.length ? `Feel: ${feel.join(", ")}.` : "", (st.note ?? "").trim()].filter(Boolean).join(" ");
+  return {
+    index,
+    voice,
+    preset: look.preset || null,
+    type: look.type || null,
+    presenter: false,
+    look: st.look === "motion" ? "motion" : "explainer",
+    mood: st.mood || null,
+    brief: brief || null,
+    music: st.music !== false,
+    sfx: st.sfx !== false,
+  };
+}
+
+/**
+ * Makes a failed AI video again exactly as it was asked for, without asking for the style again:
+ * its kept request; else its saved plan on the server (same script and voice); else this phone's last AI settings.
+ * The new one shows on Videos straight away and the failed one is taken off. Returns the new video.
+ */
+export async function retryAi(job: VideoJob): Promise<VideoJob> {
+  const info = { projectId: job.projectId, projectTitle: job.projectTitle, shortIndex: job.shortIndex, title: job.title };
+  const kept = keptRequests()[job.id];
+  const req: AiRequest = kept
+    ? { ...kept, ...info, baseUrl: window.location.origin }
+    : job.videoId
+      ? { ...info, baseUrl: window.location.origin, replay: job.videoId }
+      : { ...info, baseUrl: window.location.origin, body: savedAiBody(job.shortIndex) };
+  const next = await Clips.makeAiFromServer(req);
+  keepAi(next.id, req, job.id);
   await Clips.deleteJob({ id: job.id }).catch(() => {});
+  return next;
+}
+
+/** Makes a failed clip again with exactly how it was made (video, captions, look); null when this phone doesn't have that */
+export async function retryClip(job: VideoJob): Promise<VideoJob | null> {
+  let args: Record<string, unknown> | undefined;
   try {
-    const all = keptRequests();
-    delete all[job.id];
-    localStorage.setItem(KEPT, JSON.stringify(all));
+    args = (JSON.parse(localStorage.getItem(CLIPS_KEPT) || "{}") as Record<string, Record<string, unknown>>)[job.id];
   } catch {}
-  return true;
+  if (!args) return null;
+  const next = await Clips.makeFormula({ ...(args as Parameters<ClipsPlugin["makeFormula"]>[0]), baseUrl: window.location.origin });
+  keepClip(next.id, args);
+  await Clips.deleteJob({ id: job.id }).catch(() => {});
+  return next;
+}
+
+/** Whether a failed clip can be made again on this phone without choosing anything */
+export function canRetryClip(job: VideoJob) {
+  try {
+    return !!(JSON.parse(localStorage.getItem(CLIPS_KEPT) || "{}") as Record<string, unknown>)[job.id];
+  } catch {
+    return false;
+  }
 }
 
 /** A failure message a person can act on */
@@ -214,7 +275,7 @@ export async function editVideo(job: VideoJob, request: string): Promise<{ reply
   if (!d.replay) return { reply: d.reply || "Nothing to change there." };
   const info = { projectId: job.projectId, projectTitle: job.projectTitle, shortIndex: job.shortIndex, title: job.title };
   if (job.kind === "ai") {
-    const next = await Clips.makeAiFromServer({ ...info, baseUrl: window.location.origin, replay: d.replay });
+    const next = await startAi({ ...info, baseUrl: window.location.origin, replay: d.replay });
     return { reply: d.reply || "Done.", job: next };
   }
   const args = (JSON.parse(localStorage.getItem(CLIPS_KEPT) || "{}") as Record<string, Record<string, unknown>>)[job.id];

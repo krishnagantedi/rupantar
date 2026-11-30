@@ -167,16 +167,18 @@ final class StyledCaptions {
         int accent, boxText;
     }
 
-    /* Spots: centre Y (share of height), left edge, width, alignment (-1 left, 0 centre, 1 right) */
+    /* Spots: centre Y (share of height), left edge, width, alignment (-1 left, 0 centre, 1 right).
+       Every spot ends by x=970, clear of the like / comment / share buttons down the right edge of
+       YouTube Shorts, Reels and TikTok (the platform safe area, as in Ghost Editor's caption placer). */
     private static final float[][] SPOTS = {
-        {0.72f, 70, 940, 0},   // 0 lower third
-        {0.62f, 70, 940, 0},   // 1 lower middle
-        {0.22f, 70, 940, 0},   // 2 top
+        {0.72f, 110, 860, 0},  // 0 lower third
+        {0.62f, 110, 860, 0},  // 1 lower middle
+        {0.22f, 110, 860, 0},  // 2 top
         {0.66f, 64, 700, -1},  // 3 left
-        {0.66f, 316, 700, 1},  // 4 right
-        {0.50f, 70, 940, 0},   // 5 middle
-        {0.31f, 70, 940, 0},   // 6 upper, under the hook card: when the video has its own captions below
-        {0.13f, 70, 940, 0},   // 7 very top: above the face when the video has its own captions below
+        {0.66f, 250, 700, 1},  // 4 right
+        {0.50f, 110, 860, 0},  // 5 middle
+        {0.31f, 110, 860, 0},  // 6 upper, under the hook card: when the video has its own captions below
+        {0.13f, 110, 860, 0},  // 7 very top: above the face when the video has its own captions below
     };
     // With the video's own captions at the bottom, ours stay in the top half, clear of the face
     // Very top first: in a talking-head Short that is above the face. In a close-up the face fills the top,
