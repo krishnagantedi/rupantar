@@ -299,9 +299,11 @@ final class PremiumRenderer {
 
     /** True when the frame is one colour (an 8x8 grid of samples all within a few levels of each other) */
     private static boolean flat(Bitmap b) {
-        int first = b.getPixel(b.getWidth() / 16, b.getHeight() / 16);
-        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
-            int c = b.getPixel(b.getWidth() * (2 * x + 1) / 16, b.getHeight() * (2 * y + 1) / 16);
+        // A fine grid (48 x 80): a calm first scene with small text, now that captions are drawn by the phone and the
+        // page has none, slipped between the old 8 x 8 points and was taken for a blank page
+        int first = b.getPixel(b.getWidth() / 96, b.getHeight() / 160);
+        for (int y = 0; y < 80; y++) for (int x = 0; x < 48; x++) {
+            int c = b.getPixel(b.getWidth() * (2 * x + 1) / 96, b.getHeight() * (2 * y + 1) / 160);
             if (Math.abs(((c >> 16) & 255) - ((first >> 16) & 255)) > 6 || Math.abs(((c >> 8) & 255) - ((first >> 8) & 255)) > 6 || Math.abs((c & 255) - (first & 255)) > 6) return false;
         }
         return true;
