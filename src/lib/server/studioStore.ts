@@ -16,7 +16,9 @@ type Me = NonNullable<Awaited<ReturnType<typeof whoami>>>;
 
 export type StudioProfile = { voice_profile: string; eleven_voice_id: string; eleven_voice_name: string };
 export async function studioProfile(me: Me): Promise<StudioProfile> {
-  const { data } = await me.supabase.from("studio_profiles").select("voice_profile, eleven_voice_id, eleven_voice_name").eq("user_id", me.id).maybeSingle();
+  const { data, error } = await me.supabase.from("studio_profiles").select("voice_profile, eleven_voice_id, eleven_voice_name").eq("user_id", me.id).maybeSingle();
+  // Never carried on with quietly: a script in the wrong voice looks like a working one
+  if (error) throw new Error(`studio profile not readable: ${error.message}`);
   return (data as StudioProfile | null) ?? { voice_profile: "", eleven_voice_id: "", eleven_voice_name: "" };
 }
 
