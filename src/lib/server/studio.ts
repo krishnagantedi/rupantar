@@ -2,7 +2,7 @@ import "server-only";
 import { jsonrepair } from "jsonrepair";
 import { complete, extractJson } from "@/lib/server/llm";
 import { lookOf, SHOTS, type Family, type StudioLook } from "@/lib/studio/looks";
-import { numbersIn, numbersKnown, plain, wordsOf } from "@/lib/studio/words";
+import { claimsIn, figureSaid, plain, saidNumbers, wordsOf } from "@/lib/studio/words";
 
 /*
   Studio Shorts: the owner's Claude video editor inside Rupantar. The script is split into beats (one screen each);
@@ -35,7 +35,7 @@ const pick = <T extends string>(v: unknown, of: readonly T[], or: T): T => (of.i
 /** One beat's words with their times (seconds into the beat), and what may be written on screen for it */
 class Beat {
   readonly words: { w: string; at: number; end: number }[];
-  constructor(readonly text: string, words: TimedWord[], readonly start: number, readonly dur: number, readonly known: ReadonlySet<number>) {
+  constructor(readonly text: string, words: TimedWord[], readonly start: number, readonly dur: number, readonly claims: readonly number[]) {
     this.words = words.map((w) => ({ w: w.text, at: Math.max(0, w.startMs / 1000 - start), end: Math.max(0.05, w.endMs / 1000 - start) }));
   }
   /** When a cue word (or short phrase) is spoken; `or` when it isn't in this beat */
@@ -57,14 +57,19 @@ class Beat {
     const w = plain(String(cue ?? ""));
     return Boolean(w) && this.words.some((x) => plain(x.w) === w);
   }
-  /** Text for the screen: trimmed to fit, and dropped when it states a number the script doesn't */
+  /** Text for the screen: trimmed to fit, its numbers at the size the script says, dropped when it states one the script doesn't */
   say(v: unknown, max: number): string {
-    const t = str(v, max);
-    return t && numbersKnown(t, this.known) ? t : "";
+    return saidNumbers(str(v, max), this.claims) ?? "";
   }
+  /** A bare number (a year, a percentage, a count) the script states */
   number(v: unknown): number | null {
     const n = num(v);
-    return n !== null && (this.known.has(Math.round(n * 1000) / 1000) || (Number.isInteger(n) && n >= 0 && n < 10 && this.known.has(n))) ? n : null;
+    return n !== null && figureSaid(n, "", this.claims)?.full === n ? n : null;
+  }
+  /** A figure with the letters after it, at the size the script says: 189 for "189 million" comes back as 189 and "M" */
+  figure(v: unknown, suffix: unknown, max: number) {
+    const n = num(v);
+    return n === null ? null : figureSaid(n, str(suffix, max), this.claims);
   }
   /** The word that carries this beat: a number, else the longest word that isn't a filler */
   get strong(): string {
@@ -95,12 +100,13 @@ function mythCard(c: Raw, b: Beat): Raw | null {
   const at = b.on(c.cue, 0.25, 1.3);
   const type = String(c.type ?? "");
   if (type === "number") {
-    const value = b.number(c.value);
-    if (value === null) return null;
+    const f = b.figure(c.value, c.suffix, 8);
+    if (!f) return null;
+    const { value, suffix } = f;
     const label = b.say(c.label, 40);
     if (!label) return null;
     const on = Math.min(at, 0.4);
-    return { type, at: on, value, decimals: Number.isInteger(value) ? 0 : Math.min(2, String(value).split(".")[1]?.length ?? 1), prefix: str(c.prefix, 2), suffix: str(c.suffix, 8), label, bar: b.say(c.bar, 34), badge: b.say(c.badge, 14).toUpperCase() || "✓", land: +Math.max(on + 0.6, Math.min(b.dur - 0.3, b.at(c.land ?? c.cue, 1, true))).toFixed(3) };
+    return { type, at: on, value, decimals: Number.isInteger(value) ? 0 : Math.min(2, String(value).split(".")[1]?.length ?? 1), prefix: str(c.prefix, 2), suffix, label, bar: b.say(c.bar, 34), badge: b.say(c.badge, 14).toUpperCase() || "✓", land: +Math.max(on + 0.6, Math.min(b.dur - 0.3, b.at(c.land ?? c.cue, 1, true))).toFixed(3) };
   }
   if (type === "news") {
     const head = list(c.head).map((r) => ({ text: b.say(r.text, 60), ...(r.cue ? { at: b.on(r.cue, 0.8, 0.5) } : {}) })).filter((r) => r.text);
@@ -128,7 +134,7 @@ function mythCard(c: Raw, b: Beat): Raw | null {
     const year = b.number(c.year), month = num(c.month), from = num(c.from);
     if (year === null || !month || month < 1 || month > 12 || !from || from < 1 || from > 31) return null;
     const to = Math.max(from, Math.min(31, num(c.to) ?? from));
-    if (!b.known.has(from)) return null;
+    if (b.number(from) === null) return null;
     const mark = b.on(c.cue, 1, 0.6);
     return { type, at: 0.2, year, month, from, to, label: b.say(c.label, 24), ...(c.cancelled ? { strikeAt: mark } : { circleAt: mark, badge: b.say(c.badge, 14).toUpperCase() || "MARK IT" }) };
   }
@@ -138,7 +144,7 @@ function mythCard(c: Raw, b: Beat): Raw | null {
     return lines.length && reply ? { type, at, lines, reply } : null;
   }
   if (type === "gauge") {
-    const total = num(c.total), score = b.number(c.score);
+    const total = b.number(c.total), score = b.number(c.score);
     if (!total || total > 12 || score === null || score > total) return null;
     const items = list(c.items).map((l) => b.say(l.text, 24)).filter(Boolean).slice(0, 4);
     return items.length >= 2 ? { type, at, total, score, items, bar: b.say(c.bar, 28), pass: "PASS ✓", fail: "NOT YET" } : null;
@@ -166,15 +172,21 @@ const GLOW = ["full", "split"] as const;
 /** Something is on screen from the first moment: the small lines at once, the big word on its cue */
 const opens = (at: number, lines: boolean) => (lines ? { at: 0.03, bigAt: Math.max(0.2, at) } : { at: Math.min(at, 0.35), bigAt: Math.min(at, 0.35) });
 
+/** A side word that only repeats its own row says nothing */
+const fresh = (side: string, row: string) => (row.toLowerCase().includes(side.toLowerCase()) ? "" : side);
+const TIME = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|q[1-4]|(19|20)\d\d|'?\d\ds?$|\d{1,2}(am|pm)$)/i;
+
 function glowGraphic(g: Raw, b: Beat): Raw | null {
   const type = String(g.type ?? "");
   const at = b.on(g.cue, 0.15, 1);
   if (type === "number") {
-    const value = b.number(g.value);
-    if (value === null) return null;
-    const big = `${str(g.prefix, 2)}${value.toLocaleString("en-US")}${str(g.suffix, 5)}`;
+    const f = b.figure(g.value, g.suffix, 5);
+    if (!f) return null;
+    const big = `${str(g.prefix, 2)}${f.value.toLocaleString("en-US")}${f.suffix}`;
     const sub = b.say(g.sub, 28);
-    if (Number.isInteger(value) && value >= 100 && value < 1e9) return { type: "odometer", head: b.say(g.head, 26), big: "", sub, value, prefix: str(g.prefix, 2), at: 0.05, countAt: Math.max(0, at - 0.3), dur: 0.8, bigY: 380, y: 620, size: String(value).length > 7 ? 86 : 118 };
+    // Rolled out in full: 189 million as 189,000,000. Billions stay short, and so do figures with their own unit.
+    const own = f.full === f.value ? f.suffix : f.suffix.trim().replace(/^[a-z]+/i, "");
+    if (Number.isInteger(f.full) && f.full >= 100 && f.full < 1e9 && !own) return { type: "odometer", head: b.say(g.head, 26), big: "", sub, value: f.full, prefix: str(g.prefix, 2), at: 0.05, countAt: Math.max(0, at - 0.3), dur: 0.8, bigY: 380, y: 620, size: String(f.full).length > 8 ? 78 : String(f.full).length > 7 ? 86 : 118 };
     return { type: "bignum", head: b.say(g.head, 26), big, sub, ...opens(at, Boolean(g.head || sub)), bigSize: big.length > 7 ? 180 : big.length > 4 ? 230 : 280 };
   }
   if (type === "word") {
@@ -186,7 +198,7 @@ function glowGraphic(g: Raw, b: Beat): Raw | null {
     return word ? { type, word, at: b.on(g.cue, 0.5, 1), next, nextAt: b.on(g.nextCue, 1, 0.6) } : null;
   }
   if (type === "rows") {
-    const items = list(g.items).map((r, k) => ({ text: b.say(r.text, 28), note: b.say(r.note, 34), right: b.say(r.right, 9), icon: str(r.icon, 2), at: b.on(r.cue, 0.2 + k * 0.45, 0.5) })).filter((r) => r.text).slice(0, 4);
+    const items = list(g.items).map((r, k) => ({ text: b.say(r.text, 28), note: b.say(r.note, 34), right: fresh(b.say(r.right, 9), `${r.text} ${r.note}`), icon: str(r.icon, 2), at: b.on(r.cue, 0.2 + k * 0.45, 0.5) })).filter((r) => r.text).slice(0, 4);
     return items.length >= 2 ? { type, items } : null;
   }
   if (type === "vs") {
@@ -204,14 +216,14 @@ function glowGraphic(g: Raw, b: Beat): Raw | null {
   }
   if (type === "calendar") {
     const year = b.number(g.year), month = num(g.month), day = num(g.day);
-    if (year === null || !month || month < 1 || month > 12 || !day || !b.known.has(day)) return null;
+    if (year === null || !month || month < 1 || month > 12 || !day || b.number(day) === null) return null;
     const hiAt = b.on(g.cue, 0.8, 0.9);
     return { type, year, month, day, at: 0.05, hiAt, stamp: b.say(g.stamp, 12).toUpperCase() };
   }
   if (type === "timeline") {
     const tiles = list(g.tiles).map((l) => b.say(l.text, 6).toUpperCase()).filter(Boolean).slice(0, 6);
     const value = b.say(g.value, 6);
-    return tiles.length >= 3 && value ? { type: "months", tiles, value, big: b.say(g.big, 9), sub: b.say(g.sub, 28), at: 0.05, tilesAt: 0.25, hiAt: b.on(g.cue, 1, 0.8) } : null;
+    return tiles.length >= 3 && value && tiles.every((t) => TIME.test(t)) ? { type: "months", tiles, value, big: b.say(g.big, 9), sub: b.say(g.sub, 28), at: 0.05, tilesAt: 0.25, hiAt: b.on(g.cue, 1, 0.8) } : null;
   }
   if (type === "globe") {
     const badge = b.say(g.badge, 9);
@@ -232,10 +244,12 @@ function swissArt(a: Raw, b: Beat, k: number): Raw | null {
     return lines.length ? { type, at, lines } : null;
   }
   if (type === "num") {
-    const value = b.number(a.value);
-    if (value === null) return null;
-    const from = a.from === undefined ? 0 : b.number(a.from) ?? 0;
-    return { type, at, value, from, decimals: Number.isInteger(value) ? 0 : 1, prefix: str(a.prefix, 2), suffix: str(a.suffix, 6), note: b.say(a.note, 60), red: a.red !== false, land: +Math.max(0.5, Math.min(b.dur - at - 0.3, b.at(a.land ?? a.cue, at + 0.9, true) - at)).toFixed(3) };
+    const f = b.figure(a.value, a.suffix, 6);
+    if (!f) return null;
+    const { value, suffix } = f;
+    // It counts from another figure only when that one was said at the same size
+    const from = a.from === undefined ? 0 : b.figure(a.from, suffix, 6)?.suffix === suffix ? num(a.from)! : 0;
+    return { type, at, value, from, decimals: Number.isInteger(value) ? 0 : 1, prefix: str(a.prefix, 2), suffix, note: b.say(a.note, 60), red: a.red !== false, land: +Math.max(0.5, Math.min(b.dur - at - 0.3, b.at(a.land ?? a.cue, at + 0.9, true) - at)).toFixed(3) };
   }
   if (type === "vs") {
     const side = (x: unknown) => { const [t, note] = Array.isArray(x) ? x : [(x as Raw)?.label ?? (x as Raw)?.text, (x as Raw)?.note]; return [b.say(t, 18), b.say(note, 40)]; };
@@ -248,10 +262,11 @@ function swissArt(a: Raw, b: Beat, k: number): Raw | null {
   }
   if (type === "bars") {
     const items = list(a.items).map((r) => {
-      const show = b.say(r.show, 9);
+      const f = b.figure(r.value, "", 1);
+      const show = b.say(r.show, 9) || (f ? `${f.value}${f.suffix}` : "");
       // The bar's length follows the figure that is shown ("$49M" against "$1"), not the bare number
-      const shown = Math.max(0, ...numbersIn(show));
-      return { label: b.say(r.label ?? r.text, 24), value: b.number(r.value) !== null ? shown || b.number(r.value) : null, show, red: Boolean(r.red) };
+      const shown = Math.max(0, ...claimsIn(show));
+      return { label: b.say(r.label ?? r.text, 24), value: shown || null, show, red: Boolean(r.red) };
     }).filter((r) => r.label && r.value !== null && r.value > 0).slice(0, 4) as { label: string; value: number; show: string; red: boolean }[];
     return items.length >= 2 ? { type, at, items: items.map((i) => ({ ...i, show: i.show || undefined })), note: b.say(a.note, 60) } : null;
   }
@@ -477,7 +492,8 @@ Use "alt" on the hook and one more beat. Use a block on most beats, never the sa
 - {"type":"verdict","text":"the point in up to 40 letters","kicker":"...","icon":"spark","chips":["..."]}`,
     build: (raw, b, i, _all, look) => {
       let title = str(raw.title, 40);
-      if (!title || !numbersKnown(title, b.known)) title = `*${bare(b.strong)}*`;
+      title = saidNumbers(title, b.claims) ?? "";
+      if (!title) title = `*${bare(b.strong)}*`;
       if ((title.match(/\*/g)?.length ?? 0) !== 2) title = `*${title.replace(/\*/g, "")}*`;
       // Two lines of about 14 letters read best at this size
       const ws = title.split(" ");
@@ -583,7 +599,7 @@ export type StudioVideo = { edit: Raw; cues: { atMs: number; kind: SoundCue["kin
 export function buildStudio(lookId: string, beats: string[], direction: Direction, words: TimedWord[][], totalMs: number, level: number[], script: string, opts: { notice?: string; endMs?: number } = {}): StudioVideo {
   const look = lookOf(lookId);
   const FPS = 30;
-  const known = numbersIn(script);
+  const claims = claimsIn(script);
   const snap = (ms: number) => Math.round((ms / 1000) * FPS) / FPS;
   // A beat starts on its first word (a frame early, so nothing is ever late)
   const starts = beats.map((_, i) => (i === 0 ? 0 : Math.max(0, snap((words[i][0]?.startMs ?? 0) - 34))));
@@ -595,7 +611,7 @@ export function buildStudio(lookId: string, beats: string[], direction: Directio
   beats.forEach((text, i) => {
     const start = starts[i];
     const dur = +((starts[i + 1] ?? end) - start).toFixed(4);
-    const b = new Beat(text, words[i], start, dur, known);
+    const b = new Beat(text, words[i], start, dur, claims);
     const raw = direction.beats[i] ?? {};
     if (!Object.keys(raw).length) bare++;
     const voice = level.slice(Math.round(start * FPS), Math.round((start + dur) * FPS));

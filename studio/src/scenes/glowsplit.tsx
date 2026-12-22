@@ -15,6 +15,7 @@ import { Video } from "../video";
 import { AbsoluteFill, Easing, interpolate, random, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { asset } from "../asset";
 import { fontFamily } from "../fonts";
+import { wrapLines } from "../layout";
 import { Presenter, type Pose } from "./cartoon";
 import { SceneWords } from "./cue";
 
@@ -173,13 +174,15 @@ const BigNum: React.FC<{ head?: string; big: string; sub?: string; at: number; b
 
 const Strike: React.FC<{ word: string; at: number; next?: string; nextAt?: number; y: number }> = ({ word, at, next, nextAt = at + 0.5, y }) => {
   const t = useT();
+  // One line each, however long the words are
+  const fit = (text: string, family: string, size: number, weight: number) => Math.min(size, Math.floor((size * 900) / Math.max(1, wrapLines(text, family, size, weight, 9999).width)));
   return (
-    <div style={{ position: "absolute", left: 0, right: 0, top: y, textAlign: "center" }}>
-      <In at={0}><span style={{ position: "relative", fontFamily: inter(), fontWeight: 900, fontSize: 150, color: "#6B6B70", letterSpacing: "-0.04em" }}>
+    <div style={{ position: "absolute", left: 0, right: 0, top: y, textAlign: "center", whiteSpace: "nowrap" }}>
+      <In at={0}><span style={{ position: "relative", fontFamily: inter(), fontWeight: 900, fontSize: fit(word, inter(), 150, 900), color: "#6B6B70", letterSpacing: "-0.04em" }}>
         {word}
         <span style={{ position: "absolute", left: -10, top: "52%", height: 16, borderRadius: 8, background: OR, boxShadow: `0 0 18px ${OR_GLOW}`, width: `${prog(t, at, 0.22, SC) * 108}%` }} />
       </span></In>
-      {next ? <In at={nextAt} pop><div style={{ fontFamily: play(), fontStyle: "italic", fontWeight: 800, fontSize: 190, color: OR, marginTop: 30, textShadow: `0 0 40px ${OR_GLOW}` }}>{next}</div></In> : null}
+      {next ? <In at={nextAt} pop><div style={{ fontFamily: play(), fontStyle: "italic", fontWeight: 800, fontSize: fit(next, play(), 190, 800), color: OR, marginTop: 30, textShadow: `0 0 40px ${OR_GLOW}` }}>{next}</div></In> : null}
     </div>
   );
 };

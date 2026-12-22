@@ -4,7 +4,7 @@
   ported from Jake Schincariol's youtube-agent-skill (MIT, https://github.com/Jakeschincariol/youtube-agent-skill).
 */
 import { scoreHook } from "@/lib/hooks";
-import { claimsIn, numbersIn, numbersKnown, wordsOf } from "@/lib/studio/words";
+import { claimsIn, saidNumbers, wordsOf } from "@/lib/studio/words";
 
 /** The channel voice reads about 190 words a minute once sped up 1.12x; the app's other voices are close to that */
 export const WORDS_PER_SECOND = 2.9;
@@ -46,7 +46,7 @@ export function checkScript(script: string, facts = "", textHook = ""): Check[] 
   out.push({ id: "human", ok: !hype && !/[—–]/.test(s), label: "Sounds like a person", fix: hype ? `Cut or rewrite "${hype.slice(0, 50)}".` : "Swap the long dash for a full stop or a comma." });
   if (/\bAl\b/.test(`${s} ${textHook}`)) out.push({ id: "ai", ok: false, label: "\"Al\" typed for \"AI\"", fix: "Type AI with a capital i." });
   if (facts.trim()) {
-    const known = numbersIn(facts);
+    const known = new Set(claimsIn(facts));
     const strange = all.find((x) => claimsIn(x).some((n) => n >= 10 && !near(n, known)));
     out.push({ id: "facts", ok: !strange, label: "Numbers match the research", fix: strange ? `Check this number: "${strange.slice(0, 80)}"` : undefined });
   }
@@ -77,6 +77,7 @@ export function scoreTitle(title: string, cover = "") {
   const issues: string[] = [], good: string[] = [];
   if (n > 100) issues.push("over YouTube's 100-character limit");
   else if (n > 60) issues.push(`${n} characters: search cuts it near 60`);
+  else if (n < 34) issues.push("short: there is room for the twist");
   else good.push("fits in search");
   if (n > 40) issues.push(`phones show about "${t.slice(0, 40).replace(/\s+\S*$/, "")}…"`);
   const caps = t.split(/\s+/).filter((w) => w.length > 2 && /[A-Z]/.test(w) && w === w.toUpperCase());
@@ -93,5 +94,10 @@ export function scoreTitle(title: string, cover = "") {
   return { score: Math.max(0, Math.min(100, 100 - 14 * issues.length + 4 * good.length)), issues, good };
 }
 
-/** Whether every number in a caption was said in the script or found in the research */
-export const captionTrue = (text: string, from: string) => numbersKnown(text.replace(/#\S+/g, ""), numbersIn(from));
+/** A caption with its numbers at the size the script or the research states them; empty when it states one they don't */
+export const captionTrue = (text: string, from: string) => {
+  // Hashtags are names, not figures
+  const tags = text.match(/#\S+/g) ?? [];
+  const t = saidNumbers(text.replace(/#\S+/g, "\u0001"), claimsIn(from));
+  return t === null ? "" : t.replace(/\u0001/g, () => tags.shift() ?? "");
+};

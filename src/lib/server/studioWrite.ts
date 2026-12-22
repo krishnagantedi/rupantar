@@ -184,7 +184,7 @@ ${o.script}
 </script>
 
 Write:
-- "titles": 8 titles of 30 to 58 characters. Put the person's name in the first words. Use the script's most surprising number as digits. Curiosity, not clickbait. At most one word in capitals. No emoji.
+- "titles": 8 titles of 35 to 58 characters in Title Case, each a DIFFERENT idea on a different shape: the contradiction ("Name's X Is Not What It Looks Like"), the why ("Why Company Pays Name $1"), the hidden number ("The $50 Million Behind Name's $1 Salary"), the loser's side, the question the video ends on, the moment it turned, the comparison, the consequence for the viewer. The person or company within the first five words. The script's most surprising number as digits, money with its sign ("$189 Million"). Curiosity, not clickbait. At most one word in capitals. No emoji. No two titles may share an opening or differ by only a word.
 - "covers": 3 cover texts of 2 to 4 words in capitals, ending in "?", that name the stake and share no word with the titles' main words
 - "summary": 2 sentences for the description, starting with the words someone would search for
 - "share": one line starting "Send this to the friend who"
@@ -200,12 +200,13 @@ Write:
   const k = KitSchema.parse(extractJson(res.text));
   const from = `${o.script}\n${o.notes}`;
   // A caption is a claim too: one with a number the script and research don't have is left out
-  const ok = (t: string) => captionTrue(t, from);
-  const fixAl = (t: string) => tidy(t).replace(/\bAl\b/g, "AI");
-  const covers = k.covers.map((c) => fixAl(c).toUpperCase()).filter((c) => wordsOf(c).length <= 5 && ok(c)).slice(0, 3);
-  const titles = [...new Set(k.titles.map(fixAl))].filter((t) => t.length <= 100 && ok(t)).map((text) => { const s = scoreTitle(text, covers[0]); return { text, score: s.score, issues: s.issues }; }).sort((a, b) => b.score - a.score).slice(0, 5);
+  const fixAl = (t: string) => captionTrue(tidy(t).replace(/\bAl\b/g, "AI"), from);
+  const covers = k.covers.map((c) => fixAl(c).toUpperCase()).filter((c) => c && wordsOf(c).length <= 5).slice(0, 3);
+  const titles = [...new Set(k.titles.map(fixAl))].filter((t) => t && t.length <= 100).map((text) => { const s = scoreTitle(text, covers[0]); return { text, score: s.score, issues: s.issues }; }).sort((a, b) => b.score - a.score)
+    // Two titles with mostly the same words are one title
+    .filter((t, i, all) => !all.slice(0, i).some((o) => { const a = new Set(wordsOf(t.text.toLowerCase())), b = wordsOf(o.text.toLowerCase()); return b.filter((w) => a.has(w)).length / Math.max(a.size, b.length) > 0.6; })).slice(0, 5);
   const hashtags = [...new Set([...k.hashtags, "Shorts"].map((h) => h.replace(/[^\p{L}\p{M}\p{N}]/gu, "")).filter((h) => h.length > 1 && h.length < 30))].slice(0, 10);
-  const lines = [fixAl(k.summary), fixAl(k.share), fixAl(k.question)].filter((t) => t && ok(t));
+  const lines = [fixAl(k.summary), fixAl(k.share), fixAl(k.question)].filter(Boolean);
   const extra = [
     o.sources.length ? `Sources:\n${o.sources.map((s) => `${s.title}: ${s.url}`).join("\n")}` : "",
     needsNotice(o.script) ? "This is information, not financial advice." : "",
@@ -218,9 +219,9 @@ Write:
     covers,
     hashtags,
     tags: [...new Set(k.tags.map((t) => fixAl(t).replace(/[,#<>]/g, "").toLowerCase()).filter(Boolean))].slice(0, 15),
-    pinned: ok(k.pinned) ? fixAl(k.pinned) : fixAl(k.question),
+    pinned: fixAl(k.pinned) || fixAl(k.question),
     description: [...lines, ...extra, tagLine].join("\n\n").slice(0, 4900),
     instagram: [...lines, o.aiVoice ? "AI voice. Graphics are illustrations." : "", tagLine].filter(Boolean).join("\n\n").slice(0, 2100),
-    x: ok(k.x) ? fixAl(k.x).slice(0, 270) : "",
+    x: fixAl(k.x).slice(0, 270),
   };
 }

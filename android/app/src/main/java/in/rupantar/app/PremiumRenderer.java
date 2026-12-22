@@ -26,6 +26,10 @@ import java.util.Locale;
  * Premium videos rendered on the phone. The server writes the video as a HyperFrames composition (HTML + GSAP); this
  * plays it in a hidden WebView, moving its timeline one frame at a time and saving a picture of each frame. The
  * frames then go through the same encoder as every other AI video, with the voice (see {@link Frames}).
+ *
+ * The page is shown on a private second screen of exactly the video's size ({@link PageCamera}) and each picture is what
+ * that screen really displayed. Asking a WebView to draw itself onto a bitmap (the old way, still here as a fallback)
+ * skips the graphics chip: layers with effects came out squashed, stretched or missing.
  */
 @UnstableApi
 final class PremiumRenderer {
@@ -95,6 +99,11 @@ final class PremiumRenderer {
 
     void stop() { stopped = true; }
 
+    private PageCamera camera;
+    private boolean oldWay;
+    /** For tests: how the frames were taken */
+    String how() { return oldWay ? "drawn" : "filmed"; }
+
     /** Renders the composition into dir/f00000.jpg … ; calls back on the main thread */
     @SuppressLint("SetJavaScriptEnabled")
     void render(String baseUrl, String html, long durationMs, File dir, long[][] ranges, Progress progress, Done done) {
@@ -103,7 +112,18 @@ final class PremiumRenderer {
             try {
                 //noinspection ResultOfMethodCallIgnored
                 dir.mkdirs();
-                web = new WebView(activity);
+                if (!oldWay) {
+                    try {
+                        camera = new PageCamera(activity);
+                        web = camera.web;
+                    } catch (Throwable e) {
+                        android.util.Log.w("Rupantar", "no second screen, drawing the page instead: " + e);
+                        if (camera != null) camera.close();
+                        camera = null;
+                        oldWay = true;
+                    }
+                }
+                if (oldWay) web = new WebView(activity);
                 WebSettings s = web.getSettings();
                 s.setJavaScriptEnabled(true);
                 // The page is laid out at its own 1080x1920 and scaled to the WebView (see FIT), so the
@@ -115,16 +135,27 @@ final class PremiumRenderer {
                 web.setVerticalScrollBarEnabled(false);
                 web.setHorizontalScrollBarEnabled(false);
                 web.setBackgroundColor(0xFF000000);
-                // Laid out at the video's size, under the app's own screen so it's never seen
-                ViewGroup root = activity.findViewById(android.R.id.content);
-                root.addView(web, 0, new FrameLayout.LayoutParams(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H));
+                if (oldWay) {
+                    // Laid out at the video's size, under the app's own screen so it's never seen
+                    ViewGroup root = activity.findViewById(android.R.id.content);
+                    root.addView(web, 0, new FrameLayout.LayoutParams(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H));
+                }
                 web.setWebViewClient(new WebViewClient() {
                     boolean started;
                     @Override
                     public void onPageFinished(WebView v, String url) {
                         if (started) return;
                         started = true;
-                        fit(System.currentTimeMillis(), () -> waitReady(System.currentTimeMillis(), () -> web.evaluateJavascript(SEEK, r -> web.evaluateJavascript(CAPS, r2 -> capture(0, durationMs, dir, progress, done))), done), done);
+                        fit(System.currentTimeMillis(), () -> waitReady(System.currentTimeMillis(), () -> web.evaluateJavascript(SEEK, r -> web.evaluateJavascript(CAPS, r2 -> {
+                            if (web == null) return;
+                            if (camera == null) { capture(0, durationMs, dir, progress, done); return; }
+                            film(durationMs, dir, progress, (count, error) -> {
+                                // The second screen never showed a frame on this phone: start again the old way
+                                if ("no picture".equals(error)) { finish(); oldWay = true; render(baseUrl, html, durationMs, dir, ranges, progress, done); return; }
+                                finish();
+                                done.done(count, error);
+                            });
+                        })), done), done);
                     }
                 });
                 web.loadDataWithBaseURL(baseUrl + "/", html, "text/html", "utf-8", null);
@@ -254,6 +285,62 @@ final class PremiumRenderer {
         });
     }
 
+    /** Films the page frame by frame on the second screen. Pictures are saved by two helpers while the next frame is drawn. */
+    private void film(long durationMs, File dir, Progress progress, Done done) {
+        final int total = (int) Math.ceil(durationMs / 1000.0 * FPS);
+        final java.util.concurrent.ExecutorService savers = java.util.concurrent.Executors.newFixedThreadPool(2);
+        final java.util.concurrent.atomic.AtomicInteger waiting = new java.util.concurrent.atomic.AtomicInteger();
+        final String[] failed = {null};
+        final int check = Math.min(total - 1, (int) (1.5 * FPS));
+        new Object() {
+            void next(int from) {
+                int i = from;
+                while (i < total && !inside(ranges, i * 1000.0 / FPS)) i++;
+                final int at = i;
+                if (camera == null) return;
+                if (stopped || failed[0] != null || at >= total) {
+                    savers.shutdown();
+                    new Thread(() -> {
+                        try { savers.awaitTermination(60, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+                        main.post(() -> done.done(failed[0] == null && !stopped ? total : 0, stopped ? "Cancelled" : failed[0]));
+                    }).start();
+                    return;
+                }
+                // Never more than four pictures in memory
+                if (waiting.get() >= 4) { main.postDelayed(() -> next(at), 6); return; }
+                final String[] cap = {null};
+                camera.shoot(at, String.format(Locale.US, "window.__hfSeek(%.4f)", at / (double) FPS), "window.__hfCap?window.__hfCap():null", r -> cap[0] = r, picture -> {
+                    if (picture == null) {
+                        if (failed[0] == null) failed[0] = at == 0 ? "no picture" : "The phone stopped drawing at " + (at / FPS) + " s. Keep Rupantar open on screen, then try again.";
+                        next(at);
+                        return;
+                    }
+                    waiting.incrementAndGet();
+                    savers.execute(() -> {
+                        try {
+                            Bitmap shot = Bitmap.createBitmap(KeynoteRenderer.OUT_W, KeynoteRenderer.OUT_H, Bitmap.Config.ARGB_8888);
+                            Canvas c = new Canvas(shot);
+                            c.drawBitmap(picture, 0, 0, null);
+                            picture.recycle();
+                            synchronized (PremiumRenderer.this) { drawCaption(c, cap[0]); }
+                            if (at == check && flat(shot)) failed[0] = "The scenes came out blank.";
+                            try (OutputStream os = new FileOutputStream(Frames.file(dir, at))) {
+                                shot.compress(Bitmap.CompressFormat.JPEG, 92, os);
+                            }
+                            shot.recycle();
+                        } catch (Throwable e) {
+                            failed[0] = "The scenes couldn't be saved: " + e.getMessage();
+                        } finally {
+                            waiting.decrementAndGet();
+                        }
+                    });
+                    progress.at(at + 1, total);
+                    next(at + 1);
+                });
+            }
+        }.next(0);
+    }
+
     private void capture(int i, long durationMs, File dir, Progress progress, Done done) {
         int total = (int) Math.ceil(durationMs / 1000.0 * FPS);
         if (web == null) return;
@@ -310,6 +397,11 @@ final class PremiumRenderer {
     }
 
     private void finish() {
+        if (camera != null) {
+            web = null;
+            camera.close();
+            camera = null;
+        }
         if (web != null) {
             ViewGroup parent = (ViewGroup) web.getParent();
             if (parent != null) parent.removeView(web);

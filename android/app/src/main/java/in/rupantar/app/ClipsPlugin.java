@@ -1167,10 +1167,12 @@ public class ClipsPlugin extends Plugin {
 
                 // HyperFrames (all lines, or its share when both engines take turns): the server designs the scenes
                 String engine = r.optString("engine", "rupantar");
+                // A Studio Short has its own scenes, timed to its voice: it is made with them or not at all
+                final boolean studio = r.optJSONObject("studio") != null;
                 String html = null;
                 long[][] ranges = null;
                 if (("hyperframes".equals(engine) || "both".equals(engine)) && lines != null && r.optString("videoId", "").length() > 0) {
-                    job.note = "Designing the HyperFrames scenes…";
+                    job.note = studio ? "Getting your scenes…" : "Designing the HyperFrames scenes…";
                     handler.post(() -> publishJobs(false));
                     try {
                         // An edited video is designed from its edited plan
@@ -1194,6 +1196,10 @@ public class ClipsPlugin extends Plugin {
                             android.util.Log.w("Rupantar", "motion sound not fetched: " + e.getMessage());
                         }
                     } catch (Exception e) {
+                        if (studio) {
+                            android.util.Log.w("Rupantar", "studio page failed: " + e.getMessage());
+                            throw new IllegalStateException("Your scenes couldn't be loaded. Check your internet connection, then tap Try again.");
+                        }
                         // The video is still made, with Rupantar's scenes
                         html = null;
                         job.note = "HyperFrames couldn't design the scenes, so Rupantar's scenes were used.";
@@ -1221,7 +1227,7 @@ public class ClipsPlugin extends Plugin {
                             return;
                         }
                         String keep = job.note;
-                        job.note = "Drawing the HyperFrames scenes. Keep Rupantar open.";
+                        job.note = studio ? "Filming your scenes. Keep Rupantar open." : "Drawing the HyperFrames scenes. Keep Rupantar open.";
                         publishJobs(false);
                         File frames = new File(getContext().getCacheDir(), "hf-" + System.currentTimeMillis());
                         premium = new PremiumRenderer(live != null && live.getActivity() != null ? live.getActivity() : getActivity());
@@ -1233,14 +1239,16 @@ public class ClipsPlugin extends Plugin {
                             if (error != null) {
                                 deleteDir(frames);
                                 if ("Cancelled".equals(error)) { job.fail(error); return; }
-                                // Rupantar's scenes instead, so the video still gets made; what went wrong goes to the server
-                                job.note = "HyperFrames couldn't draw the scenes, so Rupantar's scenes were used.";
+                                // What went wrong goes to the server
                                 final String why = error;
                                 new Thread(() -> {
                                     try {
-                                        post(base + "/api/crash/", new JSONObject().put("report", "HYPERFRAMES " + r.optString("videoId") + ": " + why).put("build", "hf").toString(), 20_000);
+                                        post(base + "/api/crash/", new JSONObject().put("report", (studio ? "STUDIO " : "HYPERFRAMES ") + r.optString("videoId") + ": " + why).put("build", "hf").toString(), 20_000);
                                     } catch (Exception ignored) { }
                                 }).start();
+                                if (studio) { job.fail("Your scenes couldn't be filmed. " + why); return; }
+                                // Rupantar's scenes instead, so the video still gets made
+                                job.note = "HyperFrames couldn't draw the scenes, so Rupantar's scenes were used.";
                                 makeAiOnMain(job, args, null);
                                 return;
                             }
@@ -1339,6 +1347,41 @@ public class ClipsPlugin extends Plugin {
                 handler.post(() -> job.fail(m == null || m.isEmpty() ? "The premium video couldn't be made. Try again." : m));
             }
         }).start();
+    }
+
+    /** Films a page once and keeps the picture in the gallery (Pictures/Rupantar): a Studio Short's cover */
+    @PluginMethod
+    public void savePicture(PluginCall call) {
+        String base = call.getString("baseUrl"), html = call.getString("html");
+        if (base == null || html == null) { call.reject("Nothing to save."); return; }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { call.reject("Saving covers needs Android 10 or newer."); return; }
+        String name = call.getString("name", "cover").replaceAll("[^A-Za-z0-9-]", "") + "-" + System.currentTimeMillis() / 1000;
+        File dir = new File(getContext().getCacheDir(), "cover-" + System.currentTimeMillis());
+        // Two frames: the page's first, and one more once everything on it has settled
+        new PremiumRenderer(live != null && live.getActivity() != null ? live.getActivity() : getActivity()).render(base, html, 33, dir, null, (i, total) -> { }, (count, error) -> new Thread(() -> {
+            String wrong = error;
+            if (wrong == null) {
+                try {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Images.Media.DISPLAY_NAME, name + ".jpg");
+                    v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                    v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Rupantar");
+                    Uri item = getContext().getContentResolver().insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+                    if (item == null) throw new IllegalStateException("no gallery entry");
+                    try (InputStream in = new FileInputStream(PremiumRenderer.Frames.file(dir, count - 1)); OutputStream os = getContext().getContentResolver().openOutputStream(item)) {
+                        byte[] buf = new byte[1 << 16];
+                        int n;
+                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                    }
+                } catch (Exception e) {
+                    android.util.Log.w("Rupantar", "cover not saved: " + e);
+                    wrong = "The cover couldn't be saved. Try again.";
+                }
+            }
+            deleteDir(dir);
+            final String w = wrong;
+            handler.post(() -> { if (w == null) call.resolve(); else call.reject(w); });
+        }).start());
     }
 
     /** The times HyperFrames draws: each of its lines from its start to the next line's start */

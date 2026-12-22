@@ -1,0 +1,48 @@
+# Films test pages on an Android emulator the same way the phone does, and leaves contact sheets on the branch
+# "film-results". Runs when a branch named film-* is pushed.
+name: Film test
+
+on:
+  push:
+    branches: ["film-*", "!film-results"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npx cap sync android
+      - run: node studio/test/pages.mjs android/app/src/androidTest/assets "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/public/studio/fonts/"
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon -q
+      - name: Film
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          script: bash studio/test/film.sh
+      - name: Leave the results
+        if: always()
+        run: bash studio/test/results.sh
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -98,15 +98,44 @@ function claims(text: string): number[] {
   return out;
 }
 
-/** True when every number written in `text` was said in the script (0-9 as list numbers or counts are fine) */
-export function numbersKnown(text: string, known: ReadonlySet<number>): boolean {
-  for (const raw of text.replace(/(\d),(?=\d)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []) {
-    const n = Number(raw);
-    if (known.has(n)) continue;
-    if (Number.isInteger(n) && n < 10) continue;
-    return false;
-  }
-  return true;
+const UNITS: [number, string][] = [[1e12, "T"], [1e9, "B"], [1e7, " crore"], [1e6, "M"], [1e5, " lakh"], [1e3, "K"]];
+const same = (a: number, b: number) => Math.abs(a - b) <= Math.max(1e-9, Math.abs(b) * 1e-9);
+const claimed = (n: number, claims: readonly number[]) => claims.some((c) => same(n, c));
+/** The size a number is missing: 189 with a claim of 189 million gives [1e6, "M"] */
+const missing = (n: number, claims: readonly number[]) => UNITS.find(([by]) => claimed(n * by, claims));
+
+/** A figure for the screen (value and the letters after it) at the size it was said, or null when it wasn't said */
+export function figureSaid(value: number, suffix: string, claims: readonly number[]): { value: number; suffix: string; full: number } | null {
+  const m = /^\s*([a-z]+)(.*)$/i.exec(suffix), by = m ? SCALE[m[1].toLowerCase()] : undefined;
+  if (by) {
+    if (claimed(value * by, claims)) return { value, suffix, full: value * by };
+    // Written out in full already, or with the wrong size: the size is dropped or corrected
+    if (claimed(value, claims)) return { value, suffix: m![2].trim(), full: value };
+  } else if (claimed(value, claims)) return { value, suffix, full: value };
+  if (/%/.test(suffix)) return null;
+  const unit = missing(value, claims);
+  return unit ? { value, suffix: `${unit[1]}${by ? m![2] : suffix}`, full: value * unit[0] } : null;
+}
+
+/**
+ * Text for the screen or a caption with every number at the size the script says it: "$189" for 189 million becomes
+ * "$189M". Null when it states a number that was never said. Single digits may count things ("3 reasons").
+ */
+export function saidNumbers(text: string, claims: readonly number[]): string | null {
+  let ok = true;
+  const out = text.replace(/([₹$€£]\s?)?(\d[\d,]*(?:\.\d+)?)(\s?(?:k|mn|m|bn|b|t|lakhs?|l|crores?|cr|thousand|million|billion|trillion|hundred)(?![a-z]))?(\s?%)?/gi, (all, money = "", digits: string, unit = "", pct = "") => {
+    const n = Number(digits.replace(/,/g, "")), by = SCALE[unit.trim().toLowerCase()] ?? 1;
+    if (claimed(n * by, claims)) return all;
+    if (by === 1 && !pct) {
+      if (Number.isInteger(n) && n < 10 && !money) return all;
+      const lost = missing(n, claims);
+      if (lost) return `${money}${digits}${lost[1]}`;
+      if (Number.isInteger(n) && n < 10 && !claims.length) return all;
+    }
+    ok = false;
+    return all;
+  });
+  return ok ? out : null;
 }
 
 export const plain = (w: string) => w.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
