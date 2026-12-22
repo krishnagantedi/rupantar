@@ -23,7 +23,7 @@ export class ElevenError extends Error {
     // A limited key is refused with the same 401 as a wrong one: the reason tells them apart
     const lacks = /missing the permission (\w+)/.exec(detail)?.[1];
     super(
-      lacks ? `Rupantar's ElevenLabs key isn't allowed to ${lacks === "text_to_speech" ? "make speech" : `use "${lacks}"`}. In ElevenLabs, turn on Text to Speech, Voices (read) and User (read) for that key, or make a new key with them and put it in Vercel as ELEVENLABS_API_KEY.`
+      lacks ? `Rupantar's ElevenLabs key isn't allowed to ${lacks === "text_to_speech" ? "make speech" : `use "${lacks}"`}. In ElevenLabs, turn on Text to Speech, Speech to Text, Sound Effects, Voices (read) and User (read) for that key, or make a new key with them and put it in Vercel as ELEVENLABS_API_KEY.`
       : status === 401 ? "ElevenLabs didn't accept the key. In Vercel, replace ELEVENLABS_API_KEY with the key of your new ElevenLabs account."
       : /voice_not_found|voice.*not.*found/i.test(detail) || status === 404 ? "That voice isn't in this ElevenLabs account. The key in Vercel may belong to your old account."
       : /quota|credits/i.test(detail) ? "Your ElevenLabs credits have run out."
