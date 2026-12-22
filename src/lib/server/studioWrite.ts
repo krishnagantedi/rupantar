@@ -20,7 +20,9 @@ export type Research = { notes: string; sources: Source[] };
 export async function research(topic: string): Promise<Research> {
   if (!process.env.GEMINI_API_KEY || !(await geminiAllowed("text"))) return { notes: "", sources: [] };
   const today = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
-  for (const model of [process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.7-flash"]) {
+  const main = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  // Asked again, more firmly, when it answers from memory: facts nobody can check are not research
+  for (const [k, model] of [main, main, "gemini-3.7-flash"].entries()) {
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
@@ -30,7 +32,7 @@ export async function research(topic: string): Promise<Research> {
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: `Today is ${today}. Research this for a short news-style video: ${topic}
 
-Search the web. Then list 8 to 14 facts, one per line, that a careful journalist would use:
+${k ? "You MUST call Google Search before you answer, several times, even if you know the story: names, dates and numbers have to come from the pages you find. " : ""}Search the web. Then list 8 to 14 facts, one per line, that a careful journalist would use:
 - the people involved (full names and who they are), what each wants or stands to lose
 - exact numbers, dates, prices and places
 - the twist or the detail most coverage misses
@@ -49,6 +51,7 @@ After each fact, name the outlet or document it comes from in brackets. Prefer o
       const sources = (c?.groundingMetadata?.groundingChunks ?? []).flatMap((g) => (g.web?.uri && g.web.title && !seen.has(g.web.title) ? (seen.add(g.web.title), [{ title: g.web.title, url: g.web.uri }]) : [])).slice(0, 8);
       const u = d.usageMetadata;
       await addSpend(((u?.promptTokenCount ?? 0) * 0.75 + ((u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0)) * 3.75) / 1e6 + (c?.groundingMetadata?.webSearchQueries?.length ?? 0) * 0.014, "writing");
+      if (!sources.length) throw new Error("answered from memory, without searching");
       return { notes: notes.slice(0, 9000), sources: await Promise.all(sources.map(direct)) };
     } catch (e) {
       console.warn("research failed", model, (e as Error).message.slice(0, 300));

@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     const premium = await isPremiumUser(me.id);
     const found = b.facts === false ? { notes: "", sources: [] } : await research(state.topic);
     const draft = await withPremium(premium, () => writeShort({ topic: state.topic, notes: found.notes, profile: profile.voice_profile, seconds, language }));
-    const next = { ...state, ...draft, notes: found.notes, sources: found.sources, kit: undefined, title: undefined };
+    const next = { ...state, ...draft, notes: found.notes, sources: found.sources, unchecked: !found.sources.length, kit: undefined, title: undefined };
     const projectId = await saveStudio(me, b.projectId ?? null, next);
     await record({ userId: me.id, projectId, kind: "studio_script", usd: meter.usd, detail: { parts: meter.parts, sources: found.sources.length } });
     return NextResponse.json({ projectId, state: next, researched: Boolean(found.notes) });

@@ -8,6 +8,8 @@ export type StudioState = {
   textHooks: string[];
   notes: string;
   sources: { title: string; url: string }[];
+  /** Written by the AI without web pages behind it: the facts still need checking */
+  unchecked?: boolean;
   look: string;
   voice: string;
   music: string;

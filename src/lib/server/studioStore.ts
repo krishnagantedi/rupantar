@@ -71,6 +71,7 @@ export function cleanState(v: unknown): StudioState {
     textHooks: (Array.isArray(o.textHooks) ? o.textHooks : []).slice(0, 5).map((t) => s(t, 80)).filter(Boolean),
     sources: (Array.isArray(o.sources) ? o.sources : []).slice(0, 10).map((x) => ({ title: s(x?.title, 160), url: s(x?.url, 600) })).filter((x) => /^https?:\/\//.test(x.url)),
     look: s(o.look, 20) || "mythkit", voice: s(o.voice, 20) || "channel", music: s(o.music, 20) || "suspense", sfx: o.sfx !== false, end: o.end !== false,
+    ...(o.unchecked ? { unchecked: true } : {}),
     ...(o.videoId ? { videoId: s(o.videoId, 60).replace(/[^\w~-]/g, "") } : {}),
     ...(o.builtScript ? { builtScript: s(o.builtScript, 4000) } : {}),
     ...(o.built ? { built: { look: s(o.built.look, 20), voice: s(o.built.voice, 20), music: s(o.built.music, 20), sfx: o.built.sfx !== false, end: o.built.end !== false } } : {}),

@@ -19,6 +19,20 @@ type Busy = { label: string } | null;
 const STEPS: { id: Step; label: string }[] = [{ id: "script", label: "Script" }, { id: "look", label: "Look" }, { id: "video", label: "Video" }, { id: "post", label: "Post" }];
 const LENGTHS = [30, 45, 60, 90];
 const DRAFT = "rupantar.studio.draft";
+/** The slow step under way, kept on this phone: leaving Studio and coming back shows it instead of offering it again */
+const RUNNING = "rupantar.studio.running";
+type Running = { id: string; label: string; url: string; script: string; videoId?: string; at: number };
+const LONGEST = 5 * 60_000;
+const finished = (r: Running, st: StudioState) => (r.url.includes("/build/") ? Boolean(st.videoId) && st.videoId !== r.videoId : r.url.includes("/write/") ? Boolean(st.script) && st.script !== r.script : Boolean(st.kit));
+/** Asks the server until the step is done; null when it takes longer than any step can */
+async function waitFor(r: Running, stop: () => boolean): Promise<StudioState | null> {
+  while (Date.now() - r.at < LONGEST && !stop()) {
+    const kept = (await fetch(`/api/studio/build/?id=${r.id}`, { cache: "no-store" }).then((x) => x.json()).catch(() => null)) as { state?: StudioState } | null;
+    if (kept?.state && finished(r, kept.state)) return kept.state;
+    await pause(5000);
+  }
+  return null;
+}
 const noop = () => () => {};
 
 const H2 = "text-[19px] font-semibold tracking-[-0.025em]";
@@ -52,6 +66,8 @@ export function StudioView({ id, initial, profile: firstProfile, hasClone }: { i
   const [profile, setProfile] = useState(firstProfile);
   const [eleven, setEleven] = useState<Eleven | null>(null);
   const [allChecks, setAllChecks] = useState(false);
+  // Another Short that is still being made
+  const [other, setOther] = useState("");
   // How many edits wait to be saved
   const [edits, setEdits] = useState(0);
 
@@ -88,7 +104,8 @@ export function StudioView({ id, initial, profile: firstProfile, hasClone }: { i
   }, [profile]);
 
   const script = s.script.trim();
-  const checks = checkScript(script, s.notes);
+  // Notes without a source behind them prove nothing
+  const checks = checkScript(script, s.sources.length ? s.notes : "");
   const wrong = checks.filter((c) => !c.ok);
   const secs = scriptSeconds(script);
   const look = lookOf(s.look);
@@ -119,34 +136,53 @@ export function StudioView({ id, initial, profile: firstProfile, hasClone }: { i
   }
 
   /** Runs one slow step. If the phone loses the connection meanwhile, the server still finishes: its result is fetched. */
-  async function run(label: string, url: string, extra: object, done: (st: StudioState) => boolean, then: (st: StudioState) => void) {
+  async function run(label: string, url: string, extra: object, then: (st: StudioState) => void) {
     setError("");
     setBusy({ label });
     try {
       const pid = await keep();
       if (!pid) return;
-      let d: { state?: StudioState; error?: string; needsPlan?: boolean } | null = null;
+      const r: Running = { id: pid, label, url, script: s.script, videoId: s.videoId, at: Date.now() };
+      try { localStorage.setItem(RUNNING, JSON.stringify(r)); } catch {}
+      let d: { state?: StudioState; error?: string; needsPlan?: boolean };
       try {
         d = await call<{ state?: StudioState }>(url, "POST", { projectId: pid, state: s, ...extra });
       } catch {
-        for (let i = 0; i < 40 && !d?.state; i++) {
-          await pause(6000);
-          const kept = await fetch(`/api/studio/build/?id=${pid}`, { cache: "no-store" }).then((r) => r.json()).catch(() => null) as { state?: StudioState } | null;
-          if (kept?.state && done(kept.state)) d = { state: kept.state };
-        }
-        d ??= { error: "The connection dropped before it finished. Try again." };
+        const st = await waitFor(r, () => false);
+        d = st ? { state: st } : { error: "The connection dropped before it finished. Try again." };
       }
       if (d.state) { setEdits(0); setS(d.state); then(d.state); } else setError(d.error ?? "Something went wrong. Try again.");
     } catch {
       setError("The internet connection dropped. Try again.");
     } finally {
+      try { localStorage.removeItem(RUNNING); } catch {}
       setBusy(null);
     }
   }
 
-  const write = () => run(facts ? "Reading the web, then writing" : "Writing your Short", "/api/studio/write/", { seconds, facts }, (st) => st.script !== s.script && Boolean(st.script), () => { setOwn(false); window.scrollTo({ top: 0 }); });
-  const build = (o: { ask?: string } = {}) => run(newVoice ? "Recording the voice and building scenes" : "Building the scenes", "/api/studio/build/", { reuse: Boolean(s.videoId), ask: o.ask ?? ask }, (st) => Boolean(st.videoId) && st.videoId !== s.videoId, () => { setAsk(""); go("video"); });
-  const writeKit = () => run("Writing titles and captions", "/api/studio/kit/", {}, (st) => Boolean(st.kit), () => {});
+  // Back in Studio while a step is still under way: wait for it here
+  useEffect(() => {
+    let gone = false;
+    void (async () => {
+      let r: Running | null = null;
+      try { r = JSON.parse(localStorage.getItem(RUNNING) || "null") as Running | null; } catch {}
+      if (!r || Date.now() - r.at > LONGEST) return;
+      await Promise.resolve();
+      if (r.id !== id) return setOther(r.id);
+      if (finished(r, initial)) return;
+      setBusy({ label: r.label });
+      const st = await waitFor(r, () => gone);
+      if (gone) return;
+      if (st) { setEdits(0); setS(st); if (r.url.includes("/build/")) setStep("video"); }
+      else setError("The last step didn't finish. Try it again.");
+      setBusy(null);
+    })();
+    return () => { gone = true; };
+  }, [id, initial]);
+
+  const write = () => run(facts ? "Reading the web, then writing" : "Writing your Short", "/api/studio/write/", { seconds, facts }, () => { setOwn(false); window.scrollTo({ top: 0 }); });
+  const build = (o: { ask?: string } = {}) => run(newVoice ? "Recording the voice and building scenes" : "Building the scenes", "/api/studio/build/", { reuse: Boolean(s.videoId), ask: o.ask ?? ask }, () => { setAsk(""); go("video"); });
+  const writeKit = () => run("Writing titles and captions", "/api/studio/kit/", {}, () => {});
 
   async function make() {
     if (!s.videoId || !projectId) return;
@@ -204,6 +240,13 @@ export function StudioView({ id, initial, profile: firstProfile, hasClone }: { i
           );
         })}
       </nav>
+
+      {other && !busy && (
+        <Link href={`/studio/?id=${other}`} className="mt-4 flex items-center gap-3 rounded-[18px] border border-edge bg-surface p-4 text-[14px]">
+          <span className="flex-1">Your last Short is still being made. <span className="font-medium text-teal">Open it</span></span>
+          <span className="text-ink-faint"><IconChevron size={16} /></span>
+        </Link>
+      )}
 
       <fieldset disabled={Boolean(busy)} className={`min-w-0 transition-opacity ${busy ? "opacity-50" : ""}`}>
         {step === "script" && !script && !own && (
@@ -268,6 +311,9 @@ export function StudioView({ id, initial, profile: firstProfile, hasClone }: { i
                 </ul>
               </div>
             )}
+            {script && (s.unchecked || (s.notes && !s.sources.length)) && (
+              <p className="mt-5 rounded-[18px] border border-edge bg-surface p-4 text-[13.5px] text-ink-soft"><span className="font-semibold text-amber">The facts here weren&rsquo;t checked on the web.</span> Check the names, dates and numbers yourself before you post, or turn on &ldquo;Look up the facts first&rdquo; and write it again.</p>
+            )}
             {s.sources.length > 0 && (
               <details className="mt-5 rounded-[18px] border border-edge bg-surface px-4 py-3.5">
                 <summary className="cursor-pointer text-[14px] font-medium">Facts and sources</summary>
@@ -277,7 +323,7 @@ export function StudioView({ id, initial, profile: firstProfile, hasClone }: { i
             )}
             <div className="mt-6 flex flex-wrap gap-2.5">
               {s.topic.trim().length >= 8 && script && <button type="button" className="btn btn-ghost btn-sm" onClick={write}><IconRedo size={15} /> Write it again</button>}
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { set({ script: "", hooks: [], lens: "", notes: "", sources: [], textHooks: [] }); setOwn(false); }}>{script ? "Change the topic" : "Let Rupantar write it"}</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { set({ script: "", hooks: [], lens: "", notes: "", sources: [], textHooks: [], unchecked: false }); setOwn(false); }}>{script ? "Change the topic" : "Let Rupantar write it"}</button>
             </div>
           </section>
         )}

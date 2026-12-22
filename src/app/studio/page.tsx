@@ -24,5 +24,5 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
     if (s) state = { ...EMPTY_STUDIO, topic: s.hook, script: [s.hook, s.body, s.cta].filter(Boolean).join("\n") };
   }
   const [profile, { data: prefs }] = await Promise.all([studioProfile(me), me.supabase.from("profiles").select("voice_id").single()]);
-  return <StudioView id={q.id ?? null} initial={state} profile={profile} hasClone={Boolean(prefs?.voice_id)} />;
+  return <StudioView key={q.id ?? "new"} id={q.id ?? null} initial={state} profile={profile} hasClone={Boolean(prefs?.voice_id)} />;
 }
