@@ -77,6 +77,8 @@ export interface ClipsPlugin {
   /** The creator OK'd an AI video's style frames: draw the full video (app builds from Nov 30 2026) */
   approveJob(o: { id: string }): Promise<void>;
   play(o: { path: string }): Promise<void>;
+  /** Films one moment of a page and keeps it as a picture in the gallery: a Studio cover (app builds from Dec 22 2026) */
+  savePicture(o: { baseUrl: string; html: string; name: string }): Promise<void>;
   lastCrash(): Promise<{ report?: string }>;
   cancel(): Promise<void>;
   /** With app: opens that app directly (apps from Nov 29 2026; older ones show the share sheet) */
@@ -253,9 +255,12 @@ export function keepClip(jobId: string, args: unknown) {
   } catch {}
 }
 
+/** A Studio Short: changed in Studio, where its script and scenes are */
+export const isStudio = (job: VideoJob) => Boolean(job.videoId?.startsWith("st-"));
+
 /** Whether this video can be changed by typing on this phone */
 export function canEdit(job: VideoJob) {
-  if (!job.videoId || job.stage !== "ready") return false;
+  if (!job.videoId || job.stage !== "ready" || isStudio(job)) return false;
   if (job.kind === "ai") return true;
   try {
     return !!(JSON.parse(localStorage.getItem(CLIPS_KEPT) || "{}") as Record<string, unknown>)[job.id];

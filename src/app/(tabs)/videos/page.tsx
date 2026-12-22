@@ -6,7 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { IconPlay, IconScript, IconUpload } from "@/components/icons";
 import { isApp } from "@/lib/native";
 import { useBackClose } from "@/lib/useBackClose";
-import { canEdit, canRetryClip, plainError, type VideoJob } from "@/lib/native/clips";
+import { canEdit, canRetryClip, isStudio, plainError, type VideoJob } from "@/lib/native/clips";
 import { titleTips } from "@/lib/hooks";
 import { WebVideos } from "./WebVideos";
 import { CloudList } from "./CloudList";
@@ -381,6 +381,7 @@ function Viewer({ job, onClose, onAct, onPost }: { job: VideoJob; onClose: () =>
           </>
         )}
         {canEdit(job) && <ChangeBox job={job} onMade={onClose} />}
+        {isStudio(job) && job.projectId && <Link href={`/studio/?id=${job.projectId}`} className="btn btn-ghost mt-3 w-full">Open in Studio</Link>}
         {job.ytState === "uploading" && <p className="mt-2 text-[12.5px] text-teal" role="status">Posting to YouTube… {job.ytPercent ?? 0}%</p>}
         {job.ytState === "posted" && scheduled(job) && job.ytPublishAt && (
           <p className="mt-2 text-[12.5px] text-ink-soft">

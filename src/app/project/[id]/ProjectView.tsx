@@ -207,7 +207,7 @@ function Ready({ project, pack: realPack, language: projectLanguage, sample, seg
           <ul className="flex flex-col gap-3">
             {pack.shorts.map((s, i) => (
               <ShortRow key={i} s={s} index={i} total={pack.shorts.length} open={open === i} onToggle={() => setOpen(open === i ? null : i)} sc={sc} onCopied={() => notify("Copied")} onRewrite={() => rewrite("short", i)}
-                clip={sample ? undefined : <ClipMaker aiOnly={project.source === "prompt"} projectId={project.id} projectTitle={project.title} index={i} short={s} segments={segments} durationMin={project.durationMin} language={language} />} />
+                clip={sample ? undefined : <><ClipMaker aiOnly={project.source === "prompt"} projectId={project.id} projectTitle={project.title} index={i} short={s} segments={segments} durationMin={project.durationMin} language={language} /><Link href={`/studio/?from=${project.id}&short=${i}`} className="mt-3 flex items-center gap-3 rounded-[16px] border border-edge bg-raised p-3.5"><span className="flex-1"><span className="block text-[14px] font-semibold">Open in Studio</span><span className="block text-[12.5px] text-ink-soft">Your channel voice, your looks, a live preview</span></span><span className="text-ink-faint"><IconChevron size={18} /></span></Link></>} />
             ))}
             {sample && <li className="px-1 text-[12px] text-ink-faint">Sample week. Sign in and bring a video to make your own.</li>}
           </ul>

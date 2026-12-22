@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconChart, IconHome, IconPlay, IconPlus, IconRupee, IconSliders, IconSpark, IconUser, IconWave } from "@/components/icons";
+import { IconChart, IconHome, IconMix, IconPlay, IconPlus, IconRupee, IconSliders, IconSpark, IconUser, IconWave } from "@/components/icons";
 import { Mark } from "@/components/ui";
 
 /*
@@ -12,9 +12,10 @@ import { Mark } from "@/components/ui";
 
 const NAV = [
   { href: "/home/", label: "Home", Icon: IconHome },
+  { href: "/studio/", label: "Studio", Icon: IconSpark },
   { href: "/projects/", label: "Projects", Icon: IconSliders },
   { href: "/videos/", label: "Videos", Icon: IconPlay },
-  { href: "/formulas/", label: "Formulas", Icon: IconSpark },
+  { href: "/formulas/", label: "Formulas", Icon: IconMix },
   { href: "/voice/", label: "Your voice", Icon: IconWave },
   { href: "/usage/", label: "Usage", Icon: IconChart },
   { href: "/plan/", label: "Plans", Icon: IconRupee },

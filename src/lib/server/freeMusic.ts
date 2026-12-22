@@ -97,7 +97,7 @@ export async function importFree(mood: string, n: number) {
 }
 
 /** An MP3 from the web as 24 kHz mono 16-bit PCM, at most 3 minutes */
-async function fetchPcm(url: string): Promise<Buffer> {
+export async function fetchPcm(url: string): Promise<Buffer> {
   const res = await fetch(url, { redirect: "follow", cache: "no-store" });
   if (!res.ok) throw new Error(`download ${res.status}`);
   const mp3 = new Uint8Array(await res.arrayBuffer());

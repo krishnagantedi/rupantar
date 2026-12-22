@@ -9,6 +9,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     "android/**",
     "mobile/**",
+    "studio/**",
+    "public/studio/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

@@ -5,6 +5,7 @@ import { SCENES_REV, steady, writeComposition, type Render } from "@/lib/server/
 import { record } from "@/lib/server/usage";
 import { keepMotionSound } from "@/lib/server/motionSound";
 import { BRIEF_DEFAULTS, cleanBrief, type Brief } from "@/lib/brief";
+import { studioPage } from "@/lib/studio/page";
 
 // HyperFrames AI video for rendering on the phone: the AI designs each line (or, when both engines share the video,
 // its HyperFrames lines) as a scene starting from the closest Scene library design, and the phone plays the
@@ -30,6 +31,9 @@ export async function POST(request: Request) {
   if (!kept && !fromPhone) return NextResponse.json({ error: "This video's plan isn't kept any more. Make it again from its Short." }, { status: 404 });
   const render = (kept ? JSON.parse(kept.toString()) : fromPhone) as Render & { mode?: string };
   if (fromPhone) console.log("hyperframes plan sent by the phone", videoId);
+  // A Studio Short: its scenes are already chosen and timed, so its page is ready at once
+  const studio = (render as { studio?: Record<string, unknown> }).studio;
+  if (studio && typeof studio === "object") return new Response(studioPage(studio), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   if (!render.lines?.length || render.mode) return NextResponse.json({ error: "HyperFrames works on AI videos only." }, { status: 400 });
   try {
     // Fonts load from this site, since the phone opens the page with the site as its address

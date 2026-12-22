@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getProject } from "@/lib/data";
 import { SAMPLE_PROJECT } from "@/lib/mock";
 import { writesLeft } from "@/lib/server/limits";
@@ -15,6 +15,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
   let found = await getProject(id);
   if (!found) notFound();
+  // A Short made in Studio opens there
+  if (found.pack && "studio" in found.pack) redirect(`/studio/?id=${id}`);
 
   // If Sarvam's webhook was missed, check the job directly while the creator is looking
   if (found.project.status === "transcribing") {

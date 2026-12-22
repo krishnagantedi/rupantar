@@ -35,9 +35,24 @@ export function HomeView({ summary, latest }: { summary: Summary; latest: Projec
 
       <UsageBanner summary={summary} />
 
-      <div className="lg:mt-6 lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
+      <Link href="/studio/" className="rise mt-6 flex items-center gap-4 overflow-hidden rounded-[20px] border border-edge bg-surface p-4 transition-colors hover:border-edge-strong active:scale-[0.99] lg:max-w-[720px]">
+        <span className="relative h-[92px] w-[104px] shrink-0" aria-hidden="true">
+          {/* eslint-disable @next/next/no-img-element -- small fixed pictures of the looks */}
+          <img src="/studio/looks/swiss.jpg" alt="" className="absolute left-0 top-1 h-[84px] -rotate-6 rounded-[8px]" />
+          <img src="/studio/looks/mythkit.jpg" alt="" className="absolute left-7 top-0 h-[92px] rounded-[8px] shadow-[0_6px_20px_rgba(0,0,0,.5)]" />
+          <img src="/studio/looks/glow.jpg" alt="" className="absolute left-[58px] top-1 h-[84px] rotate-6 rounded-[8px]" />
+          {/* eslint-enable @next/next/no-img-element */}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[17px] font-semibold tracking-[-0.02em]">Make a Short in Studio</span>
+          <span className="mt-1 block text-[13px] text-ink-soft">From an idea to a finished video, in your channel&rsquo;s voice and looks.</span>
+        </span>
+        <span className="text-ink-faint"><IconChevron size={18} /></span>
+      </Link>
+
+      <div className="mt-3 lg:mt-6 lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
       {/* The one thing people come here to do */}
-      <section className="rise glass mt-6 lg:mt-0 overflow-hidden p-5 [animation-delay:60ms]" aria-labelledby="bring">
+      <section className="rise glass lg:mt-0 overflow-hidden p-5 [animation-delay:60ms]" aria-labelledby="bring">
         <h2 id="bring" className="text-[17px] font-semibold tracking-[-0.02em]">Bring a long video</h2>
         <p className="mt-1 text-[13px] text-ink-soft">A podcast, a vlog or a talk. Rupantar writes your week from it.</p>
         <div className="mt-4 grid grid-cols-2 gap-2.5 lg:gap-4">

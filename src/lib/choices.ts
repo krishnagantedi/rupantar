@@ -20,7 +20,7 @@ export const STEPS: StepInfo[] = [
   {
     step: "writing", title: "Writing scripts", what: "Turns a transcript into Shorts, titles, hashtags and AI video scripts.",
     options: [
-      { id: "auto", label: "Automatic (Gemini Flash, then free models, then Sarvam)", cost: "About ₹0.5–2 per AI video" },
+      { id: "auto", label: "Automatic (Gemini Flash, then Sarvam)", cost: "About ₹0.5–2 per AI video" },
       { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹0.5–2 per AI video", note: "Cheap; sometimes busy" },
       { id: "sarvam", label: "Sarvam 105B", cost: "About ₹0.3–1 per AI video", note: "Indian languages; weaker at long scripts" },
     ],
@@ -28,7 +28,7 @@ export const STEPS: StepInfo[] = [
   {
     step: "planning", title: "Planning scenes", what: "Decides what appears on screen for each line: counters, lists, charts, on-person graphics.",
     options: [
-      { id: "auto", label: "Automatic (Gemini Flash, then free models, then Sarvam)", cost: "About ₹0.5–2 per AI video" },
+      { id: "auto", label: "Automatic (Gemini Flash, then Sarvam)", cost: "About ₹0.5–2 per AI video" },
       { id: "gemini-flash", label: "Gemini Flash", cost: "About ₹0.5–2 per AI video" },
       { id: "sarvam", label: "Sarvam 105B", cost: "About ₹0.3–1 per AI video", note: "Plainest scenes" },
     ],

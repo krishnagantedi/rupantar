@@ -1,0 +1,14 @@
+{
+  "name": "rupantar-studio",
+  "private": true,
+  "description": "The drawing engine from the Claude video editor (Remotion), bundled for the phone. Built file: ../public/studio/engine.js",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": {
+    "@remotion/layout-utils": "4.0.547",
+    "@remotion/player": "4.0.547",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": { "@types/react": "^19", "@types/react-dom": "^19", "esbuild": "^0.25.0", "typescript": "^5" }
+}

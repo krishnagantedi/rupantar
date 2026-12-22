@@ -245,6 +245,10 @@ export function NewView({ summary }: { summary: Summary }) {
 
         {source === "idea" ? (
           <div className="mt-4 space-y-3">
+            <Link href="/studio/" className="flex items-center gap-3 rounded-[18px] border border-edge bg-surface p-4">
+              <span className="flex-1"><span className="block text-[14px] font-semibold">Just one Short? Use Studio</span><span className="block text-[12.5px] text-ink-soft">Your channel voice, your looks, a live preview</span></span>
+              <span className="text-ink-faint"><IconChevron size={16} /></span>
+            </Link>
             <label className="block">
               <span className="label">WHAT&rsquo;S THE VIDEO ABOUT?</span>
               <textarea
@@ -257,7 +261,7 @@ export function NewView({ summary }: { summary: Summary }) {
               />
             </label>
             <button type="button" className={`btn w-full ${plan ? "btn-ghost" : "btn-teal"}`} disabled={busy || planning || idea.trim().length < 10} onClick={writePlan}>
-              <IconSpark size={16} /> {planning ? "Claude is writing the plan…" : plan ? "Write the plan again" : "Write the direction plan"}
+              <IconSpark size={16} /> {planning ? "Writing the plan…" : plan ? "Write the plan again" : "Write the direction plan"}
             </button>
             {plan && (
               <>
