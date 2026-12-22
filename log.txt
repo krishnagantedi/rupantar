@@ -1,0 +1,78 @@
+12-22 07:58:49.655   521   551 I ActivityManager: Start proc 3246:com.google.android.webview:webview_service/u0a134 for service {com.google.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+12-22 07:59:00.948  4059  4059 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-22 07:59:00.956  4059  4059 I AndroidRuntime: Using default boot image
+12-22 07:59:00.956  4059  4059 I AndroidRuntime: Leaving lock profiling enabled
+12-22 07:59:01.084  4059  4059 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-22 07:59:01.322  4059  4059 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-22 07:59:07.068  4113  4418 I TestRunner: started: films(in.rupantar.app.FilmTest)
+12-22 07:59:07.886   521   551 I ActivityManager: Start proc 4524:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {in.rupantar.app/org.chromium.content.app.SandboxedProcessService0:0}
+12-22 07:59:08.141  4524  4524 I cr_WebViewApkApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-22 07:59:08.270   521   551 I ActivityManager: Start proc 4559:com.google.android.webview:webview_apk/u0a134 for service {com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+12-22 07:59:08.878  4559  4590 W cr_AWNetworkFetcherTask: 	at org.chromium.android_webview.nonembedded.NetworkFetcherTask.download(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-22 07:59:17.764  4113  4113 V InputMethodManager: 	at jL.b(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:7)
+12-22 07:59:17.764  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.f(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:16)
+12-22 07:59:17.764  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.p(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:10)
+12-22 07:59:17.764  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:1)
+12-22 07:59:17.764  4113  4113 V InputMethodManager: 	at ax0.d(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:59)
+12-22 07:59:17.764  4113  4113 V InputMethodManager: 	at G9.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-22 07:59:17.764  4113  4113 V InputMethodManager: 	at org.chromium.android_webview.AwContents.u(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:47)
+12-22 07:59:17.764  4113  4113 V InputMethodManager: 	at com.android.webview.chromium.WebViewChromium.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:22)
+12-22 07:59:17.800  4113  4418 I FilmTest: cover.html filmed frames=2 took=4243ms perFrame=2121 error=null ended=true
+12-22 07:59:25.861  4359  4954 I cr_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@c1e3126
+12-22 07:59:38.026  4113  4113 V InputMethodManager: 	at jL.b(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:7)
+12-22 07:59:38.026  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.f(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:16)
+12-22 07:59:38.026  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.p(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:10)
+12-22 07:59:38.026  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:1)
+12-22 07:59:38.026  4113  4113 V InputMethodManager: 	at ax0.d(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:59)
+12-22 07:59:38.026  4113  4113 V InputMethodManager: 	at G9.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-22 07:59:38.026  4113  4113 V InputMethodManager: 	at org.chromium.android_webview.AwContents.u(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:47)
+12-22 07:59:38.026  4113  4113 V InputMethodManager: 	at com.android.webview.chromium.WebViewChromium.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:22)
+12-22 07:59:38.035  4113  4418 I FilmTest: end.html filmed frames=108 took=20162ms perFrame=186 error=null ended=true
+12-22 08:01:19.148  4113  4113 V InputMethodManager: 	at jL.b(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:7)
+12-22 08:01:19.148  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.f(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:16)
+12-22 08:01:19.148  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.p(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:10)
+12-22 08:01:19.148  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:1)
+12-22 08:01:19.148  4113  4113 V InputMethodManager: 	at ax0.d(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:59)
+12-22 08:01:19.148  4113  4113 V InputMethodManager: 	at G9.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-22 08:01:19.148  4113  4113 V InputMethodManager: 	at org.chromium.android_webview.AwContents.u(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:47)
+12-22 08:01:19.148  4113  4113 V InputMethodManager: 	at com.android.webview.chromium.WebViewChromium.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:22)
+12-22 08:01:19.158  4113  4418 I FilmTest: glow.html filmed frames=420 took=101067ms perFrame=240 error=null ended=true
+12-22 08:03:11.893  4113  4113 V InputMethodManager: 	at jL.b(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:7)
+12-22 08:03:11.893  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.f(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:16)
+12-22 08:03:11.893  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.p(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:10)
+12-22 08:03:11.893  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:1)
+12-22 08:03:11.893  4113  4113 V InputMethodManager: 	at ax0.d(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:59)
+12-22 08:03:11.893  4113  4113 V InputMethodManager: 	at G9.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-22 08:03:11.893  4113  4113 V InputMethodManager: 	at org.chromium.android_webview.AwContents.u(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:47)
+12-22 08:03:11.893  4113  4113 V InputMethodManager: 	at com.android.webview.chromium.WebViewChromium.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:22)
+12-22 08:03:11.900  4113  4418 I FilmTest: mythkit.html filmed frames=786 took=112677ms perFrame=143 error=null ended=true
+12-22 08:03:49.087  4113  4113 V InputMethodManager: 	at jL.b(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:7)
+12-22 08:03:49.087  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.f(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:16)
+12-22 08:03:49.087  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.p(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:10)
+12-22 08:03:49.087  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:1)
+12-22 08:03:49.087  4113  4113 V InputMethodManager: 	at ax0.d(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:59)
+12-22 08:03:49.087  4113  4113 V InputMethodManager: 	at G9.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-22 08:03:49.087  4113  4113 V InputMethodManager: 	at org.chromium.android_webview.AwContents.u(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:47)
+12-22 08:03:49.087  4113  4113 V InputMethodManager: 	at com.android.webview.chromium.WebViewChromium.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:22)
+12-22 08:03:49.098  4113  4418 I FilmTest: street.html filmed frames=180 took=37154ms perFrame=206 error=null ended=true
+12-22 08:04:38.831  4113  4113 V InputMethodManager: 	at jL.b(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:7)
+12-22 08:04:38.831  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.f(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:16)
+12-22 08:04:38.831  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.p(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:10)
+12-22 08:04:38.831  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:1)
+12-22 08:04:38.831  4113  4113 V InputMethodManager: 	at ax0.d(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:59)
+12-22 08:04:38.831  4113  4113 V InputMethodManager: 	at G9.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-22 08:04:38.831  4113  4113 V InputMethodManager: 	at org.chromium.android_webview.AwContents.u(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:47)
+12-22 08:04:38.831  4113  4113 V InputMethodManager: 	at com.android.webview.chromium.WebViewChromium.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:22)
+12-22 08:04:38.842  4113  4418 I FilmTest: swiss.html filmed frames=420 took=49713ms perFrame=118 error=null ended=true
+12-22 08:05:13.420  4113  4113 V InputMethodManager: 	at jL.b(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:7)
+12-22 08:05:13.420  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.f(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:16)
+12-22 08:05:13.420  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.p(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:10)
+12-22 08:05:13.420  4113  4113 V InputMethodManager: 	at org.chromium.content.browser.input.ImeAdapterImpl.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:1)
+12-22 08:05:13.420  4113  4113 V InputMethodManager: 	at ax0.d(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:59)
+12-22 08:05:13.420  4113  4113 V InputMethodManager: 	at G9.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-22 08:05:13.420  4113  4113 V InputMethodManager: 	at org.chromium.android_webview.AwContents.u(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:47)
+12-22 08:05:13.420  4113  4113 V InputMethodManager: 	at com.android.webview.chromium.WebViewChromium.onDetachedFromWindow(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:22)
+12-22 08:05:13.434  4113  4418 I FilmTest: violet.html filmed frames=240 took=34550ms perFrame=143 error=null ended=true
+12-22 08:05:14.174  4113  4418 I TestRunner: finished: films(in.rupantar.app.FilmTest)
+12-22 08:05:14.193  4059  4059 I AndroidRuntime: VM exiting with result code 0.
+12-22 08:05:14.224   521  2417 I ActivityManager: Killing 4524:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a192i0 (adj 0): isolated not needed
