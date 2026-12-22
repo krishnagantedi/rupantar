@@ -640,7 +640,11 @@ const Cover: React.FC<P> = ({ data = {} }) => {
         const top = y;
         y += size * 0.93;
         return (
-          <div key={i} style={{ position: "absolute", left: 0, right: 0, top, textAlign: "center", fontFamily: sans(), fontWeight: 900, fontSize: size, lineHeight: 0.95, letterSpacing: "-0.05em", wordSpacing: "0.1em", whiteSpace: "nowrap", color: i === (d.accent ?? lines.length - 1) ? hot : c.ink, WebkitTextStroke: `${Math.round(size * 0.09)}px ${c.bg}`, paintOrder: "stroke fill" }}>{t}</div>
+          <div key={i} style={{ position: "absolute", left: 0, right: 0, top, textAlign: "center", fontFamily: sans(), fontWeight: 900, fontSize: size, lineHeight: 0.95, letterSpacing: "-0.03em", wordSpacing: "0.05em", whiteSpace: "nowrap" }}>
+            {/* Outline and letters are two layers: older Android web engines draw an outline over the letters */}
+            <div style={{ color: c.bg, WebkitTextStroke: `${Math.round(size * 0.09)}px ${c.bg}` }}>{t}</div>
+            <div style={{ position: "absolute", left: 0, right: 0, top: 0, color: i === (d.accent ?? lines.length - 1) ? hot : c.ink }}>{t}</div>
+          </div>
         );
       })}
       {d.sticker ? <div style={{ position: "absolute", right: 46, top: Math.max(700, y + 30), padding: "10px 30px 14px", borderRadius: 18, background: tone === "red" ? "#151515" : RED, color: "#fff", fontFamily: sans(), fontWeight: 900, fontSize: 84, lineHeight: 1, letterSpacing: "-0.03em", rotate: "8deg", boxShadow: "10px 10px 0 rgba(0,0,0,0.45)" }}>{d.sticker}</div> : null}

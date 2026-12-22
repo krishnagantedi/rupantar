@@ -64,12 +64,12 @@ export const Captions: React.FC<{ props: EditProps; pages: CaptionPage[] }> = ({
                 color,
                 opacity: mode === "reveal" && t < word.start ? 0 : 1,
                 transform: `scale(${active ? 1.07 : 1})`,
-                WebkitTextStroke: `${page.fontSize * 0.14}px ${style.strokeColor ?? "#000000"}`,
-                paintOrder: "stroke fill",
-                textShadow: "0 4px 18px rgba(0,0,0,0.45)",
+                position: "relative",
               }}
             >
-              {word.text}
+              {/* Outline and letters are two layers: older Android web engines draw an outline over the letters */}
+              <span style={{ WebkitTextStroke: `${page.fontSize * 0.14}px ${style.strokeColor ?? "#000000"}`, color: style.strokeColor ?? "#000000", textShadow: "0 4px 18px rgba(0,0,0,0.45)" }}>{word.text}</span>
+              <span style={{ position: "absolute", left: 0, top: 0 }}>{word.text}</span>
             </span>
           );
         })}
