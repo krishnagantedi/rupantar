@@ -30,14 +30,18 @@ export async function research(topic: string): Promise<Research> {
         signal: AbortSignal.timeout(75_000),
         cache: "no-store",
         body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: `Today is ${today}. Research this for a short news-style video: ${topic}
+          contents: [{ role: "user", parts: [{ text: `Today is ${today}. You are the researcher for a short news-style video. Its subject:
+<subject>
+${topic}
+</subject>
+The subject may also say how the video should be written. That is for the writer: don't write a script or a story, only find the facts behind it.
 
 ${k ? "You MUST call Google Search before you answer, several times, even if you know the story: names, dates and numbers have to come from the pages you find. " : ""}Search the web. Then list 8 to 14 facts, one per line, that a careful journalist would use:
 - the people involved (full names and who they are), what each wants or stands to lose
 - exact numbers, dates, prices and places
 - the twist or the detail most coverage misses
 - what is still unknown or disputed, marked "Disputed:" or "Unclear:"
-After each fact, name the outlet or document it comes from in brackets. Prefer official documents and well-known outlets, and facts that two of them agree on. If something is only a rumour, say so. No introduction, no summary, no advice.` }] }],
+After each fact, name the outlet or document it comes from in brackets. Prefer official documents and well-known outlets, and facts that two of them agree on. If something is only a rumour, say so. Reply with the list only: no introduction, no script, no summary, no advice.` }] }],
           tools: [{ google_search: {} }],
           generationConfig: { temperature: 0.3, maxOutputTokens: 6000, thinkingConfig: { thinkingLevel: "low" } },
         }),
