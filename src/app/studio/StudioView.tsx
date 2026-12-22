@@ -162,7 +162,7 @@ export function StudioView({ id, initial, profile: firstProfile, hasClone }: { i
   }
 
   const VOICES: { id: string; name: string; hint: string; off?: boolean }[] = [
-    { id: "channel", name: profile.eleven_voice_name || "Channel voice", hint: eleven?.problem || (eleven?.left != null ? `ElevenLabs, ${eleven.left.toLocaleString("en-IN")} characters left` : eleven ? "ElevenLabs, your channel's voice" : "Checking ElevenLabs…") },
+    { id: "channel", name: profile.eleven_voice_name || "Channel voice", hint: eleven?.problem || (eleven?.left != null ? `ElevenLabs, ${eleven.left.toLocaleString("en-IN")} characters left` : eleven?.limited ? "ElevenLabs. Your key doesn't show the balance" : eleven ? "ElevenLabs, your channel's voice" : "Checking ElevenLabs…") },
     { id: "mine", name: "My recorded voice", hint: hasClone ? "Your own voice from Profile" : "Record it once in Profile, My voice", off: !hasClone },
     { id: "xmale", name: "Expressive male", hint: "Good for trying things out" },
     { id: "xfemale", name: "Expressive female", hint: "Good for trying things out" },
@@ -337,7 +337,7 @@ export function StudioView({ id, initial, profile: firstProfile, hasClone }: { i
                 <dl className="glass mt-6 divide-y divide-hair px-4">
                   <Row k="Look" v={lookOf(s.built?.look).name} />
                   <Row k="Length" v={`${Math.round((s.durationMs ?? 0) / 1000)} seconds`} />
-                  <Row k="Music" v={s.musicTitle ? `${s.musicTitle}, Kevin MacLeod` : s.built?.music === "off" ? "None" : "From the free library"} />
+                  <Row k="Music" v={s.built?.music === "off" ? "None" : s.musicTitle ? `${s.musicTitle}${/MacLeod/.test(s.credit ?? "") ? ", Kevin MacLeod" : ""}` : "It couldn't be fetched this time. Tap New scenes to try again."} />
                   <Row k="Sound check" v={s.check?.ok ? "Loudness and voice are right" : s.check?.notes?.join(" ") || "Not checked"} />
                   {s.note && <Row k="Note" v={s.note} />}
                 </dl>

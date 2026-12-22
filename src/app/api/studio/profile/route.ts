@@ -10,6 +10,8 @@ export async function GET() {
   if (!elevenReady()) return NextResponse.json({ profile, eleven: { ready: false, voices: [], left: null, resets: null, problem: "No ElevenLabs key is set in Vercel yet." } });
   try {
     const a = await elevenAccount();
+    // A key that can't list voices may still speak with one: it is tried, and ElevenLabs says so if the voice isn't there
+    if (a.limited) return NextResponse.json({ profile, eleven: { ready: Boolean(profile.eleven_voice_id), ...a, problem: profile.eleven_voice_id ? "" : "Rupantar's ElevenLabs key can't list your voices. Turn on Voices (read) for that key in ElevenLabs, then pick one in the settings at the top." } });
     const found = !profile.eleven_voice_id || a.voices.some((v) => v.id === profile.eleven_voice_id);
     return NextResponse.json({ profile, eleven: { ready: Boolean(profile.eleven_voice_id) && found, ...a, problem: found ? "" : `"${profile.eleven_voice_name || "Your voice"}" isn't in the ElevenLabs account that Rupantar's key belongs to. In Vercel, replace ELEVENLABS_API_KEY with the key of the account that has it.` } });
   } catch (e) {

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Sheet } from "@/components/Sheet";
 
-export type Eleven = { ready: boolean; voices: { id: string; name: string; mine: boolean }[]; left: number | null; resets: number | null; problem: string };
+export type Eleven = { ready: boolean; voices: { id: string; name: string; mine: boolean }[]; left: number | null; resets: number | null; problem: string; limited?: boolean };
 type Profile = { voice_profile: string; eleven_voice_id: string; eleven_voice_name: string };
 
 /** How the creator writes and sounds: read before every script, and used for the channel voice */
@@ -38,7 +38,7 @@ export function StudioSettings({ profile, eleven, onClose, onSaved }: { profile:
             {!eleven.voices.some((v) => v.id === p.eleven_voice_id) && <option value={p.eleven_voice_id}>{p.eleven_voice_name || "Pick a voice"}{p.eleven_voice_name ? " (not in this account)" : ""}</option>}
             {eleven.voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
-        ) : <span className="mt-2 block text-[13.5px] text-ink-soft">{eleven ? eleven.problem || "This ElevenLabs account has no voices." : "Checking ElevenLabs…"}</span>}
+        ) : <span className="mt-2 block text-[13.5px] text-ink-soft">{!eleven ? "Checking ElevenLabs…" : eleven.limited ? `${p.eleven_voice_name ? `Using "${p.eleven_voice_name}". ` : ""}Rupantar's ElevenLabs key isn't allowed to list voices or show your balance. In ElevenLabs, turn on Voices (read) and User (read) for the key to see them here.` : eleven.problem || "This ElevenLabs account has no voices."}</span>}
         {eleven?.voices.length && eleven.problem ? <span className="mt-2 block text-[12.5px] text-amber">{eleven.problem}</span> : null}
       </label>
       <label className="mt-8 block">

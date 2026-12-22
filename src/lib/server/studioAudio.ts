@@ -1,5 +1,5 @@
 import "server-only";
-import { getBuffer, putFile } from "@/lib/server/store";
+import { getBuffer, listFiles, putFile } from "@/lib/server/store";
 import { lufs } from "@/lib/server/loudness";
 import { notPcm, soft, type Track } from "@/lib/server/music";
 import type { SoundCue, TimedWord } from "@/lib/server/studio";
@@ -52,22 +52,26 @@ export async function macleod(mood: string): Promise<Track & { title: string }> 
   // The ones that match the mood in most words, one of them at random so videos don't share a track
   const score = (p: Piece) => (about(p).match(new RegExp(m.want.source, "gi")) ?? []).length;
   const pool = fits.sort((a, b) => score(b) - score(a)).slice(0, 24);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const p = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-    if (!p) break;
-    const key = `studio/music/${p.filename.replace(/[^\w.-]+/g, "_")}.pcm`;
-    const kept = await getBuffer(key).catch(() => null);
-    if (kept && !notPcm(kept)) return { pcm: kept, title: p.title, credit: macleodCredit(p.title) };
-    try {
-      const pcm = await fetchPcm(`${INCOMPETECH}mp3-royaltyfree/${encodeURIComponent(p.filename)}`);
-      const why = notPcm(pcm);
-      if (why) throw new Error(why);
-      await putFile(key, pcm, "application/octet-stream").catch(() => {});
-      return { pcm, title: p.title, credit: macleodCredit(p.title) };
-    } catch (e) {
-      console.warn("macleod track failed", p.title, (e as Error).message);
-    }
-  }
+  const keyOf = (p: Piece) => `studio/music/${p.filename.replace(/[^\w.-]+/g, "_")}.pcm`;
+  const track = (p: Piece, pcm: Buffer) => ({ pcm, title: p.title, credit: macleodCredit(p.title) });
+  const one = async (p: Piece) => {
+    const kept = await getBuffer(keyOf(p)).catch(() => null);
+    if (kept && !notPcm(kept)) return track(p, kept);
+    // The first two minutes are plenty (it loops), and the site can be slow with whole files
+    const pcm = await fetchPcm(`${INCOMPETECH}mp3-royaltyfree/${encodeURIComponent(p.filename)}`, { firstBytes: 4_800_000, ms: 22_000 });
+    const why = notPcm(pcm);
+    if (why) throw new Error(why);
+    await putFile(keyOf(p), pcm, "application/octet-stream").catch(() => {});
+    return track(p, pcm);
+  };
+  const next = () => pool.splice(Math.floor(Math.random() * pool.length), 1);
+  // Two at once, the first to arrive is used; then one already kept for this mood
+  const all = [...pool];
+  const first = await Promise.any([...next(), ...next()].map((p) => one(p).catch((e) => { console.warn("macleod track failed", p.title, (e as Error).message); throw e; }))).catch(() => null);
+  if (first) return first;
+  const have = new Set((await listFiles("studio/music/").catch(() => [])).map((f) => f.pathname));
+  const kept = all.find((p) => have.has(keyOf(p)));
+  if (kept) return one(kept);
   throw new Error("no track could be fetched");
 }
 
@@ -82,7 +86,7 @@ async function effect(id: number): Promise<Int16Array | null> {
   const key = `studio/sfx/mixkit-${id}.pcm`;
   let pcm: Buffer | null = await getBuffer(key).catch(() => null);
   if (!pcm || notPcm(pcm)) {
-    pcm = await fetchPcm(`https://assets.mixkit.co/active_storage/sfx/${id}/${id}-preview.mp3`).catch((e) => (console.warn("mixkit", id, (e as Error).message), null));
+    pcm = await fetchPcm(`https://assets.mixkit.co/active_storage/sfx/${id}/${id}-preview.mp3`, { ms: 15_000 }).catch((e) => (console.warn("mixkit", id, (e as Error).message), null));
     if (!pcm || pcm.length < 2000) return null;
     await putFile(key, pcm, "application/octet-stream").catch(() => {});
   }
@@ -170,16 +174,16 @@ export function tighten(voice: Buffer, words: TimedWord[][], keepMs = 260): { pc
 export type AudioCheck = { ok: boolean; notes: string[]; lufs: number; peak: number; silence: number; over: number | null };
 
 /** The editor's audio check: loudness, clipping, dead air, and how far the voice sits over the music */
-export function checkAudio(final: Buffer, voice: Buffer, bed: Buffer | null): AudioCheck {
+export function checkAudio(final: Buffer, voice: Buffer, bed: Buffer | null, endMs = 0): AudioCheck {
   const n = Math.floor(final.length / 2);
   const x = new Float32Array(n);
   let peak = 0;
   for (let i = 0; i < n; i++) { x[i] = final.readInt16LE(i * 2) / 32768; peak = Math.max(peak, Math.abs(x[i])); }
   const loud = lufs(x, RATE);
-  // The longest stretch with nothing to hear
+  // The longest stretch with nothing to hear, before the end card
   let run = 0, silence = 0;
   const hop = RATE / 20;
-  for (let s = 0; s + hop <= n - RATE * 0.6; s += hop) { let e = 0; for (let i = s; i < s + hop; i++) e += x[i] * x[i]; if (Math.sqrt(e / hop) < 0.0056) { run += 0.05; silence = Math.max(silence, run); } else run = 0; }
+  for (let s = 0; s + hop <= n - RATE * (0.6 + endMs / 1000); s += hop) { let e = 0; for (let i = s; i < s + hop; i++) e += x[i] * x[i]; if (Math.sqrt(e / hop) < 0.0056) { run += 0.05; silence = Math.max(silence, run); } else run = 0; }
   let over: number | null = null;
   if (bed) {
     // While someone is speaking: voice level against music level, middle value of all moments

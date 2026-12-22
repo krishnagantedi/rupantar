@@ -269,8 +269,9 @@ function swissArt(a: Raw, b: Beat, k: number): Raw | null {
   }
   if (type === "trend") {
     const start = b.say(a.start, 12), end = b.say(a.end, 9);
-    if (!end) return null;
-    // Drawn as a direction only: the figures shown are the ones the script says
+    // Drawn as a direction only, so the script has to say it moved: "worth over $113 billion" alone is not a rise
+    const moved = a.down ? /\b(fell|fall|falls|falling|drop|dropped|drops|crash|crashed|lost|lose|losing|down|sank|slid|shrank|plunged|cut|collapsed|wiped)/i : /\b(rose|rise|rises|rising|grew|grow|grows|growing|growth|climbed|climbs|jumped|soared|doubled|tripled|surged|gained|gains|up|higher|from)\b/i;
+    if (!end || !moved.test(b.text)) return null;
     const points = a.down ? [9, 8.4, 8.7, 6.9, 6.2, 4, 3.1, 1.6] : [1.6, 2.2, 2, 3.4, 4.1, 5.8, 7, 9];
     return { type, at, points, start, end, note: b.say(a.note, 60), red: true };
   }
@@ -389,7 +390,7 @@ Tones: switch between paper and dark every beat or two; red only for one or two 
 Beat 1 always uses "title" with the stake in 1-2 words ending in "?". Use a card on most other beats, never the same type twice in a row. Cards:
 - {"type":"number","value":19,"prefix":"$","suffix":"%","label":"what it counts","bar":"where or what","badge":"1-2 words","cue":"word where the card appears","land":"the word where the number is said"} (value is a plain number)
 - {"type":"news","kicker":"SHORT TAG","date":"year or date said","head":[{"text":"headline part"},{"text":"key part","cue":"word"}],"body":"one short line","source":"who said it, if the script says","cue":"word"}
-- {"type":"versus","bar":"what is compared","rows":[{"left":"Claude","right":"free","cue":"word"},{...}]}
+- {"type":"versus","bar":"what is compared","rows":[{"left":"Claude","right":"free","cue":"word"},{...}]} (each side is a thing or an amount that makes sense read alone: "salary" and "$1", never "the real" or "clever")
 - {"type":"checklist","heading":"...","steps":[{"label":"...","note":"...","cue":"word"},...2 to 4]}
 - {"type":"myth","text":"the false claim, 3-6 words","strike":"the wrong word in it","strikeCue":"word","tag":"MYTH"}
 - {"type":"calendar","year":2027,"month":2,"from":14,"to":16,"cue":"word","cancelled":false} (only when the script says the day)
@@ -424,7 +425,7 @@ Beat 1 always uses "title" with the stake in 1-2 words ending in "?". Use a card
 - {"type":"quote","text":"exact words from the script","by":"who said it"}
 - {"type":"circle","label":"one short word","note":"what it is"}
 - {"type":"stamps","n":8,"note":"what is being counted"}
-- {"type":"trend","down":false,"start":"2016","end":"$5T","note":"..."} (a rise, or a fall with "down": true)`,
+- {"type":"trend","down":false,"start":"2016","end":"$5T","note":"..."} (only when the beat says something rose, or fell with "down": true)`,
     build: (raw, b, i, all) => {
       const arts = list(raw.arts).map((a, k) => swissArt(a, b, k)).filter((a): a is Raw => Boolean(a)).slice(0, 3);
       if (arts.length) arts[0].at = 0;

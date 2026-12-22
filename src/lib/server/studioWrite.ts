@@ -74,7 +74,7 @@ const HOOK_BANK = `"Everyone is asking me about…", "Stop doing (this) if you w
 const RULES = (seconds: number) => `HOW TO WRITE IT
 1. Lens: before writing, choose the angle other channels won't take (the real villain, the hidden cost, the second-order effect, the loser's side).
 2. First line: a named person and what is at stake, never a headline, a statistic alone, a list or a greeting. Turn it to "you" within two lines. You may adapt one of these openers when the person and the stake land in the same breath: ${HOOK_BANK}.
-3. Story shape: a character, a twist, an open question. Between beats the link is BUT or THEREFORE, never "and then". Hold the best point back: it lands after the middle.
+3. Story shape: a character, a twist, an open question. Each beat turns on the one before (a "but" or a "so" you can feel), never "and then". Don't open a line with "Therefore", "However" or "Because". Hold the best point back: it lands after the middle.
 4. Every 8 to 10 seconds something changes: a new number, a question answered at once, a reversal.
 5. One share line at 55 to 60 percent, right after a payoff: "Send this to the friend who…" with a specific belief. No "follow for more", no "like and subscribe".
 6. Last line: an either/or question that points back to the first line, so the video loops.
@@ -110,7 +110,7 @@ ${RULES(o.seconds)}
 
 HOOK SHAPES
 ${hookGuide()}
-${o.language && o.language !== "en" ? `\nWrite everything in ${{ te: "Telugu", hi: "Hindi", ta: "Tamil" }[o.language] ?? "English"}, the way people speak it, with everyday English words left in English.` : ""}
+${o.language && o.language !== "en" ? `\nWrite everything in ${{ te: "Telugu", hi: "Hindi", ta: "Tamil" }[o.language] ?? "English"}, the way people speak it, with everyday English words left in English. Use only that language's letters or English letters, never a word in a third script.` : ""}
 
 Give:
 - "lens": the angle in one sentence

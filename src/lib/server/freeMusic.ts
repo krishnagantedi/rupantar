@@ -96,9 +96,9 @@ export async function importFree(mood: string, n: number) {
   return { added, skipped, found: hits.length };
 }
 
-/** An MP3 from the web as 24 kHz mono 16-bit PCM, at most 3 minutes */
-export async function fetchPcm(url: string): Promise<Buffer> {
-  const res = await fetch(url, { redirect: "follow", cache: "no-store" });
+/** An MP3 from the web as 24 kHz mono 16-bit PCM, at most 3 minutes. `firstBytes` asks for the start of a long file only. */
+export async function fetchPcm(url: string, o: { firstBytes?: number; ms?: number } = {}): Promise<Buffer> {
+  const res = await fetch(url, { redirect: "follow", cache: "no-store", ...(o.firstBytes ? { headers: { Range: `bytes=0-${o.firstBytes - 1}` } } : {}), ...(o.ms ? { signal: AbortSignal.timeout(o.ms) } : {}) });
   if (!res.ok) throw new Error(`download ${res.status}`);
   const mp3 = new Uint8Array(await res.arrayBuffer());
   if (mp3.length > 30 * 1024 * 1024) throw new Error("too big");

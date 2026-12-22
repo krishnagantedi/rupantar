@@ -313,13 +313,15 @@ const Myth: React.FC<{ c: Card; tone: Tone; exit?: boolean }> = ({ c, tone, exit
               const on = t >= at + 0.35 + i * 0.18;
               const isStrike = strike && w.replace(/\W/g, "") === strike;
               return (
-                <span key={i} style={{ color: on ? "#151515" : "#c9c6be", marginRight: 16, position: "relative", fontFamily: isStrike && t >= strikeAt ? serif() : undefined, fontStyle: isStrike && t >= strikeAt ? "italic" : undefined }}>
-                  <span style={{ color: isStrike && t >= strikeAt ? RED : undefined }}>{w}</span>
-                  {isStrike ? <span style={{ position: "absolute", left: -4, top: "52%", height: 6, background: RED, width: `${ease(t, strikeAt, strikeAt + 0.25) * 104}%` }} /> : null}
+                <span key={i} style={{ color: on ? "#151515" : "#c9c6be", marginRight: 16, position: "relative", display: "inline-block", whiteSpace: "nowrap", fontFamily: isStrike && t >= strikeAt ? serif() : undefined, fontStyle: isStrike && t >= strikeAt ? "italic" : undefined }}>
+                  <span style={{ position: "relative", color: isStrike && t >= strikeAt ? RED : undefined }}>
+                    {w}
+                    {isStrike ? <span style={{ position: "absolute", left: -4, top: "52%", height: 6, background: RED, width: `${ease(t, strikeAt, strikeAt + 0.25) * 104}%` }} /> : null}
+                  </span>
+                  {i === words.length - 1 ? <span style={{ color: on ? "#151515" : "#c9c6be", fontFamily: sans(), fontStyle: "normal" }}>?</span> : null}
                 </span>
               );
             })}
-            <span style={{ display: "block", textAlign: "center" }}>?</span>
           </div>
         </div>
       </Shell>

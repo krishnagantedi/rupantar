@@ -129,7 +129,7 @@ export async function makeStudio(user: string, videoId: string, script: string, 
   for (let attempt = 0; attempt < 3; attempt++) {
     const { bedded, bed } = finish(level);
     wav = normalizeWav(wavFile(layEffects(bedded, cues, fx)).toString("base64"), -14).wav;
-    check = checkAudio(pcmOf(wav), voice, bed);
+    check = checkAudio(pcmOf(wav), voice, bed, o.end ? END_MS : 0);
     if (check.over !== null && check.over < 11) level *= 0.65;
     else if (check.over !== null && check.over > 24) level *= 1.6;
     else break;
@@ -137,7 +137,7 @@ export async function makeStudio(user: string, videoId: string, script: string, 
   await putFile(takeKey(user, videoId), JSON.stringify(take), "application/json").catch((e) => console.warn("studio take not kept", e));
   console.log("studio", videoId, o.look, `${take.beats.length} beats`, `${built.plain} plain`, reused ? "voice reused" : `voice ${o.voice}`, track ? (track.title ?? "library music") : "no music", `${cues.length} sounds`, JSON.stringify(check));
   return {
-    edit: built.edit, wav, durationMs: totalMs, topic: direction.topic, check: check!, credit: track?.credit ?? "", music: track?.title ?? "", note: take.note, plain: built.plain, beats: take.beats.length,
+    edit: built.edit, wav, durationMs: totalMs, topic: direction.topic, check: check!, credit: track?.credit ?? "", music: track ? track.title || "A free library track" : "", note: take.note, plain: built.plain, beats: take.beats.length,
     lines: take.beats.map((say, i) => ({ say, startMs: take!.words[i][0].startMs, endMs: take!.words[i][take!.words[i].length - 1].endMs })),
   };
 }

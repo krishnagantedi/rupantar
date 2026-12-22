@@ -20,8 +20,11 @@ export type ElevenVoice = { id: string; name: string; mine: boolean };
 /** Why ElevenLabs refused, in words the owner can act on */
 export class ElevenError extends Error {
   constructor(readonly status: number, detail: string) {
+    // A limited key is refused with the same 401 as a wrong one: the reason tells them apart
+    const lacks = /missing the permission (\w+)/.exec(detail)?.[1];
     super(
-      status === 401 ? "ElevenLabs didn't accept the key. In Vercel, replace ELEVENLABS_API_KEY with the key of your new ElevenLabs account."
+      lacks ? `Rupantar's ElevenLabs key isn't allowed to ${lacks === "text_to_speech" ? "make speech" : `use "${lacks}"`}. In ElevenLabs, turn on Text to Speech, Voices (read) and User (read) for that key, or make a new key with them and put it in Vercel as ELEVENLABS_API_KEY.`
+      : status === 401 ? "ElevenLabs didn't accept the key. In Vercel, replace ELEVENLABS_API_KEY with the key of your new ElevenLabs account."
       : /voice_not_found|voice.*not.*found/i.test(detail) || status === 404 ? "That voice isn't in this ElevenLabs account. The key in Vercel may belong to your old account."
       : /quota|credits/i.test(detail) ? "Your ElevenLabs credits have run out."
       : `ElevenLabs answered with an error (${status}).`,
@@ -30,20 +33,23 @@ export class ElevenError extends Error {
   }
 }
 
-/** The voices in this account (your own first) and the characters left this month */
-export async function elevenAccount(): Promise<{ voices: ElevenVoice[]; left: number | null; resets: number | null }> {
+/** The voices in this account (your own first) and the characters left this month. `limited`: the key may not list voices. */
+export async function elevenAccount(): Promise<{ voices: ElevenVoice[]; left: number | null; resets: number | null; limited: boolean }> {
   const [v, s] = await Promise.all([
     fetch(`${API}/v1/voices`, { headers: KEY(), cache: "no-store", signal: AbortSignal.timeout(15_000) }),
     fetch(`${API}/v1/user/subscription`, { headers: KEY(), cache: "no-store", signal: AbortSignal.timeout(15_000) }),
   ]);
-  if (!v.ok) throw new ElevenError(v.status, await v.text().catch(() => ""));
-  const voices = ((await v.json()) as { voices?: { voice_id: string; name: string; category?: string }[] }).voices ?? [];
+  const refused = v.ok ? "" : await v.text().catch(() => "");
+  const limited = /missing the permission voices_read/.test(refused);
+  if (!v.ok && !limited) throw new ElevenError(v.status, refused);
+  const voices = limited ? [] : ((await v.json()) as { voices?: { voice_id: string; name: string; category?: string }[] }).voices ?? [];
   // A key may be limited to speech: then the balance simply isn't shown
   const sub = s.ok ? ((await s.json()) as { character_count?: number; character_limit?: number; next_character_count_reset_unix?: number }) : null;
   return {
     voices: voices.map((x) => ({ id: x.voice_id, name: x.name, mine: x.category !== "premade" })).sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name)),
     left: sub?.character_limit !== undefined ? Math.max(0, sub.character_limit - (sub.character_count ?? 0)) : null,
     resets: sub?.next_character_count_reset_unix ?? null,
+    limited,
   };
 }
 
